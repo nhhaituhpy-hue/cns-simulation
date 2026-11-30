@@ -56,7 +56,7 @@ export function TrainingWorkspaceCatalog({
               </div>
               <h2 className="mt-4 text-base font-bold text-slate-900">{module.shortName}</h2>
               {trainingAvailable ? (
-                <Link href={module.routes[mode]} className="mt-4 inline-flex min-h-9 items-center justify-center rounded-full bg-[var(--accent)] px-3 text-xs font-semibold text-white hover:bg-[var(--accent-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 active:scale-[0.98]">
+                <Link href={module.routes[mode]} className={`mt-4 inline-flex min-h-9 items-center justify-center rounded-full bg-[var(--accent)] px-3 ${mode === "authoring" ? "catalog-primary-action" : "text-xs"} font-semibold text-white hover:bg-[var(--accent-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 active:scale-[0.98]`}>
                   {copy.availableAction}
                 </Link>
               ) : (

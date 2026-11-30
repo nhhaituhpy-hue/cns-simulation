@@ -70,25 +70,26 @@
 .cabinetShelfLine { fill: none; stroke: #46565b; stroke-width: 0.9; vector-effect: non-scaling-stroke; }
 
 .cabinetLcuFaceplate { overflow: hidden; }
-.lcuFaceShell { fill: url("#dme1119a-panel-metal"); stroke: #4e5e62; stroke-width: 5; }
+.lcuFaceShell { fill: #b8bdbe; stroke: #52636b; stroke-width: 5; }
 .lcuFaceScrew circle { fill: #d9deda; stroke: #4f5c60; stroke-width: 4; }
 .lcuFaceScrew path { fill: none; stroke: #4f5c60; stroke-width: 3; }
 .lcuAssembly text { font-family: var(--font-geist-mono), Consolas, monospace; font-weight: 800; text-anchor: middle; }
-.lcuDisplay > rect:first-child { fill: #12272f; stroke: #41545a; stroke-width: 5; }
+.lcuDisplay > rect:first-child { fill: #d8e0cf; stroke: #343b3c; stroke-width: 12; }
 .lcuDisplay[data-powered="false"] > rect:first-child { fill: #172126; }
-.lcuDisplay text { fill: #c9f8dc; font-size: 18px; }
+.lcuDisplay text { fill: #101617; font-size: 18px; }
+.lcuDisplay[data-powered="false"] text { fill: #c0c6bf; }
 .lcuDisplay .lcuDisplayTitle { font-size: 25px; font-weight: 900; }
 .lcuDisplay .lcuTrigger text:last-child { font-size: 13px; }
 .lcuAssembly .lcuDisplayRowLabel { text-anchor: start; }
 .lcuAssembly .lcuDisplayRowValue { text-anchor: end; }
 .lcuDisplay .lcuSoftKey { fill: #c8d0ce; stroke: #526166; stroke-width: 3; }
 .lcuDisplay .lcuSoftKey ~ text { fill: #1c2d32; font-size: 15px; }
-.lcuGroup > rect { fill: #c9d2d0; stroke: #536267; stroke-width: 4; }
+.lcuGroup > rect { fill: #b8bdbe; stroke: #4d5557; stroke-width: 4; }
 .lcuGroupTitle { fill: #1a292e; font-size: 18px; letter-spacing: 2px; }
 .lcuSubTitle { fill: #23343a; font-size: 14px; letter-spacing: 1.2px; }
 .lcuRowLabel { fill: #26363b; font-size: 13px; }
 .lcuGroupDivider { fill: none; stroke: #778689; stroke-width: 3; }
-.lcuButton rect { fill: #e1e6e4; stroke: #57666a; stroke-width: 3; }
+.lcuButton rect { fill: #eef0ef; stroke: #57666a; stroke-width: 3; }
 .lcuButton text { fill: #25353a; font-size: 13px; font-weight: 850; }
 .lcuMonitorNumber { fill: #26363b; font-size: 15px; }
 .lcuTinyLabel { fill: #324248; font-size: 9px; }
@@ -96,7 +97,6 @@
 .lcuVolumePot text { fill: #25353a; font-size: 11px; }
 .lcuVolumePot circle { fill: #c5cecc; stroke: #4d5c60; stroke-width: 3; }
 .lcuVolumePot path { fill: none; stroke: #4d5c60; stroke-width: 3; }
-.lcuAssembly .lcuPartNumber { fill: #4b5b5f; font-size: 10px; text-anchor: start; }
 
 .hpaModule text { font-size: 5px; }
 .hpaModule .cardControl,
@@ -206,7 +206,12 @@
 .faceplateFigure { display: flex; min-width: 0; min-height: 590px; margin: 0; flex-direction: column; align-items: center; justify-content: center; border: 1px solid #6b7a7e; border-radius: 4px; background: radial-gradient(circle at 50% 14%, rgb(255 255 255 / 72%), transparent 36%), linear-gradient(135deg, #aeb7b8, #e1e5e4 48%, #9ba6a8); padding: 18px; }
 .faceplateFigure[data-wide] { min-height: 390px; }
 .detailGrid[data-lcu] { grid-template-columns: minmax(0, 1fr); }
-.detailGrid[data-lcu] .faceplateFigure { min-height: 0; padding: clamp(4px, 1.6vw, 18px); }
+.detailGrid[data-lcu] .faceplateFigure { min-height: 0; border: 0; padding: 0; background: none; }
+/* Match the DVOR rack aperture on desktop, not just the internal controls. */
+@media (min-width: 1001px) {
+  .page:has(.detailGrid[data-lcu]) { padding-inline: clamp(12px, 2vw, 28px); }
+  .detailPanel:has(.detailGrid[data-lcu]) { width: min(1540px, 100%); padding-inline: clamp(16px, 2.2vw, 28px); }
+}
 .faceplateFigure figcaption { margin-top: 10px; color: #465356; font-family: var(--font-geist-mono), Consolas, monospace; font-size: 10px; font-weight: 800; }
 .detailPlaceholder { display: flex; min-height: 300px; flex-direction: column; align-items: center; justify-content: center; border: 1px dashed #6d7e83; border-radius: 4px; background: #d5dad9; padding: 32px; color: #263438; text-align: center; }
 .detailPlaceholder span { color: #315c6a; font-family: var(--font-geist-mono), Consolas, monospace; font-size: 11px; font-weight: 900; letter-spacing: 0.1em; }

@@ -61,7 +61,7 @@ export function dmeLcuView(data: DmePmdtData, leds: LcuLeds, page: number, monit
     bypassLamp: (path: MonitorPath) => lamp(`bypass-${path}`, leds.bypass[path] ? "amber" : "off", "amber", path === "integral" || standbyMonitor),
     localLamp: lamp("local-control", leds.localControl ? "green" : "off", "green"),
     system: systemIndicators.map(({ key, label, tone }) => ({
-      label,
+      label: key === "powerOn" ? "LCU POWER OK" : label,
       lamp: lamp(`system-${label.toLowerCase().replaceAll(" ", "-")}`, leds[key] ? tone : "off", tone),
     })),
   };

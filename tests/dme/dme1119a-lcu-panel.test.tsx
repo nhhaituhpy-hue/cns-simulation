@@ -8,6 +8,7 @@ import { dmeLcuAlarmKeys, dmeLcuScreen } from "@/lib/dme1119a/lcu-display";
 import { Dme1119aBlockDiagram } from "@/modules/devices/dme-1119a/dme-1119a-block-diagram";
 import { Dme1119aCabinet } from "@/modules/devices/dme-1119a/dme-1119a-cabinet";
 import { Dme1119aModuleFaceplate } from "@/modules/devices/dme-1119a/dme-1119a-module-faceplates";
+import { LcuPanel } from "@/modules/devices/dvor-1150a/dvor-block-diagram";
 
 // Exercise UI against the shared contract, not the store's RF/qualification engine.
 vi.mock("@/stores/dme-pmdt-store", () => ({
@@ -75,6 +76,31 @@ function expectBothLamps(container: HTMLElement, id: string, on: boolean) {
 beforeEach(() => fixture.setState(makeState()));
 
 describe("DME 1119A LCU faceplate UI", () => {
+  it("uses the DVOR full-size chassis and identical physical control markup for DME", () => {
+    const dme = render(fullPanel()).container.querySelector('[data-faceplate="selex-lcu"]');
+    const dvor = render(<LcuPanel />).container.querySelector('[data-faceplate="selex-lcu"]');
+    expect.assert(dvor);
+    expect.assert(dme);
+
+    // Compare tag, class, placement in the tree and printed legends, excluding live LCD text and model state.
+    function geometry(el: Element): unknown {
+      const part = el.getAttribute("data-lcu-part");
+      return [el.tagName, el.className, part, el.getAttribute("data-lcu-control"), el.getAttribute("data-lcu-lamp"),
+        el.getAttribute("data-lcu-channel"), ...Array.from(el.childNodes).flatMap((node) => {
+          if (part === "lcd" && !(node instanceof Element && node.matches('[data-lcu-part="lcd-keys"]'))) return [];
+          if (node instanceof Element) return node.matches("output.sr-only") ? [] : [geometry(node)];
+          const text = node.textContent?.trim();
+          return text ? [text] : [];
+        })];
+    }
+    expect(geometry(dme)).toEqual(geometry(dvor));
+    expect([...dme.querySelectorAll("fieldset > legend")].map(el => el.textContent)).toEqual(["TRANSMITTER", "MONITOR", "SYSTEM"]);
+    expect(dme.querySelectorAll('[data-lcu-part="monitor"] [data-lcu-lamp^="monitor-"]')).toHaveLength(12);
+    expect(dme.querySelectorAll("[data-lcu-control]")).toHaveLength(18);
+    expect(new Set([...dme.querySelectorAll("[data-led]")].map(el => el.getAttribute("data-led"))).size).toBe(29);
+    expect(dme.querySelector('[data-lcu-lamp="system-lcu-power"]')).toHaveAttribute("data-led", "lcu-system-lcu-power-on");
+  });
+
   it("checks PMDT inactivity on diagram mount and ticks without recording PMDT activity", () => {
     vi.useFakeTimers();
     try {
@@ -131,6 +157,17 @@ describe("DME 1119A LCU faceplate UI", () => {
     page("Triggers", "Standby Delay");
     await user.click(key("Main"));
     page("Integral Monitor 1", "111");
+  });
+
+  it("renders the complete long trigger values next to their own LCD labels", () => {
+    const triggers = { monitor1: "Integral Delay - Interrogation Spacing", monitor2: "Standby Delay - Interrogation Spacing" } as const;
+    updateData(data => { data.monitorTrigger = triggers; });
+    render(fullPanel());
+    fireEvent.click(key("Prev"));
+    const lcd = within(screen.getByRole("region", { name: "Màn hình LCU" }));
+    expect(lcd.getByText("5/5")).toBeInTheDocument();
+    expect(lcd.getByText("Monitor 1").nextElementSibling).toHaveTextContent(triggers.monitor1);
+    expect(lcd.getByText("Monitor 2").nextElementSibling).toHaveTextContent(triggers.monitor2);
   });
 
   it("routes physical commands with native controls and disables starts for Remote, interlock, single and loss of power", async () => {
@@ -207,10 +244,16 @@ describe("DME 1119A LCU faceplate UI", () => {
       data.monitorTransmitterStatus.antennaSelect = 2;
       data.monitors.standby.bypass = true;
       data.rmsStatus.interlocked = true;
+      data.rmsStatus.onBattery = true;
     });
     expectBothLamps(container, "lcu-tx2-antenna", true);
     expectBothLamps(container, "lcu-bypass-standby", true);
     expectBothLamps(container, "lcu-system-interlocked-off", true);
+    const detail = container.querySelector('[data-faceplate="selex-lcu"]');
+    for (const [id, color] of [["monitor-integral-1-normal", "green"], ["monitor-integral-2-primary", "red"],
+      ["monitor-standby-1-secondary", "red"], ["bypass-standby", "amber"], ["system-on-battery", "amber"], ["system-interlocked-off", "red"]]) {
+      expect(detail?.querySelector(`[data-led="lcu-${id}"]`)).toHaveAttribute("data-color", color);
+    }
     updateData((data) => { data.connected = false; });
     expectBothLamps(container, "lcu-tx2-antenna", false);
     expectBothLamps(container, "lcu-system-interlocked-off", false);

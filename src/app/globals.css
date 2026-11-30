@@ -48,6 +48,11 @@ button {
   font: inherit;
 }
 
+/* Primary actions in the desktop Simulator and Kịch bản catalogs. */
+.catalog-primary-action {
+  font-size: 1rem;
+}
+
 .candidate-result-trigger {
   color: var(--accent);
   cursor: pointer;

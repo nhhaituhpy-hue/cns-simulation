@@ -42,6 +42,12 @@ describe("DME 1119A cabinet LEDs (Stage 3, G06)", () => {
   });
   afterEach(() => { vi.useRealTimers(); });
 
+  it("shows the physical LCU power legend, not a manual figure reference, on the selection-only thumbnail", () => {
+    const { getByText, queryByText } = renderCabinet();
+    expect(getByText("LCU POWER OK")).toBeInTheDocument();
+    expect(queryByText(/FIGURE 3-54/)).not.toBeInTheDocument();
+  });
+
   it("healthy state: no monitor alarm LED is lit anywhere on the cabinet", () => {
     const { container } = renderCabinet();
 

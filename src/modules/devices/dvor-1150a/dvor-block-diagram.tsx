@@ -4,6 +4,7 @@ import Image from "next/image";
 import { CaretLeft } from "@phosphor-icons/react/dist/csr/CaretLeft";
 import { CaretRight } from "@phosphor-icons/react/dist/csr/CaretRight";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { SelexLcuFaceplate, type SelexLcuTxAction } from "../selex-lcu-faceplate";
 import {
   DVOR_BLOCKS,
   DVOR_BLOCK_BY_ID,
@@ -249,116 +250,68 @@ export function LcuPanel() {
     return () => { oscillator.stop(); void context.close(); };
   }, [hardware.audible, volume]);
 
-  function transmitterButton(
-    transmitter: 1 | 2,
-    action: "MAIN SELECT" | "ANTENNA" | "LOAD" | "OFF",
-  ) {
+  function transmitterKey(transmitter: 1 | 2, action: SelexLcuTxAction) {
     const id = transmitter === 1 ? "tx1" : "tx2";
     const target = state.config.transmitters[id];
     const effective = state.derived.effectiveTransmitters[id];
-    const active = action === "MAIN SELECT" ? state.derived.mainTransmitter === id
-      : action === "ANTENNA" ? state.lcu.relayRoutes[id] === "antenna"
-        : action === "LOAD" ? effective.load && hasDvorTransmitterRfOutput(effective) : !target.onAir && !target.load;
+    const active = action === "main" ? state.derived.mainTransmitter === id
+      : action === "antenna" ? state.lcu.relayRoutes[id] === "antenna"
+        : action === "load" ? effective.load && hasDvorTransmitterRfOutput(effective) : !target.onAir && !target.load;
     const lit = hardware.lcuPower && (lampTest || active);
-    const vetoesQueuedStart = action === "OFF" && state.protectionState.target === id;
+    const vetoesQueuedStart = action === "off" && state.protectionState.target === id;
 
-    return (
-      <button
-        type="button"
-        aria-label={`${action} ${transmitter}`}
-        aria-pressed={active}
-        disabled={!local || !hardware.lcuPower || (transmitter === 2 && state.config.station.transmitterConfig === "Single Transmitter" && !vetoesQueuedStart)}
-        onClick={() => state.lcuCommand(action === "MAIN SELECT" ? "main" : action === "ANTENNA" ? "antenna" : action === "LOAD" ? "load" : "off", id)}
-        className={styles.lcuSquareButton}
-      >
-        <i aria-hidden data-lit={lit} className={action === "OFF" ? styles.lcuOffIndicator : undefined} />
-        {transmitter}
-      </button>
-    );
+    return {
+      "aria-pressed": active,
+      disabled: !local || !hardware.lcuPower || (transmitter === 2 && state.config.station.transmitterConfig === "Single Transmitter" && !vetoesQueuedStart),
+      onClick: () => state.lcuCommand(action, id),
+      lamp: { lit },
+    };
   }
 
-  const systemIndicators = [
-    { label: "MAINTENANCE ALERT", active: hardware.maintenance },
-    { label: "REMOTE CONTROL FAULT", active: hardware.remoteFault },
-    { label: "BATTERY FAULT", active: hardware.supplies.some(s => s.batteryFault) },
-    { label: "ON BATTERY", active: hardware.supplies.some(s => s.onBattery) },
-    { label: "INTERLOCKED OFF", active: state.lcu.interlockedOff },
-    { label: "LCU POWER OK", active: hardware.lcuPower },
-  ] as const;
+  const systemIndicators = {
+    "maintenance-alert": hardware.maintenance,
+    "remote-control-fault": hardware.remoteFault,
+    "battery-fault": hardware.supplies.some(s => s.batteryFault),
+    "on-battery": hardware.supplies.some(s => s.onBattery),
+    "interlocked-off": state.lcu.interlockedOff,
+    "lcu-power": hardware.lcuPower,
+  };
+  const lamp = (active: boolean) => ({ lit: hardware.lcuPower && (lampTest || active) });
 
   return (
-    <div className={styles.lcuPanel}>
-      <div className={styles.lcuDisplay} role="region" aria-label="Màn hình LCU">
+    <SelexLcuFaceplate
+      lcd={<>
         <strong>{screen.title}</strong>
         {screen.rows.map((row) => <span key={row}>{hardware.lcuPower ? row : "—"}</span>)}
-        <div className={styles.displayControls}>
-          <button type="button" onClick={() => setScreenIndex((screenIndex + lcuScreens.length - 1) % lcuScreens.length)}>Prev</button>
-          <button type="button" onClick={() => setScreenIndex(0)}>Main</button>
-          <button type="button" onClick={() => setScreenIndex((screenIndex + 1) % lcuScreens.length)}>Next</button>
-        </div>
-      </div>
-      <div className={styles.lcuControlPanel}>
-        <fieldset className={styles.transmitterPanel}>
-          <legend>TRANSMITTER</legend>
-          {(["MAIN SELECT", "ANTENNA", "LOAD", "OFF"] as const).map((action) => (
-            <div key={action} className={styles.transmitterRow}>
-              {transmitterButton(1, action)}
-              <span>{action}</span>
-              {transmitterButton(2, action)}
-            </div>
-          ))}
-        </fieldset>
-
-        <div className={styles.lcuRightPanels}>
-          <fieldset className={styles.monitorPanel}>
-            <legend>MONITOR</legend>
-            {(["INTEGRAL", "STANDBY"] as const).map((channel) => (
-              <div key={channel} className={styles.monitorChannel}>
-                <strong>{channel}</strong>
-                <div className={styles.monitorHeadings}><span>NORMAL</span><span>ALARM<br /><small>PRIMARY</small></span><span><br /><small>SECONDARY</small></span></div>
-                {[1, 2].map((monitor) => (
-                  <div key={monitor} className={styles.monitorRow}>
-                    <b>{monitor}</b>
-                    <i aria-label={`${channel} ${monitor} Normal`} data-lit={hardware.lcuPower && (lampTest || (channel === "INTEGRAL" && hardware.monitors[monitor - 1].enabled && !hardware.monitors[monitor - 1].qualifiedPrimary && !hardware.monitors[monitor - 1].qualifiedSecondary))} className={styles.lcuLampNormal} />
-                    <i aria-label={`${channel} ${monitor} Primary`} data-lit={hardware.lcuPower && (lampTest || (channel === "INTEGRAL" && hardware.monitors[monitor - 1].qualifiedPrimary))} className={styles.lcuLampAlarm} />
-                    <i aria-label={`${channel} ${monitor} Secondary`} data-lit={hardware.lcuPower && (lampTest || (channel === "INTEGRAL" && hardware.monitors[monitor - 1].qualifiedSecondary))} className={styles.lcuLampAlarm} />
-                  </div>
-                ))}
-                <button
-                  type="button"
-                  aria-label={`${channel} bypass`}
-                  aria-pressed={channel === "INTEGRAL" && bypass}
-                  disabled={!local || !hardware.lcuPower || channel === "STANDBY"}
-                  onClick={() => state.lcuCommand("bypass")}
-                  className={styles.monitorBypass}
-                ><i aria-hidden data-lit={hardware.lcuPower && (lampTest || (channel === "INTEGRAL" && bypass))} />BYPASS</button>
-              </div>
-            ))}
-          </fieldset>
-
-          <fieldset className={styles.systemPanel}>
-            <legend>SYSTEM</legend>
-            <div className={styles.systemButtons}>
-              <button type="button" aria-label="LOCAL CONTROL" aria-pressed={local} onClick={() => state.lcuCommand("local")}><i aria-hidden data-lit={hardware.lcuPower && (lampTest || local)} />LOCAL<br />CONTROL</button>
-              <button type="button" aria-label="LAMP TEST" aria-pressed={lampTest} onClick={() => state.lcuCommand("lamp-test")}>LAMP<br />TEST</button>
-              <button type="button" aria-label="ALARM SILENCE" onClick={() => state.lcuCommand("silence")}>ALARM<br />SILENCE</button>
-              <button type="button" onClick={() => { if (state.lcuCommand("reset")) setScreenIndex(0); }}>RESET</button>
-            </div>
-            <div className={styles.lcuSystemIndicators}>
-              {systemIndicators.map((indicator) => (
-                <span key={indicator.label}><i aria-label={indicator.label} data-lit={hardware.lcuPower && (lampTest || indicator.active)} className={indicator.label === "LCU POWER OK" ? styles.lcuLampOn : styles.lcuLampAlarm} />{indicator.label}</span>
-              ))}
-            </div>
-            <label className={styles.volumeControl}>
-              <input aria-label="LCU alarm volume" type="range" min="0" max="100" value={volume} onChange={event => state.setLcuVolume(Number(event.target.value))} />
-              <span className={styles.volumeKnob} aria-hidden />
-              <span>VOLUME</span>
-            </label>
-            <output className="sr-only" aria-label="LCU simulated alarm tone" data-audible={hardware.audible && volume > 0}>{hardware.audible && volume > 0 ? "Âm báo mô phỏng" : "Im lặng"}</output>
-          </fieldset>
-        </div>
-      </div>
-    </div>
+      </>}
+      lcdKeys={{
+        prev: { onClick: () => setScreenIndex((screenIndex + lcuScreens.length - 1) % lcuScreens.length) },
+        main: { onClick: () => setScreenIndex(0) },
+        next: { onClick: () => setScreenIndex((screenIndex + 1) % lcuScreens.length) },
+      }}
+      transmitterKey={transmitterKey}
+      monitorLamp={(path, monitor, column) => {
+        const { enabled, qualifiedPrimary, qualifiedSecondary } = hardware.monitors[monitor - 1];
+        return lamp(path === "integral" && (column === "normal" ? enabled && !qualifiedPrimary && !qualifiedSecondary
+          : column === "primary" ? qualifiedPrimary : qualifiedSecondary));
+      }}
+      bypassKey={(path) => ({
+        "aria-label": `${path.toUpperCase()} bypass`,
+        "aria-pressed": path === "integral" && bypass,
+        disabled: !local || !hardware.lcuPower || path === "standby",
+        onClick: () => state.lcuCommand("bypass"),
+        lamp: lamp(path === "integral" && bypass),
+      })}
+      systemKeys={{
+        local: { "aria-pressed": local, onClick: () => state.lcuCommand("local"), lamp: lamp(local) },
+        lampTest: { "aria-pressed": lampTest, onClick: () => state.lcuCommand("lamp-test") },
+        silence: { onClick: () => state.lcuCommand("silence") },
+        reset: { onClick: () => { if (state.lcuCommand("reset")) setScreenIndex(0); } },
+      }}
+      systemLamp={(indicator) => lamp(systemIndicators[indicator])}
+      volume={{ label: "LCU alarm volume", value: volume, onChange: state.setLcuVolume }}
+      alarmStatus={<output className="sr-only" aria-label="LCU simulated alarm tone" data-audible={hardware.audible && volume > 0}>{hardware.audible && volume > 0 ? "Âm báo mô phỏng" : "Im lặng"}</output>}
+    />
   );
 }
 

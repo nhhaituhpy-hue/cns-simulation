@@ -15,8 +15,11 @@
 
 Mỗi model có một thẻ, dùng cùng tên thiết bị với menu điều hướng. Trên máy tính, cả sáu model đang hoạt động đều có hai lối vào trên cùng thẻ: **Phần mềm khai thác** và **Sơ đồ khối**. Danh mục và trang chủ dùng chung đường dẫn khai báo của từng thiết bị. Liên kết phần mềm DVOR 1150 cũ vẫn chuyển về PMDT và giữ tham số URL. **DVOR 1150A** là model riêng; VHF và VSAT vẫn đang hoàn thiện.
 
+Trên desktop, nút **Phần mềm khai thác** hiện con trỏ bàn tay khi có thể bấm. Nút **Mở kịch bản** dùng cùng cỡ chữ với nút này.
+
 ## DME 1119A — Local Control Unit (1A1)
 
+- DME 1119A và DVOR 1150A dùng cùng mặt trước LCU: cùng cách bố trí màn hình, phím, đèn và núm âm lượng. LCD, đèn và lệnh điều khiển vẫn lấy theo mô phỏng của từng thiết bị.
 - Trong **Sơ đồ khối**, chọn *Local Control Unit* hoặc vị trí **1A1** trên tủ để mở mặt máy. `Prev`/`Next` đổi giữa Integral Monitor 1/2, Standby Monitor 1/2 và Triggers; `Main` về màn đầu. LCD đọc từng monitor của PMDT. ERP chỉ có ở Integral; Triggers chỉ hiển thị nguồn đang chọn.
 - Trong **Local**, `MAIN SELECT` đổi cả máy chính và anten; `ANTENNA` chỉ đổi tuyến. Với Hot Standby, cả hai lệnh bật máy còn lại vào tải giả. `OFF` tắt máy được chọn nhưng không đổi relay. Xem **TX Power** để phân biệt kết nối vật lý với công suất phát.
 - `ALARM SILENCE` tắt còi cho các cảnh báo hiện có; `LAMP TEST` chỉ sáng đèn trong lúc giữ. `RESET` khởi tạo lại các điều khiển, không xóa lỗi, đổi hồ sơ hay đặt lại mật khẩu. Đây là mô phỏng đào tạo, không kết nối thiết bị thật.

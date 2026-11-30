@@ -348,12 +348,12 @@ function CabinetLcuFaceplate({ leds }: { leds: DmeCabinetLedState["lcu"] }) {
           </g>
         ))}
         <g className={styles.lcuVolumePot}>
-          <text x="1112" y="263">VOLUME</text>
-          <circle cx="1112" cy="282" r="13" />
-          <path d="M1112 282v-10" transform={`rotate(${volume * 2.7 - 135} 1112 282)`} />
+          <text x="1112" y="283">VOLUME</text>
+          <circle cx="1112" cy="252" r="18" />
+          <path d="M1112 252v-14" transform={`rotate(${volume * 2.7 - 135} 1112 252)`} />
         </g>
       </g>
-      <text className={styles.lcuPartNumber} x="26" y="330">571118A-0001-032 · FIGURE 3-54</text>
+
     </svg>
   );
 }
