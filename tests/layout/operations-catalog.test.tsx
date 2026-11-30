@@ -33,18 +33,42 @@ function cardForHeading(name: string) {
 }
 
 describe("operations software availability", () => {
-  it("lists each model once and keeps the block diagram on the DVOR 1150 card", () => {
+  it("lists each model once and preserves the native DVOR software launch", () => {
     render(<SimulatorCatalog />);
     expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([
       "DVOR 1150", "DVOR 1150A", "DME 1119A", "DVOR 220", "DME 320", "ADS-B", "VHF", "VSAT",
     ]);
     const device = cardForHeading("DVOR 1150");
     expect(device.getByRole("link", { name: "Sơ đồ khối DVOR 1150" })).toHaveAttribute("href", "/simulator/dvor-1150/block-diagram");
-    fireEvent.click(device.getByRole("button", { name: "Mở simulator" }));
+    fireEvent.click(device.getByRole("button", { name: "Phần mềm khai thác" }));
     expect(push).toHaveBeenCalledExactlyOnceWith("/simulator/dvor-1150");
     expect(device.getByRole("button", { name: "Đang mở…" })).toBeDisabled();
     expect(getSimulatorModule("dvor-1150")).toMatchObject({ category: "device", routes: { simulator: "/simulator/dvor-1150" } });
     expect(TRAINING_MODULES.filter(({ id }) => id === "dvor-1150")).toHaveLength(1);
+  });
+
+  it.each([
+    ["DVOR 1150", "/simulator/dvor-1150"],
+    ["DVOR 1150A", "/simulator/dvor-1150a"],
+    ["DME 1119A", "/simulator/dme-1119a"],
+    ["DVOR 220", "/simulator/software/dvor-220"],
+    ["DME 320", "/simulator/software/dme-320"],
+    ["ADS-B", "/simulator/ads-b"],
+  ])("opens the two distinct tools on the %s card", (name, route) => {
+    push.mockClear();
+    render(<SimulatorCatalog />);
+    const card = cardForHeading(name);
+    expect(card.getByRole("link", { name: `Sơ đồ khối ${name}` })).toHaveAttribute("href", `${route}/block-diagram`);
+    fireEvent.click(card.getByRole("button", { name: "Phần mềm khai thác" }));
+    expect(push).toHaveBeenCalledExactlyOnceWith(route);
+  });
+
+  it.each(["VHF", "VSAT"])("does not offer unavailable tools on the %s card", (name) => {
+    render(<SimulatorCatalog />);
+    const card = cardForHeading(name);
+    expect(card.getByText("Đang hoàn thiện")).toBeVisible();
+    expect(card.queryByRole("link")).not.toBeInTheDocument();
+    expect(card.queryByRole("button")).not.toBeInTheDocument();
   });
 
   it("redirects the Operations URL to the native PMDT and preserves the query", async () => {
@@ -64,8 +88,8 @@ describe("operations software availability", () => {
   it("marks the completed MOPIENS simulator workspaces as available", () => {
     render(<SimulatorCatalog />);
 
-    expect(cardForHeading("DVOR 220").getByRole("button", { name: "Mở simulator" })).toBeEnabled();
-    expect(cardForHeading("DME 320").getByRole("button", { name: "Mở simulator" })).toBeEnabled();
+    expect(cardForHeading("DVOR 220").getByRole("button", { name: "Phần mềm khai thác" })).toBeEnabled();
+    expect(cardForHeading("DME 320").getByRole("button", { name: "Phần mềm khai thác" })).toBeEnabled();
   });
 
   it("marks DVOR 220 and DME 320 authoring workspaces as available", () => {

@@ -11,6 +11,7 @@ export const ADSB_MODULE = {
     admin: "/admin/ads-b",
     student: "/student/ads-b",
     simulator: "/simulator/ads-b",
+    blockDiagram: "/simulator/ads-b/block-diagram",
     authoring: "/authoring/ads-b",
     review: "/student/ads-b",
   },

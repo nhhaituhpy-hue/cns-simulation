@@ -31,11 +31,11 @@ describe("self-explanatory workspace UI", () => {
     for (const device of devices) {
       const card = screen.getByRole("heading", { name: device.shortName }).closest("article")!;
       expect(within(card).queryByText(device.description)).not.toBeInTheDocument();
-      if (device.status === "available") expect(within(card).getByRole("button", { name: "Mở simulator" })).toBeEnabled();
+      if (device.status === "available") expect(within(card).getByRole("button", { name: "Phần mềm khai thác" })).toBeEnabled();
       else { expect(within(card).getByText("Đang hoàn thiện")).toBeVisible(); expect(within(card).queryByRole("button")).not.toBeInTheDocument(); }
     }
     const first = SIMULATOR_MODULES.find(device => device.status === "available")!;
-    fireEvent.click(screen.getAllByRole("button", { name: "Mở simulator" })[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Phần mềm khai thác" })[0]);
     expect(screen.getByRole("status", { name: "Đang mở simulator" })).toBeVisible();
     expect(screen.getAllByRole("button").every(button => (button as HTMLButtonElement).disabled)).toBe(true);
     // Navigation must start in the click handler, not after a cosmetic timer.

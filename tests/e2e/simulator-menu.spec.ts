@@ -3,19 +3,40 @@ import { expect, test } from "@playwright/test";
 test.skip(process.env.MEDIA_CAPTURE_MODE !== "1" || process.env.DATABASE_URL !== "",
   "Use the local synthetic identity without a database.");
 
-test("one model per card, both DVOR 1150 tools, and the old PMDT bookmark", async ({ page }) => {
+const devices = [
+  ["DVOR 1150", "/simulator/dvor-1150", ".dvor1150-pmdt-page", "[aria-label=\"Sơ đồ khối DVOR 1150\"]"],
+  ["DVOR 1150A", "/simulator/dvor-1150a", ".dvor1150a-pmdt-page", "[aria-label=\"Chọn sơ đồ khối DVOR\"]"],
+  ["DME 1119A", "/simulator/dme-1119a", ".dme-pmdt-page", "section[aria-label=\"Sơ đồ khối DME 1119A\"]"],
+  ["DVOR 220", "/simulator/software/dvor-220", "section[aria-label=\"Simulator Tools\"]", "section[aria-label=\"Sơ đồ khối DVOR 220\"]"],
+  ["DME 320", "/simulator/software/dme-320", "section[aria-label=\"Simulator Tools\"]", "section[aria-label=\"Sơ đồ khối DME 320\"]"],
+  ["ADS-B", "/simulator/ads-b", ".adsb-simulator-page", "[aria-label=\"Chọn COMSOFT Quadrant ADS-B Sensor — Outdoor\"]"],
+] as const;
+
+for (const [name, path, software, diagram] of devices) {
+  test(`${name}: both tools open from the same card`, async ({ page }) => {
+    await page.route("**/api/**", (route) => route.abort());
+    await page.goto("/simulator");
+    const menu = page.getByRole("region", { name: "Danh sách công cụ mô phỏng" });
+    const card = menu.getByRole("article").filter({ has: page.getByRole("heading", { name, exact: true }) });
+    const link = card.getByRole("link", { name: `Sơ đồ khối ${name}`, exact: true });
+    await expect(link).toHaveAttribute("href", `${path}/block-diagram`);
+    await link.click();
+    await expect(page).toHaveURL(`${path}/block-diagram`);
+    await expect(page.locator(diagram)).toBeVisible();
+    await page.goBack();
+    await card.getByRole("button", { name: "Phần mềm khai thác" }).click();
+    await expect(page).toHaveURL(path);
+    await expect(page.locator(software)).toBeVisible();
+  });
+}
+
+test("catalog lists every model once and retains the old DVOR bookmark", async ({ page }) => {
   await page.route("**/api/**", (route) => route.abort());
   await page.goto("/simulator");
-  const cards = page.getByRole("region", { name: "Danh sách công cụ mô phỏng" });
-  await expect(cards.getByRole("heading")).toHaveText([
-    "DVOR 1150", "DVOR 1150A", "DME 1119A", "DVOR 220", "DME 320", "ADS-B", "VHF", "VSAT",
-  ]);
-  const card = cards.getByRole("article").filter({ has: page.getByRole("heading", { name: "DVOR 1150", exact: true }) });
-  await card.getByRole("link", { name: "Sơ đồ khối DVOR 1150", exact: true }).click();
-  await expect(page.getByRole("region", { name: "Sơ đồ khối DVOR 1150", exact: true })).toBeVisible();
-  await page.goBack();
-  await card.getByRole("button", { name: "Mở simulator" }).click();
-  await expect(page).toHaveURL(/\/simulator\/dvor-1150$/);
+  const menu = page.getByRole("region", { name: "Danh sách công cụ mô phỏng" });
+  await expect(menu.getByRole("heading")).toHaveText([...devices.map(([name]) => name), "VHF", "VSAT"]);
+  await expect(menu.getByText("Đang hoàn thiện", { exact: true })).toHaveCount(2);
   await page.goto("/simulator/software/dvor-1150?from=bookmark");
-  await expect(page).toHaveURL(/\/simulator\/dvor-1150\?from=bookmark$/);
+  await expect(page).toHaveURL("/simulator/dvor-1150?from=bookmark");
+  await expect(page.locator(".dvor1150-pmdt-page")).toBeVisible();
 });

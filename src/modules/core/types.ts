@@ -28,6 +28,7 @@ export interface SimulatorModuleRoutes {
   admin: string;
   student: string;
   simulator: string;
+  blockDiagram?: string;
   authoring: string;
   review: string;
 }

@@ -13,6 +13,7 @@ export const DVOR_220_SOFTWARE_MODULE = {
     admin: "/admin/software/dvor-220",
     student: "/student/software/dvor-220",
     simulator: "/simulator/software/dvor-220",
+    blockDiagram: "/simulator/software/dvor-220/block-diagram",
     authoring: "/authoring/dvor-220",
     review: "/review/dvor-220",
   },

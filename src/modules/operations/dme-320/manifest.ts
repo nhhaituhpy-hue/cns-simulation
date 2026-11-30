@@ -13,6 +13,7 @@ export const DME_320_SOFTWARE_MODULE = {
     admin: "/admin/software/dme-320",
     student: "/student/software/dme-320",
     simulator: "/simulator/software/dme-320",
+    blockDiagram: "/simulator/software/dme-320/block-diagram",
     authoring: "/authoring/dme-320",
     review: "/review/dme-320",
   },
