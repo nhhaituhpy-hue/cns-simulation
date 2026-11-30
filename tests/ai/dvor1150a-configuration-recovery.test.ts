@@ -163,10 +163,13 @@ it("keeps a maximum 24-assignment recovery and every exact requirement readable 
 });
 
 describe("all detailed configuration values replay", () => {
-  it("round-trips and natively applies every monitor/TX value independently with no cross-target loss", async () => {
+  const fields = dvorConfigFieldCatalog.filter(f => /^monitor\.(alarmLimits|azimuthLimits|timers|antennas|calibration|testGeneratorCalibration|testGenerator|standbyCalibration|votingLogic|transfer|sidebandVswr|notchTolerance|integrity|routing)(\.|$)|^transmitters\.(tx1|tx2)\.(nominal|offsets)\./.test(f.id));
+  const groups = ["monitor", "transmitters.tx1", "transmitters.tx2"] as const;
+  it.each(groups)("round-trips and natively applies each %s value with no cross-target loss", (group) => {
     const base = createDefaultDvor1150aScenarioDefinition();
-    const fields = dvorConfigFieldCatalog.filter(f => /^monitor\.(alarmLimits|azimuthLimits|timers|antennas|calibration|testGeneratorCalibration|testGenerator|standbyCalibration|votingLogic|transfer|sidebandVswr|notchTolerance|integrity|routing)(\.|$)|^transmitters\.(tx1|tx2)\.(nominal|offsets)\./.test(f.id));
-    for (const field of fields) {
+    const selected = fields.filter(field => field.id.startsWith(`${group}.`));
+    expect(selected.length).toBeGreaterThan(0);
+    for (const field of selected) {
       const target = getDvorConfigValue(base.configuration, field.id)!;
       let wrong = typeof target === "boolean" ? !target : typeof target === "string" ? field.options?.find(v => v !== target) ?? "ABC" : target + (field.step ?? 0.1);
       if (field.options && typeof target === "number") wrong = Number(field.options.find(v => Number(v) !== target));
@@ -187,10 +190,14 @@ describe("all detailed configuration values replay", () => {
       expect(report.initial.find(c => c.id === `configuration-value-${field.id}`)?.passed, field.id).toBe(false);
       expect(report.recovered.every(c => c.passed), field.id).toBe(true);
     }
+  }, 15_000);
+
+  it("accounts for every field in exactly one replay group", async () => {
+    expect(fields.filter(field => groups.filter(group => field.id.startsWith(`${group}.`)).length !== 1)).toEqual([]);
     const inventory=fields.map(field=>({fieldId:field.id,type:field.type,unit:field.unit??null,effect:field.effect??"native-model",configurationCriterion:true,nativeReplay:true}));
     const catalogInventory=dvorConfigFieldCatalog.map(field=>({fieldId:field.id,role:dvor1150aScenarioFieldRole(field.id),requiredValueSelectable:dvor1150aScenarioFieldRole(field.id)==="student-operable",detailed:fields.some(f=>f.id===field.id)}));
     const counts={detailed:fields.length,tx1Nominal:fields.filter(f=>f.id.startsWith("transmitters.tx1.nominal.")).length,tx2Nominal:fields.filter(f=>f.id.startsWith("transmitters.tx2.nominal.")).length,tx1Offsets:fields.filter(f=>f.id.startsWith("transmitters.tx1.offsets.")).length,tx2Offsets:fields.filter(f=>f.id.startsWith("transmitters.tx2.offsets.")).length,integralCalibration:fields.filter(f=>f.id.startsWith("monitor.calibration.")).length,standbyCalibration:fields.filter(f=>f.id.startsWith("monitor.standbyCalibration.")).length,testGeneratorCalibration:fields.filter(f=>f.id.startsWith("monitor.testGeneratorCalibration.")).length,testGeneratorSetup:fields.filter(f=>f.id.startsWith("monitor.testGenerator.")).length,alarmBands:fields.filter(f=>f.id.startsWith("monitor.alarmLimits.")).length,timers:fields.filter(f=>f.id.startsWith("monitor.timers.")).length,antennas:fields.filter(f=>f.id.startsWith("monitor.antennas.")).length,routing:fields.filter(f=>f.id.startsWith("monitor.routing.")).length};
     if(process.env.CNS_DVOR_AUTHORING_EVIDENCE){const {writeFileSync}=await import("node:fs");writeFileSync(process.env.CNS_DVOR_AUTHORING_EVIDENCE,JSON.stringify({counts,catalogInventory,inventory},null,2));}
     process.stdout.write(`DVOR_CONFIGURATION_REPLAY_COVERAGE ${JSON.stringify(counts)}\n`);
-  }, 15_000); // 206 complete native schema/Apply replays, not one scalar setter.
+  });
 });
