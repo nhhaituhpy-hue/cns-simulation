@@ -11,12 +11,20 @@ test("desktop catalog buttons share the primary action size and clickable cursor
   await expect(software).toHaveCount(6);
   const primarySize = await software.first().evaluate(e => getComputedStyle(e).fontSize);
   for (const control of await software.all()) {
+    await expect.soft(control).toHaveCSS("font-weight", "400");
     await control.hover();
     await expect.soft(control).toHaveCSS("cursor", "pointer");
   }
   await expect(diagram.first()).toHaveCSS("cursor", "pointer");
-  await page.goto("/authoring");
-  const open = page.getByRole("link", { name: "Mở kịch bản", exact: true });
-  expect(await open.count()).toBeGreaterThan(0);
-  for (const link of await open.all()) await expect.soft(link).toHaveCSS("font-size", primarySize);
+  expect(primarySize).toBe("16px");
+  for (const [path, name] of [["/authoring", "Mở kịch bản"], ["/review", "Vào ôn tập"]] as const) {
+    await page.goto(path);
+    const links = page.getByRole("link", { name, exact: true });
+    await expect(links).toHaveCount(6);
+    const styles = await links.evaluateAll(nodes => nodes.map(node => {
+      const { fontSize, fontWeight } = getComputedStyle(node);
+      return `${fontSize}/${fontWeight}`;
+    }));
+    expect(styles, path).toEqual(Array(6).fill(`${primarySize}/400`));
+  }
 });

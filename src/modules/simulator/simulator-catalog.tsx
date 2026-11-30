@@ -42,7 +42,7 @@ export function SimulatorCatalog() {
                       type="button"
                       disabled={loadingRoute !== null}
                       onClick={() => handleRun(route)}
-                      className="inline-flex min-h-9 items-center justify-center gap-2 rounded-full enabled:cursor-pointer bg-[var(--accent)] px-3.5 catalog-primary-action font-semibold text-white hover:bg-[var(--accent-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-70"
+                      className="inline-flex min-h-9 items-center justify-center gap-2 rounded-full enabled:cursor-pointer bg-[var(--accent)] px-3.5 catalog-primary-action text-white hover:bg-[var(--accent-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-70"
                     >
                       {isLoading ? (
                         <>

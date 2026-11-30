@@ -51,6 +51,7 @@ button {
 /* Primary actions in the desktop Simulator and Kịch bản catalogs. */
 .catalog-primary-action {
   font-size: 1rem;
+  font-weight: 400;
 }
 
 .candidate-result-trigger {

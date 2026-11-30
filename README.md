@@ -15,7 +15,7 @@
 
 Mỗi model có một thẻ, dùng cùng tên thiết bị với menu điều hướng. Trên máy tính, cả sáu model đang hoạt động đều có hai lối vào trên cùng thẻ: **Phần mềm khai thác** và **Sơ đồ khối**. Danh mục và trang chủ dùng chung đường dẫn khai báo của từng thiết bị. Liên kết phần mềm DVOR 1150 cũ vẫn chuyển về PMDT và giữ tham số URL. **DVOR 1150A** là model riêng; VHF và VSAT vẫn đang hoàn thiện.
 
-Trên desktop, nút **Phần mềm khai thác** hiện con trỏ bàn tay khi có thể bấm. Nút **Mở kịch bản** dùng cùng cỡ chữ với nút này.
+Trên desktop, nút **Phần mềm khai thác** hiện con trỏ bàn tay khi có thể bấm. Cả ba nút “Phần mềm khai thác”, “Mở kịch bản” và “Vào ôn tập” dùng chữ 16 px, nét thường (400).
 
 ## DME 1119A — Local Control Unit (1A1)
 
