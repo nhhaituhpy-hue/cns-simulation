@@ -12,10 +12,7 @@ import {
   extractDme1119aConfig,
   dme1119aConfigAdapter,
 } from "@/lib/simulator-config/dme-1119a";
-import {
-  dvor1150aConfigAdapter,
-  extractDvor1150aConfig,
-} from "@/lib/simulator-config/dvor-1150a";
+import { attachDvor1150aTabSession } from "@/lib/simulator-config/dvor-1150a-tab-session";
 import {
   dvor1150ConfigAdapter,
   extractDvor1150Config,
@@ -49,98 +46,12 @@ function areJsonEqual(left: unknown, right: unknown): boolean {
 }
 
 function Dvor1150aConfigPersistence() {
-  const replaceConfig = useVorPmdtStore((state) => state.replaceConfig);
-  const revisionRef = useRef(0);
-  const readyRef = useRef(false);
-  const sessionIdRef = useRef<string | null>(null);
-  const persistChainRef = useRef(Promise.resolve());
-  const [status, setStatus] = useState<SyncStatus>("");
-
-  useEffect(() => {
-    sessionIdRef.current = createSessionId();
-    readyRef.current = false;
-    let cancelled = false;
-
-    async function hydrate() {
-      setStatus("loading");
-      try {
-        let response = await loadSimulatorConfig("dvor-1150a");
-        if (!response.persisted) response = await initializeSimulatorConfig("dvor-1150a");
-        const config = dvor1150aConfigAdapter.parseConfig(response.appliedConfig);
-        const backupConfig = dvor1150aConfigAdapter.parseConfig(response.backupConfig ?? response.appliedConfig);
-        if (!config || !backupConfig) throw new Error("Cấu hình DVOR 1150A từ server không hợp lệ.");
-        if (cancelled) return;
-        replaceConfig(config, response.preferences.dvor1150aHasBackup === true ? backupConfig : undefined,
-          parameterChangesFromHistory(response.history, "RMS"));
-        revisionRef.current = response.revision;
-        readyRef.current = true;
-        setStatus("saved");
-      } catch (error) {
-        if (cancelled) return;
-        console.error("DVOR 1150A configuration hydration failed:", error);
-        setStatus("error");
-      }
-    }
-
-    void hydrate();
-    return () => {
-      cancelled = true;
-      readyRef.current = false;
-    };
-  }, [replaceConfig]);
-
-  useEffect(() => {
-    return useVorPmdtStore.subscribe((state, previousState) => {
-      if (!readyRef.current) return;
-      // Scenario baselines and student recoveries are intentionally isolated
-      // from the operator's persisted DVOR 1150A profile.
-      if (state.scenario.active || previousState.scenario.active) return;
-
-      const nextConfig = extractDvor1150aConfig(state.config);
-      const previousConfig = extractDvor1150aConfig(previousState.config);
-      const previousBackupConfig = extractDvor1150aConfig(previousState.configurationBackup);
-      const configChanged = !areJsonEqual(nextConfig, previousConfig);
-      const backupChanged = state.hasConfigurationBackup !== previousState.hasConfigurationBackup
-        || !areJsonEqual(state.configurationBackup, previousState.configurationBackup);
-      let action: "apply" | "restore" | "backup" | null = null;
-      if ((state.lastCommand === "Physical sideband trim" || state.lastCommand === "Physical detector trim" || state.lastCommand === "Configuration Load") && configChanged) {
-        action = "apply";
-      } else if (state.lastCommand === "Configuration Apply" && previousState.configDirty && !state.configDirty && configChanged) {
-        action = "apply";
-      } else if (state.lastCommand === "RMS Config Restore" && configChanged) {
-        action = "restore";
-      } else if (state.lastCommand === "RMS Config Backup" && backupChanged) {
-        action = "backup";
-      }
-      if (!action) return;
-
-      const backupConfig = extractDvor1150aConfig(state.configurationBackup);
-      persistChainRef.current = persistChainRef.current
-        .then(async () => {
-          const response = await applySimulatorConfig({
-            simulatorId: "dvor-1150a",
-            action,
-            config: nextConfig,
-            backupConfig: action === "backup" || action === "restore" ? backupConfig : undefined,
-            expectedRevision: revisionRef.current,
-            changedFields: collectChangedConfigFields(
-              action === "backup" ? previousBackupConfig : previousConfig,
-              nextConfig,
-            ),
-            operatorUserId: state.authenticatedUserId ?? undefined,
-            sessionId: sessionIdRef.current,
-          });
-          revisionRef.current = response.revision;
-          setStatus("saved");
-        })
-        .catch((error) => {
-          console.error("DVOR 1150A configuration persistence failed:", error);
-          setStatus("error");
-        });
-    });
-  }, []);
-
-  return <span className="sr-only" role="status" aria-live="polite">{status}</span>;
+  const generation = useVorPmdtStore((state) => state.configurationSession);
+  const sync = useVorPmdtStore((state) => state.scenario.active ? null : state.configurationSync);
+  useEffect(() => { attachDvor1150aTabSession(); }, [generation]);
+  const visible = sync?.status === "saving" || sync?.status === "error";
+  return <span className={visible ? "relative z-10 block bg-amber-100 px-2 py-1 text-xs text-amber-950" : "sr-only"}
+    role="status" aria-live="polite">{sync?.error ? `error: ${sync.error}` : sync?.status}</span>;
 }
 
 function Dme1119aConfigPersistence() {

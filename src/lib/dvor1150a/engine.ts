@@ -665,6 +665,11 @@ export function readDvorTransmitterRfPower(transmitter: DvorEffectiveTransmitter
   };
 }
 
+export function hasDvorTransmitterRfOutput(transmitter: DvorEffectiveTransmitter): boolean {
+  const { carrier, sidebands } = readDvorTransmitterRfPower(transmitter);
+  return carrier.forward > 0 || sidebands.some(band => band.forward > 0);
+}
+
 function buildTxPower(
   transmitters: Record<DvorTransmitterId, DvorEffectiveTransmitter>,
   config: Dvor1150aConfig,
@@ -1112,7 +1117,8 @@ export function buildDvor1150aSnapshot(
   };
   data.rmsMonitorTransmitterStatus = {
     ...data.rmsMonitorTransmitterStatus,
-    monitorAlarmShutdown: !systemHealthy,
+    // The runtime protection state reports completed shutdowns, not votes.
+    monitorAlarmShutdown: false,
     enabledMonitors: {
       monitor1: monitors.mon1.enabled && !excludedMonitors.includes("mon1"),
       monitor2: monitors.mon2.enabled && !excludedMonitors.includes("mon2"),

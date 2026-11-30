@@ -96,12 +96,13 @@ describe("G10 captured fault history", () => {
     expect(store.getState().faultHistory.events[0].prior.mon2!.timestamp).toBe("2026-11-21T08:00:04.000Z");
   });
 
-  it("accounts for LCU initialization time before a fault in the same delayed tick", () => {
+  it("captures an on-air fault at its original deadline during a delayed tick spanning RESET", () => {
     const { store, advance } = station(false, true);
     fault(store);expect(store.getState().backupConfig()).toBe(true);
+    advance(4.9);
     expect(store.getState().lcuCommand("reset")).toBe(true);
     advance(25);
-    expect(store.getState().faultHistory.events[0].alarm.timestamp).toBe("2026-11-21T08:00:25.000Z");
+    expect(store.getState().faultHistory.events[0].alarm.timestamp).toBe("2026-11-21T08:00:05.000Z");
     expect(store.getState().faultHistory.events[0].lcu.antenna).toBe("tx1");
   });
 

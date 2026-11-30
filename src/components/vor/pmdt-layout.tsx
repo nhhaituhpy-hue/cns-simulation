@@ -296,9 +296,9 @@ export function PmdtLayout({
         {aboutDialogOpen ? <AboutPmdtDialog /> : null}
         {loginDialogOpen ? <PmdtLoginDialog /> : null}
         {changePasswordDialogOpen && !loginDialogOpen ? <ChangePasswordDialog /> : null}
-        {mode === "preview" && !practiceRequested && simulatorId ? <SimulatorConfigPersistence simulatorId={simulatorId} /> : null}
         <VorScenarioSessionPersistence />
       </section>
+      {mode === "preview" && !practiceRequested && !examSnapshot && simulatorId ? <SimulatorConfigPersistence simulatorId={simulatorId} /> : null}
       </div>
       {(!practiceRequested || practiceReady) && twoStageScenario && scenarioStage === "hardware" ? <Dvor1150aHardwareStage /> : null}
       {(!practiceRequested || practiceReady) && twoStageScenario && scenarioStage === "complete" ? (

@@ -7,6 +7,7 @@ function timed() {
   store.getState().login("SEC3", "THREE");
   store.getState().setConfigValue("simulation.local", true);
   store.getState().setConfigValue("station.standbyMode", "Hot Standby");
+  store.getState().setConfigValue("transmitters.tx2.load", true);
   // A single CCA's fault must request transfer only under OR voting.
   store.getState().setConfigValue("monitor.votingLogic", "OR");
   return store;

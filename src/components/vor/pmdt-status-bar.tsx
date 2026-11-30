@@ -11,8 +11,9 @@ function formatPmdtDateTime(date: Date): string {
 export function PmdtStatusBar() {
   const alert = useVorPmdtStore((state) => state.data.alert);
   const protection = useVorPmdtStore((state) => state.protectionState);
-  const initializing = useVorPmdtStore((state) => state.lcu.initializing);
-  const protectionLabel = protection.phase === "cold-transfer" ? `${initializing ? "LCU initialization" : "Cold standby"}: ${protection.remaining.toFixed(1)} s`
+  const initialization = useVorPmdtStore((state) => state.lcu.initialization);
+  const initializationLabel = initialization ? `LCU initialization: ${initialization.remaining.toFixed(1)} s` : null;
+  const protectionLabel = protection.phase === "cold-transfer" ? `Cold standby: ${protection.remaining.toFixed(1)} s`
     : protection.phase === "restart-wait" ? `Restart ${protection.restartAttempts + 1}: ${protection.remaining.toFixed(1)} s`
       : protection.phase === "lockout" ? "Monitor lockout" : null;
   const securityLevel = useVorPmdtStore((state) => state.securityLevel);
@@ -29,8 +30,11 @@ export function PmdtStatusBar() {
 
   return (
     <footer className="pmdt-statusbar">
-      <span title={protectionLabel ? "Simulator protection state — not firmware message text" : undefined} className={`pmdt-statusbar-path ${alert ? "pmdt-status-alarm" : "pmdt-status-ok"}`}>
-        {protectionLabel ?? (alert ? "Alert" : "Ready")}
+      <span title={protectionLabel || initializationLabel ? "Simulator status — not firmware message text" : undefined} className={`pmdt-statusbar-path ${alert ? "pmdt-status-alarm" : "pmdt-status-ok"}`}>
+        {protectionLabel ? <span>{protectionLabel}</span> : null}
+        {protectionLabel && initializationLabel ? " · " : null}
+        {initializationLabel ? <span>{initializationLabel}</span> : null}
+        {!protectionLabel && !initializationLabel ? (alert ? "Alert" : "Ready") : null}
       </span>
       <span className="pmdt-statusbar-segment">CAP</span>
       <span className="pmdt-statusbar-segment">NUM</span>

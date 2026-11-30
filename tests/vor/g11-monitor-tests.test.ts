@@ -202,6 +202,20 @@ describe("G11 timed native monitor tests", () => {
     expect(s().faultHistory.events[0].lcu).toMatchObject({ enabled: { mon1: false, mon2: false }, primaryAlarm: true });
   });
 
+  it("does not use LCU RESET to clear watchdog exclusions or postpone the fail-safe trip", () => {
+    const { s } = station();
+    s().setMonitorTestResponse("mon1", false);
+    s().setMonitorTestResponse("mon2", false);
+    s().advanceMonitorTime(600);
+    expect(s().monitorTests.excluded).toEqual(["mon1", "mon2"]);
+    s().setConfigValue("simulation.integralMonitorBypass", false);
+    s().advanceMonitorTime(4.9);
+    expect(s().lcuCommand("reset")).toBe(true);
+    s().advanceMonitorTime(0.1);
+    expect(s().monitorTests.excluded).toEqual(["mon1", "mon2"]);
+    expect(s().protectionState).toMatchObject({ phase: "cold-transfer", target: "tx2", remaining: 20 });
+  });
+
   it("samples correctly with the native ticker's fractional 100ms intervals", () => {
     const config = createDefaultDvor1150aConfig();
     let tests = initialDvorMonitorTests(config, start);

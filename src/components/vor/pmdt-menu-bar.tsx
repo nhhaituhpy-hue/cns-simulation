@@ -8,7 +8,7 @@ import {
   vorMenuStructure,
 } from "@/lib/vor-menu-structure";
 import type { VorMenuGroup, VorMenuItem } from "@/lib/vor-types";
-import { useVorPmdtStore } from "@/stores/vor-pmdt-store";
+import { canBackupDvorConfiguration, useVorPmdtStore } from "@/stores/vor-pmdt-store";
 import { dvorConfigurationLoadBlock } from "@/lib/dvor1150a/configuration-file";
 import { choosePmdtConfiguration, printPmdtConfiguration, savePmdtConfiguration } from "./pmdt-file-commands";
 
@@ -38,10 +38,10 @@ function MenuItemRow({
   const integralBypass = useVorPmdtStore((state) => state.config.simulation.integralMonitorBypass);
   const securityLevel = useVorPmdtStore((state) => state.securityLevel);
   const local = useVorPmdtStore((state) => state.config.simulation.local);
-  const needBackup = useVorPmdtStore((state) => state.needBackup);
+  const canBackup = useVorPmdtStore(canBackupDvorConfiguration);
+  const backupConflict = useVorPmdtStore((state) => state.configurationSync?.conflict);
   const hasConfigurationBackup = useVorPmdtStore((state) => state.hasConfigurationBackup);
   const scenarioActive = useVorPmdtStore((state) => state.scenario.active);
-  const securityNeedsBackup = useVorPmdtStore(state => state.securityNeedsBackup);
   const connected = useVorPmdtStore(state => state.config.simulation.connected);
   const userId = useVorPmdtStore(state => state.authenticatedUserId);
   const isPasswordCommand = item.id === "rms-command-change-password";
@@ -66,7 +66,7 @@ function MenuItemRow({
     || (isIntegralBypassCommand && (securityLevel < 3 || (bypassValue && !local)))
     || (isTransmitterCommand && !canOperateTransmitter)
     || (isRestoreCommand && (securityLevel < 3 || !local || !hasConfigurationBackup || scenarioActive))
-    || (isBackupCommand && (securityLevel < 3 || (hasConfigurationBackup && !needBackup && !securityNeedsBackup) || scenarioActive));
+    || (isBackupCommand && !canBackup);
   const hasChildren = Boolean(item.children?.length);
 
   function selectItem() {
@@ -159,7 +159,9 @@ function MenuItemRow({
                 ? "Bật Local để khôi phục cấu hình"
             : isBackupCommand && securityLevel < 3
               ? "Yêu cầu đăng nhập SEC3 hoặc SEC4"
-              : isBackupCommand && hasConfigurationBackup && !needBackup && !securityNeedsBackup
+              : isBackupCommand && backupConflict
+                ? "Reload the configuration profile before retrying Config Backup"
+              : isBackupCommand && !canBackup
                 ? "Chưa có cấu hình cần backup"
                 : isTransmitterCommand && securityLevel < 2
                   ? "GUEST chỉ được xem tham số"

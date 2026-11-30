@@ -8,11 +8,11 @@ export interface DvorLcuState {
   relayRoutes: Record<DvorTransmitterId, "antenna" | "load">;
   interlockedOff: boolean;
   alarmElapsed: Record<string, number>;
-  initializing: boolean;
+  initialization: { remaining: number; restoreRoutes: boolean } | null;
 }
 
 export const initialDvorLcuState = (): DvorLcuState => ({
-  lampTest: false, volume: 45, silencedAlarms: [], relayRoutes: { tx1: "antenna", tx2: "load" }, interlockedOff: false, alarmElapsed: {}, initializing: false,
+  lampTest: false, volume: 45, silencedAlarms: [], relayRoutes: { tx1: "antenna", tx2: "load" }, interlockedOff: false, alarmElapsed: {}, initialization: null,
 });
 
 export interface DvorHardwareSource {
@@ -89,7 +89,8 @@ export function projectDvorHardware(state: DvorHardwareSource) {
     ...detectors.filter(detector => detector.qualified).map(detector => detector.key),
   ];
   return { logicPower, lcuPower, supplies, monitors, detectors, alarms,
-    audible: lcuPower && alarms.some(alarm => !state.lcu.silencedAlarms.includes(alarm)),
+    // The LCU mutes audio in Local; detectors and alarm lamps still report faults.
+    audible: lcuPower && !config.simulation.local && alarms.some(alarm => !state.lcu.silencedAlarms.includes(alarm)),
     remoteFault: alarms.includes("remote-control"), maintenance: alarms.includes("maintenance") };
 }
 

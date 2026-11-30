@@ -106,6 +106,14 @@ it.each(["dvor-1150a", "dme-1119a", "dvor-1150", "dvor-220", "dme-320"] as const
         next.station.stationDescription = "Focused null-operator transition";
         useVorPmdtStore.setState({ config: next, configDirty: false, lastCommand: "Configuration Apply" });
       });
+      expect(bodies).toEqual([]);
+      await act(async () => {
+        // Force only the PMDT authorization prerequisite; keep the real Backup
+        // path so its null operator metadata reaches the real PUT validator.
+        useVorPmdtStore.setState({ securityLevel: 3 });
+        expect(useVorPmdtStore.getState().backupConfig()).toBe(true);
+      });
+      expect(bodies[0]).toMatchObject({ action: "backup", config, backupConfig: { station: { stationDescription: "Focused null-operator transition" } } });
     } else if (simulatorId === "dme-1119a") {
       await act(async () => {
         useDmePmdtStore.setState({ configDirty: true });

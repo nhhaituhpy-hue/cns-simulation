@@ -1,6 +1,7 @@
 import type { Dvor1150aConfig } from "./config-types";
 import { validateDvorConfig } from "./config-utils";
 import { applyDvorConfigPatches } from "./config-service";
+import type { DvorLcuState } from "./hardware";
 import { extractDvor1150aConfig, parseDvor1150aConfig } from "@/lib/simulator-config/dvor-1150a";
 
 export const DVOR_CONFIGURATION_FILE_LIMIT = 1024 * 1024;
@@ -28,13 +29,13 @@ export function parseDvorConfigurationFile(text: string): Dvor1150aConfig {
 
 export function dvorConfigurationLoadBlock(state: {
   securityLevel: number; config: Dvor1150aConfig; configDirty: boolean;
-  scenario: { active: boolean }; protectionState: { phase: string };
+  scenario: { active: boolean }; protectionState: { phase: string }; lcu: Pick<DvorLcuState, "initialization">;
 }): string | undefined {
   if (state.scenario.active) return "Không nạp file cấu hình ngoài trong scenario.";
   if (state.securityLevel < 3) return "Yêu cầu đăng nhập SEC3 hoặc SEC4.";
   if (!state.config.simulation.local || !state.config.simulation.integralMonitorBypass) return "Đặt Local và Integral Monitor Bypass trước khi nạp (HC IV.8).";
   if (Object.values(state.config.transmitters).some(tx => tx.onAir || tx.load)) return "Tắt cả hai máy phát trước khi nạp (HC IV.8).";
   if (state.configDirty) return "Apply hoặc Reset nháp hiện tại trước khi nạp file.";
-  if (state.protectionState.phase !== "monitoring") return "Chờ kết thúc bảo vệ/khởi tạo trước khi nạp file.";
+  if (state.protectionState.phase !== "monitoring" || state.lcu.initialization) return "Chờ kết thúc bảo vệ/khởi tạo trước khi nạp file.";
   return undefined;
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createVorPmdtStore } from "@/stores/vor-pmdt-store";
+import { createDefaultDvor1150aScenarioDefinition } from "@/lib/dvor1150a/scenario";
 import { dvorLcuScreens, projectDvorHardware } from "@/lib/dvor1150a/hardware";
 
 function station() {
@@ -10,6 +11,32 @@ function station() {
 }
 
 describe("G03 physical LCU on the native PMDT store", () => {
+  it("restores the original settings and routes at the end of LCU RESET, without changing the backup", () => {
+    const store = createVorPmdtStore();
+    const original = structuredClone(store.getState().config);
+    original.transmitters.tx1.offsets.outputPowerScale = 95;
+    store.getState().replaceConfig(original);
+    store.getState().login("SEC3", "THREE");
+    store.getState().lcuCommand("local");
+    store.getState().setConfigValue("transmitters.tx2.onAir", true);
+    store.getState().setConfigValue("transmitters.tx1.offsets.outputPowerScale", 88);
+    expect(store.getState().applyConfigChanges()).toBe(true);
+    expect(store.getState().backupConfig()).toBe(true);
+    const backup = store.getState().configurationBackup;
+    store.getState().setConfigValue("transmitters.tx1.offsets.outputPowerScale", 85);
+    expect(store.getState().lcuCommand("reset")).toBe(true);
+    store.getState().advanceMonitorTime(1.49);
+    expect(store.getState().derived.voting.activeTransmitter).toBe("tx2");
+    expect(projectDvorHardware(store.getState()).maintenance).toBe(false);
+    store.getState().advanceMonitorTime(0.01);
+    expect(store.getState().lcu.initialization).toBeNull();
+    expect(store.getState().derived.voting.activeTransmitter).toBe("tx1");
+    expect(store.getState().config.transmitters).toEqual(original.transmitters);
+    expect(store.getState().configDraft).toEqual(store.getState().config);
+    expect(store.getState().configurationBackup).toBe(backup);
+    expect(projectDvorHardware(store.getState()).maintenance).toBe(false);
+  });
+
   it("gates RF commands on Local, not PMDT authentication, and keeps Main distinct from Antenna", () => {
     const store = createVorPmdtStore();
     expect(store.getState().lcuCommand("antenna", "tx2")).toBe(false);
@@ -47,7 +74,7 @@ describe("G03 physical LCU on the native PMDT store", () => {
     expect(store.getState().configDirty).toBe(true);
   });
 
-  it("resets processors/runtime without factory-resetting calibration or backup, including a 20 s initialization", () => {
+  it("resets processors in 1.5 s without interrupting healthy RF or replacing original calibration or backup", () => {
     const store = station();
     store.getState().setConfigValue("transmitters.tx1.nominal.outputPower", 80);
     store.getState().applyConfigChanges();
@@ -63,12 +90,13 @@ describe("G03 physical LCU on the native PMDT store", () => {
     expect(store.getState().lcu.lampTest).toBe(false);
     expect(store.getState().config.simulation).toMatchObject({ local: false, integralMonitorBypass: false });
     expect(store.getState().securityLevel).toBe(0);
-    expect(store.getState().protectionState).toMatchObject({ phase: "cold-transfer", remaining: 20 });
-    expect(store.getState().lcu.initializing).toBe(true);
-    expect(store.getState().derived.voting.activeTransmitter).toBeNull();
-    store.getState().advanceMonitorTime(20);
+    expect(store.getState().protectionState).toMatchObject({ phase: "monitoring", remaining: 0 });
+    expect(store.getState().lcu.initialization?.remaining).toBe(1.5);
     expect(store.getState().derived.voting.activeTransmitter).toBe("tx1");
-    expect(store.getState().lcu.initializing).toBe(false);
+    store.getState().advanceMonitorTime(1.5);
+    expect(store.getState().derived.voting.activeTransmitter).toBe("tx1");
+    expect(store.getState().config.transmitters.tx1.nominal.outputPower).toBe(store.getState().originalConfig.transmitters.tx1.nominal.outputPower);
+    expect(store.getState().lcu.initialization).toBeNull();
     expect(store.getState().lastCommand).toBe("LCU/RMS/MON initialization complete");
     store.getState().login("SEC3", "THREE");
     store.getState().lcuCommand("local");
@@ -76,8 +104,157 @@ describe("G03 physical LCU on the native PMDT store", () => {
     store.getState().applyConfigChanges();
     store.getState().lcuCommand("reset");
     store.getState().advanceMonitorTime(25);
-    expect(store.getState().config.transmitters.tx2.load).toBe(true);
+    expect(store.getState().config.transmitters.tx2.load).toBe(false);
     expect(store.getState().lastCommand).toBe("LCU/RMS/MON initialization complete");
+  });
+
+  it("starts the original transmitter after temporary operator OFF", () => {
+    const store = createVorPmdtStore();
+    store.getState().lcuCommand("local");
+    store.getState().lcuCommand("off", "tx1");
+    expect(store.getState().derived.voting.activeTransmitter).toBeNull();
+    expect(store.getState().lcuCommand("reset")).toBe(true);
+    store.getState().advanceMonitorTime(1.5);
+    expect(store.getState().derived.voting.activeTransmitter).toBe("tx1");
+    expect(projectDvorHardware(store.getState()).maintenance).toBe(false);
+  });
+
+  it.each(["LCU", "PMDT"] as const)("cancels a pending startup via %s OFF without ending LCU initialization", source => {
+    const store = station();
+    expect(store.getState().lcuCommand("off", "tx1")).toBe(true);
+    expect(store.getState().lcuCommand("reset")).toBe(true);
+    expect(store.getState().lcuCommand("local")).toBe(true);
+    if (source === "PMDT") expect(store.getState().login("SEC3", "THREE")).toBe(true);
+    const off = source === "LCU" ? store.getState().lcuCommand("off", "tx2")
+      : store.getState().setTransmitterMode("tx2", "off");
+    expect(off).toBe(true);
+    expect(store.getState().lcu.initialization?.remaining).toBe(1.5);
+    expect(store.getState().lcuCommand("antenna", "tx1")).toBe(false);
+    store.getState().advanceMonitorTime(1.5);
+    expect(store.getState().derived.voting.activeTransmitter).toBeNull();
+    expect(store.getState().lcuCommand("antenna", "tx1")).toBe(true);
+  });
+
+  it("leaves explicitly OFF scenario transmitters OFF after RESET", () => {
+    const store = createVorPmdtStore();
+    const scenario = createDefaultDvor1150aScenarioDefinition();
+    scenario.startPolicy.startLocal = true;
+    expect(store.getState().startReviewScenario(scenario)).toBe(true);
+    expect(store.getState().lcuCommand("off", "tx1")).toBe(true);
+    expect(store.getState().lcuCommand("off", "tx2")).toBe(true);
+    expect(store.getState().lcuCommand("reset")).toBe(true);
+    store.getState().advanceMonitorTime(1.5);
+    expect(store.getState().derived.voting.activeTransmitter).toBeNull();
+    expect(store.getState().config.transmitters.tx1.onAir).toBe(false);
+    expect(store.getState().scenario.active).toBe(true);
+  });
+
+  it("does not switch a configured faulty antenna route to a healthy standby on RESET", () => {
+    const store = createVorPmdtStore();
+    const config = structuredClone(store.getState().config);
+    config.transmitters.tx1.faults.disabled = true;
+    store.getState().replaceConfig(config);
+    expect(store.getState().lcuCommand("reset")).toBe(true);
+    store.getState().advanceMonitorTime(1.5);
+    expect(store.getState().config.transmitters.tx1).toMatchObject({ onAir: true, faults: { disabled: true } });
+    expect(store.getState().derived.voting.activeTransmitter).toBeNull();
+    expect(projectDvorHardware(store.getState()).maintenance).toBe(true);
+  });
+
+  it("does not let RESET shorten an active RF protection inhibit", () => {
+    const store = station();
+    store.getState().setConfigValue("monitor.calibration.mon1.hz30ModulationScale", 70);
+    store.getState().setConfigValue("monitor.calibration.mon2.hz30ModulationScale", 70);
+    store.getState().applyConfigChanges();
+    store.getState().advanceMonitorTime(5);
+    const protection = store.getState().protectionState;
+    expect(protection).toMatchObject({ phase: "cold-transfer", remaining: 20 });
+    expect(store.getState().lcuCommand("reset")).toBe(false);
+    expect(store.getState().protectionState).toEqual(protection);
+    expect(projectDvorHardware(store.getState()).maintenance).toBe(true);
+  });
+
+  it("keeps a qualified real monitor alarm visible throughout processor RESET", () => {
+    const store = station();
+    const original = structuredClone(store.getState().config);
+    original.monitor.calibration.mon1.hz30ModulationScale = 70;
+    store.getState().replaceConfig(original);
+    store.getState().advanceMonitorTime(5);
+    expect(projectDvorHardware(store.getState()).alarms).toContain("mon1:hz30Modulation");
+    expect(store.getState().lcuCommand("reset")).toBe(true);
+    expect(projectDvorHardware(store.getState()).alarms).toContain("mon1:hz30Modulation");
+    store.getState().advanceMonitorTime(1.5);
+    expect(projectDvorHardware(store.getState()).alarms).toContain("mon1:hz30Modulation");
+  });
+
+  it.each([false, true])("trips at the original protection deadline with repeated RESET=%s", repeatReset => {
+    const store = station();
+    const original = structuredClone(store.getState().config);
+    original.monitor.calibration.mon1.hz30ModulationScale = 70;
+    original.monitor.calibration.mon2.hz30ModulationScale = 70;
+    store.getState().replaceConfig(original);
+    expect(store.getState().config.station.standbyMode).toBe("Cold Standby");
+    store.getState().advanceMonitorTime(repeatReset ? 3.4 : 4.9);
+    if (repeatReset) {
+      expect(store.getState().lcuCommand("reset")).toBe(true);
+      store.getState().advanceMonitorTime(1.5);
+    }
+    expect(store.getState().lcuCommand("reset")).toBe(true);
+    expect(store.getState().derived.voting.activeTransmitter).toBe("tx1");
+    store.getState().advanceMonitorTime(0.1);
+    expect(store.getState().derived.voting.activeTransmitter).toBeNull();
+    expect(store.getState().protectionState).toMatchObject({ phase: "cold-transfer", remaining: 20, target: "tx2" });
+    expect(store.getState().lcuCommand("reset")).toBe(false);
+    store.getState().advanceMonitorTime(1.5);
+    expect(store.getState().protectionState.remaining).toBeCloseTo(18.5);
+  });
+
+  it("does not reroute a hot-standby transfer when RESET completes", () => {
+    const store = station();
+    store.getState().setConfigValue("station.standbyMode", "Hot Standby");
+    store.getState().setConfigValue("transmitters.tx2.load", true);
+    store.getState().setConfigValue("monitor.votingLogic", "OR");
+    store.getState().setConfigValue("transmitters.tx1.offsets.referenceModulationScale", 50);
+    expect(store.getState().applyConfigChanges()).toBe(true);
+    expect(store.getState().config.transmitters.tx2.load).toBe(true);
+    store.getState().advanceMonitorTime(4.9);
+    expect(store.getState().lcuCommand("reset")).toBe(true);
+    store.getState().advanceMonitorTime(0.1);
+    expect(store.getState().derived.voting.activeTransmitter).toBe("tx2");
+    expect(store.getState().protectionState.phase).toBe("monitoring");
+    store.getState().advanceMonitorTime(1.4);
+    expect(store.getState().derived.voting.activeTransmitter).toBe("tx2");
+    expect(store.getState().derived.mainTransmitter).toBe("tx1");
+    expect(store.getState().lcu.initialization).toBeNull();
+  });
+
+  it("returns a healthy temporary TX2 transfer and TX1 load to original routing", () => {
+    const store = station();
+    store.getState().lcuCommand("antenna", "tx2");
+    store.getState().lcuCommand("load", "tx1");
+    expect(store.getState().lcuCommand("reset")).toBe(true);
+    store.getState().advanceMonitorTime(1.5);
+    const state = store.getState();
+    expect(state.derived.voting.activeTransmitter).toBe("tx1");
+    expect(state.derived.mainTransmitter).toBe("tx1");
+    expect(state.derived.effectiveTransmitters.tx1.load).toBe(false);
+  });
+
+  it("does not re-energize the failed original TX after protection already transferred", () => {
+    const store = station();
+    const original = structuredClone(store.getState().config);
+    original.station.standbyMode = "Hot Standby";
+    original.monitor.votingLogic = "OR";
+    original.transmitters.tx1.offsets.referenceModulationScale = 50;
+    original.transmitters.tx2.load = true;
+    store.getState().replaceConfig(original);
+    store.getState().advanceMonitorTime(5);
+    expect(store.getState().derived.voting.activeTransmitter).toBe("tx2");
+    expect(store.getState().protectionState.phase).toBe("monitoring");
+    expect(store.getState().lcuCommand("reset")).toBe(true);
+    store.getState().advanceMonitorTime(1.5);
+    expect(store.getState().derived.voting.activeTransmitter).toBe("tx2");
+    expect(store.getState().derived.effectiveTransmitters.tx1.load).toBe(false);
   });
 
   it("rejects absent/disabled targets, power loss and protected RF starts", () => {
@@ -120,6 +297,7 @@ describe("G03 physical LCU on the native PMDT store", () => {
     store.getState().advanceMonitorTime(5);
     expect(projectDvorHardware(store.getState()).monitors[0].qualifiedPrimary).toBe(true);
     expect(projectDvorHardware(store.getState()).monitors[1].qualifiedPrimary).toBe(false);
+    store.getState().lcuCommand("local");
     store.getState().lcuCommand("silence");
     expect(projectDvorHardware(store.getState()).audible).toBe(false);
     store.getState().setOverride("rmsStatus.rcsuCommunicationError", true);

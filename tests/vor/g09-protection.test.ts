@@ -7,7 +7,10 @@ function station(hot = false, restarts = false, single = false) {
   const store = createVorPmdtStore();
   store.getState().login("SEC3", "THREE");
   store.getState().setConfigValue("simulation.local", true);
-  if (hot) store.getState().setConfigValue("station.standbyMode", "Hot Standby");
+  if (hot) {
+    store.getState().setConfigValue("station.standbyMode", "Hot Standby");
+    store.getState().setConfigValue("transmitters.tx2.load", true);
+  }
   if (single) store.getState().setConfigValue("station.transmitterConfig", "Single Transmitter");
   store.getState().setConfigValue("station.automaticRestartsEnabled", restarts);
   store.getState().setConfigValue("monitor.votingLogic", "OR");
@@ -56,22 +59,14 @@ describe("G09 native 1150A cold/hot protection", () => {
     expect(store.getState().configDraft.transmitters).toEqual(store.getState().config.transmitters);
   });
 
-  it("keeps the healthy alternate on Load during manual hot changeover, but Off in cold", () => {
-    const store = station(true);
-    expect(store.getState().selectMainTransmitter("tx2")).toBe(true);
-    expect(store.getState().config.transmitters.tx1.load).toBe(true);
-    expect(store.getState().selectMainTransmitter("tx1")).toBe(true);
-    expect(store.getState().config.transmitters.tx2.load).toBe(true);
-    store.getState().setConfigValue("station.standbyMode", "Cold Standby");
-    expect(store.getState().applyConfigChanges()).toBe(true);
-    expect(store.getState().config.transmitters.tx2.load).toBe(false);
-    expect(store.getState().selectMainTransmitter("tx2")).toBe(true);
-    expect(store.getState().config.transmitters.tx1.load).toBe(false);
-    store.getState().setConfigValue("station.standbyMode", "Hot Standby");
-    store.getState().setConfigValue("station.transmitterConfig", "Single Transmitter");
-    expect(store.getState().applyConfigChanges()).toBe(true);
-    expect(store.getState().selectMainTransmitter("tx1")).toBe(true);
-    expect(store.getState().config.transmitters.tx2.load).toBe(false);
+  it.each([true, false])("selects Main and turns the old TX off (Hot Standby configured: %s)", hot => {
+    const store = station(hot);
+    for (const [air, other] of [["tx2", "tx1"], ["tx1", "tx2"]] as const) {
+      expect(store.getState().selectMainTransmitter(air)).toBe(true);
+      expect(store.getState().derived.mainTransmitter).toBe(air);
+      expect(store.getState().derived.voting.activeTransmitter).toBe(air);
+      expect(store.getState().config.transmitters[other]).toMatchObject({ onAir: false, load: false });
+    }
   });
 
   it("makes exactly two automatic attempts: configured first delay then fixed 300 s", () => {
@@ -159,12 +154,12 @@ describe("G09 native 1150A cold/hot protection", () => {
     expect(store.getState().selectMainTransmitter("tx1")).toBe(true);
   });
 
-  it("Transfer preserves the designated Main and uses its hot/cold profile", () => {
+  it("Transfer preserves the designated Main and leaves it off", () => {
     const store = station(true);
     expect(store.getState().transferTransmitter()).toBe(true);
     expect(store.getState().derived.mainTransmitter).toBe("tx1");
     expect(store.getState().derived.voting.activeTransmitter).toBe("tx2");
-    expect(store.getState().config.transmitters.tx1.load).toBe(true);
+    expect(store.getState().config.transmitters.tx1.load).toBe(false);
     store.getState().logout();
     expect(store.getState().transferTransmitter()).toBe(false);
   });

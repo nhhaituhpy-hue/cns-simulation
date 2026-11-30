@@ -2,6 +2,7 @@ import type {
   Dvor1150aConfig,
   Dvor1150aSnapshot,
   DvorConfigValue,
+  DvorTransmitterId,
 } from "./config-types";
 import {
   dvorConfigFieldCatalog,
@@ -14,35 +15,31 @@ import { buildDvor1150aSnapshot } from "./engine";
 
 const transmitterRoutePattern = /^transmitters\.(tx1|tx2)\.(onAir|load)$/;
 
+/** Apply a changeover to an owned config. LOAD requires a separate command. */
+export function selectDvorAntenna(config: Dvor1150aConfig, id: DvorTransmitterId) {
+  const current = config.transmitters[id];
+  const other = config.transmitters[id === "tx1" ? "tx2" : "tx1"];
+  if (!current.onAir || other.onAir) {
+    other.onAir = false;
+    other.load = false;
+  }
+  current.onAir = true;
+  current.load = false;
+}
+
 function normalizeTransmitterRoute(
   config: Dvor1150aConfig,
   fieldId: string,
   value: DvorConfigPatch["value"],
-): Dvor1150aConfig {
-  if (value !== true) return config;
+): void {
+  if (value !== true) return;
 
   const match = transmitterRoutePattern.exec(fieldId);
-  if (!match) return config;
+  if (!match) return;
 
-  const transmitterId = match[1] as "tx1" | "tx2";
-  const route = match[2] as "onAir" | "load";
-  let next = setDvorConfigValue(
-    config,
-    `transmitters.${transmitterId}.${route === "onAir" ? "load" : "onAir"}`,
-    false,
-  );
-
-  // The configured standby profile governs the non-radiating healthy TX.
-  if (route === "onAir") {
-    const otherTransmitterId = transmitterId === "tx1" ? "tx2" : "tx1";
-    next = setDvorConfigValue(next, `transmitters.${otherTransmitterId}.onAir`, false);
-    const other = next.transmitters[otherTransmitterId];
-    next = setDvorConfigValue(next, `transmitters.${otherTransmitterId}.load`,
-      config.station.standbyMode === "Hot Standby" && other.enabled && !other.faults.disabled
-      && config.station.transmitterConfig === "Dual Transmitters");
-  }
-
-  return next;
+  const transmitterId = match[1] as DvorTransmitterId;
+  if (match[2] === "onAir") selectDvorAntenna(config, transmitterId);
+  else config.transmitters[transmitterId].onAir = false;
 }
 
 export interface DvorConfigPatch {
@@ -92,12 +89,8 @@ export function applyDvorConfigPatches(
       };
     }
 
+    normalizeTransmitterRoute(config, patch.fieldId, patch.value);
     config = setDvorConfigValue(config, patch.fieldId, patch.value);
-    config = normalizeTransmitterRoute(config, patch.fieldId, patch.value);
-    if (patch.fieldId === "station.standbyMode" && baseConfig.station.standbyMode !== patch.value) {
-      const active = (["tx1", "tx2"] as const).find(id => config.transmitters[id].onAir);
-      if (active) config = normalizeTransmitterRoute(config, `transmitters.${active}.onAir`, true);
-    }
     const routing = /^monitor\.routing\.[^.]+\.(primary|secondary)$/.exec(patch.fieldId);
     if (routing && patch.value === true) {
       const other = routing[1] === "primary" ? "secondary" : "primary";

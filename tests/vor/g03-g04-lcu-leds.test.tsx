@@ -4,6 +4,7 @@ import { LcuPanel } from "@/modules/devices/dvor-1150a/dvor-block-diagram";
 import { DvorModuleFaceplate } from "@/modules/devices/dvor-1150a/dvor-module-faceplates";
 import { useVorPmdtStore } from "@/stores/vor-pmdt-store";
 import { PmdtStatusBar } from "@/components/vor/pmdt-status-bar";
+import { readDvorTransmitterRfPower } from "@/lib/dvor1150a/engine";
 
 beforeEach(() => useVorPmdtStore.getState().reset());
 afterEach(() => { cleanup(); useVorPmdtStore.getState().reset(); });
@@ -27,6 +28,67 @@ describe("live LCU", () => {
     expect(useVorPmdtStore.getState().config.simulation.integralMonitorBypass).toBe(true);
   });
 
+  it.each([1, 2] as const)("extinguishes LOAD %s when that transmitter is switched OFF", (n) => {
+    const id = `tx${n}` as const;
+    const other = n === 1 ? "tx2" : "tx1";
+    render(<LcuPanel />);
+    fireEvent.click(screen.getByRole("button", { name: "LOCAL CONTROL" }));
+    if (n === 1) fireEvent.click(screen.getByRole("button", { name: "ANTENNA 2" }));
+    const load = screen.getByRole("button", { name: `LOAD ${n}` });
+    const off = screen.getByRole("button", { name: `OFF ${n}` });
+    fireEvent.click(load);
+    expect(load).toHaveAttribute("aria-pressed", "true");
+    const otherTx = useVorPmdtStore.getState().config.transmitters[other];
+    fireEvent.click(off);
+    expect(off).toHaveAttribute("aria-pressed", "true");
+    expect(load).toHaveAttribute("aria-pressed", "false");
+    expect(useVorPmdtStore.getState().config.transmitters[id]).toMatchObject({ onAir: false, load: false });
+    expect(useVorPmdtStore.getState().config.transmitters[other]).toEqual(otherTx);
+    fireEvent.click(load);
+    expect(load).toHaveAttribute("aria-pressed", "true");
+    expect(off).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("lights a zero-output TX on LOAD only during LAMP TEST", () => {
+    const s = useVorPmdtStore.getState;
+    s().login("SEC3", "THREE");
+    s().lcuCommand("local");
+    s().setConfigValue("transmitters.tx2.offsets.outputPowerScale", 0);
+    expect(s().applyConfigChanges()).toBe(true);
+    render(<LcuPanel />);
+    const load = screen.getByRole("button", { name: "LOAD 2" });
+    fireEvent.click(load);
+    expect(s().derived.effectiveTransmitters.tx2.load).toBe(true);
+    const { carrier, sidebands } = readDvorTransmitterRfPower(s().derived.effectiveTransmitters.tx2);
+    expect([carrier, ...sidebands].every(band => band.forward === 0)).toBe(true);
+    expect(load.querySelector("i")).toHaveAttribute("data-lit", "false");
+    fireEvent.click(screen.getByRole("button", { name: "LAMP TEST" }));
+    expect(load.querySelector("i")).toHaveAttribute("data-lit", "true");
+    fireEvent.click(screen.getByRole("button", { name: "LAMP TEST" }));
+    expect(load.querySelector("i")).toHaveAttribute("data-lit", "false");
+  });
+
+  it("returns to normal monitoring within 2 s without a fault lamp or tone after RESET", () => {
+    render(<LcuPanel />);
+    const normal = screen.getByLabelText("INTEGRAL 1 Normal");
+    const maintenance = screen.getByLabelText("MAINTENANCE ALERT");
+    const tone = screen.getByLabelText("LCU simulated alarm tone");
+    const lcd = screen.getByRole("region", { name: "Màn hình LCU" });
+    const healthy = lcd.textContent;
+    fireEvent.click(screen.getByRole("button", { name: "RESET" }));
+    expect(maintenance).toHaveAttribute("data-lit", "false");
+    expect(tone).toHaveAttribute("data-audible", "false");
+    act(() => useVorPmdtStore.getState().advanceMonitorTime(1));
+    expect(maintenance).toHaveAttribute("data-lit", "false");
+    expect(tone).toHaveAttribute("data-audible", "false");
+    act(() => useVorPmdtStore.getState().advanceMonitorTime(1));
+    expect(useVorPmdtStore.getState().lcu.initialization).toBeNull();
+    expect(normal).toHaveAttribute("data-lit", "true");
+    expect(maintenance).toHaveAttribute("data-lit", "false");
+    expect(tone).toHaveAttribute("data-audible", "false");
+    expect(lcd.textContent).toBe(healthy);
+  });
+
   it("shows all LCD pages with live values, navigates both ways and resets to the first page", () => {
     render(<LcuPanel />);
     expect(screen.getByRole("region", { name: "Màn hình LCU" })).toHaveTextContent("Integral Monitor 1");
@@ -45,6 +107,40 @@ describe("live LCU", () => {
     expect(screen.getByRole("region", { name: "Màn hình LCU" })).toHaveTextContent("Integral Monitor 1");
   });
 
+  it("shows the independent initialization and cold standby countdowns when protection trips during RESET", () => {
+    render(<PmdtStatusBar />);
+    act(() => {
+      const store = useVorPmdtStore.getState();
+      store.login("SEC3", "THREE");
+      store.lcuCommand("local");
+      store.setConfigValue("monitor.calibration.mon1.hz30ModulationScale", 70);
+      store.setConfigValue("monitor.calibration.mon2.hz30ModulationScale", 70);
+      store.applyConfigChanges();
+      store.advanceMonitorTime(4.9);
+      store.lcuCommand("reset");
+      store.advanceMonitorTime(0.1);
+    });
+    expect(screen.getByText("Cold standby: 20.0 s")).toBeInTheDocument();
+    expect(screen.getByText("LCU initialization: 1.4 s")).toBeInTheDocument();
+    act(() => useVorPmdtStore.getState().advanceMonitorTime(1.4));
+    expect(screen.getByText("Cold standby: 18.6 s")).toBeInTheDocument();
+    expect(screen.queryByText(/LCU initialization:/)).not.toBeInTheDocument();
+  });
+
+  it("disables the LCU tone in Local without masking live alarm lamps", () => {
+    render(<LcuPanel />);
+    const tone = screen.getByLabelText("LCU simulated alarm tone");
+    const lamp = screen.getByLabelText("MAINTENANCE ALERT");
+    const local = screen.getByRole("button", { name: "LOCAL CONTROL" });
+    act(() => useVorPmdtStore.getState().setOverride("rmsStatus.maintenanceAlert", true));
+    expect(tone).toHaveAttribute("data-audible", "true");
+    fireEvent.click(local);
+    expect(tone).toHaveAttribute("data-audible", "false");
+    expect(lamp).toHaveAttribute("data-lit", "true");
+    fireEvent.click(local);
+    expect(tone).toHaveAttribute("data-audible", "true");
+  });
+
   it("tests every LCU indicator, keeps normal fault lamps off, and connects silence, volume and Reset", () => {
     const { container } = render(<><LcuPanel /><PmdtStatusBar /></>);
     for (const label of ["REMOTE CONTROL FAULT", "ON BATTERY", "MAINTENANCE ALERT", "INTERLOCKED OFF"]) {
@@ -61,8 +157,9 @@ describe("live LCU", () => {
     fireEvent.change(screen.getByLabelText("LCU alarm volume"), { target: { value: "23" } });
     expect(useVorPmdtStore.getState().lcu.volume).toBe(23);
     fireEvent.click(screen.getByRole("button", { name: "RESET" }));
-    expect(useVorPmdtStore.getState().protectionState.remaining).toBe(20);
-    expect(screen.getByText("LCU initialization: 20.0 s")).toBeInTheDocument();
+    expect(useVorPmdtStore.getState().lcu.initialization?.remaining).toBe(1.5);
+    expect(screen.getByText("LCU initialization: 1.5 s")).toBeInTheDocument();
+    expect(screen.getByLabelText("MAINTENANCE ALERT")).toHaveAttribute("data-lit", "true");
     expect(screen.queryByText(/Cold standby:/)).not.toBeInTheDocument();
   });
 });

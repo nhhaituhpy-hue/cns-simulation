@@ -19,6 +19,7 @@ import { DvorModuleFaceplate, hasRebuiltModuleFaceplate } from "./dvor-module-fa
 import { readSidebandTransmitter, type SidebandAdjustmentControl } from "./sideband-adjustment-model";
 import { DvorAlignmentFeedback } from "./alignment-feedback";
 import { readSidebandAlignment } from "@/lib/dvor1150a/alignment";
+import { hasDvorTransmitterRfOutput } from "@/lib/dvor1150a/engine";
 import { dvorSidebandAssembly } from "@/lib/dvor1150a/sideband";
 import { useVorPmdtStore } from "@/stores/vor-pmdt-store";
 import { SimulatorConfigPersistence } from "@/components/simulator/simulator-config-persistence";
@@ -254,16 +255,19 @@ export function LcuPanel() {
   ) {
     const id = transmitter === 1 ? "tx1" : "tx2";
     const target = state.config.transmitters[id];
+    const effective = state.derived.effectiveTransmitters[id];
     const active = action === "MAIN SELECT" ? state.derived.mainTransmitter === id
-      : action === "ANTENNA" ? state.lcu.relayRoutes[id] === "antenna" : action === "LOAD" ? state.lcu.relayRoutes[id] === "load" : !target.onAir && !target.load;
+      : action === "ANTENNA" ? state.lcu.relayRoutes[id] === "antenna"
+        : action === "LOAD" ? effective.load && hasDvorTransmitterRfOutput(effective) : !target.onAir && !target.load;
     const lit = hardware.lcuPower && (lampTest || active);
+    const vetoesQueuedStart = action === "OFF" && state.protectionState.target === id;
 
     return (
       <button
         type="button"
         aria-label={`${action} ${transmitter}`}
         aria-pressed={active}
-        disabled={!local || !hardware.lcuPower || (transmitter === 2 && state.config.station.transmitterConfig === "Single Transmitter")}
+        disabled={!local || !hardware.lcuPower || (transmitter === 2 && state.config.station.transmitterConfig === "Single Transmitter" && !vetoesQueuedStart)}
         onClick={() => state.lcuCommand(action === "MAIN SELECT" ? "main" : action === "ANTENNA" ? "antenna" : action === "LOAD" ? "load" : "off", id)}
         className={styles.lcuSquareButton}
       >

@@ -11,6 +11,15 @@
 - Các bài kiểm thử tài liệu AI, kho tri thức và hàng đợi PostgreSQL tạo dữ liệu tạm trong thư mục tạm của hệ điều hành, không phụ thuộc vào thư mục riêng của máy chạy.
 - Dữ liệu giả lập cho luồng tải tài liệu phản ánh chế độ trả về của API; hai bài kiểm thử duyệt toàn bộ danh mục DVOR 1150A có thời gian chờ riêng để chạy ổn định trong bộ kiểm thử đầy đủ.
 
+## DVOR 1150A — Local Control Unit (1A1)
+
+- Khi chuyển máy phát anten, máy còn lại mặc định **OFF**, kể cả khi cấu hình **Hot Standby**. Trong Local, có thể chọn **LOAD** để máy đó phát vào tải giả, rồi chọn **OFF** để ngắt RF; cả hai thao tác không đổi máy đang phát anten. Đèn LOAD chỉ sáng khi thực sự có RF vào tải giả, trừ khi bật LAMP TEST.
+- Trong **Local**, LCU tắt còi nhưng vẫn hiển thị số đo và cảnh báo. Tắt cả hai TX thủ công để bảo dưỡng không tự khởi động lại và không bật cờ **Monitor Alarm Shutdown**; cờ RMS này chỉ báo khi bảo vệ thực sự ngắt trạm và chỉ tắt khi anten có RF trở lại (phát vào tải giả không tính).
+- **RESET** khởi tạo bộ điều khiển trong 1,5 giây rồi nạp lại cấu hình gốc của trạm. Monitor vẫn ngắt hoặc chuyển máy đúng hạn khi có lỗi thật; tuyến do bảo vệ tự chuyển, liên động và lệnh OFF trong lúc khởi tạo được ưu tiên. Nếu người vận hành đã chọn rõ máy đang phát làm Main sau chuyển tự động, RESET có thể khôi phục tuyến gốc mà không đổi thời gian xác nhận lỗi đang chạy. RESET không thay cấu hình của kịch bản đang chạy.
+- **F7 Apply** chỉ đổi cấu hình trong tab đang mở; tải lại trang hoặc mở tab khác bắt đầu từ `initialConfig`, không lấy trạng thái vận hành cũ. **F8** chỉ bỏ thay đổi chưa Apply. **Config Backup** lưu một bản riêng; **Config Restore** chỉ nạp bản đó vào tab hiện tại, không thay cấu hình gốc.
+- Chuyển giữa PMDT và sơ đồ khối trong cùng tab giữ cấu hình đang chạy, bản nháp và yêu cầu **Config Backup** đang xử lý. Khi có hồ sơ máy chủ, chỉ dùng bản backup đã được máy chủ xác nhận; lỗi lưu không làm mất bản xác nhận trước đó. Nếu xung đột phiên bản, tải lại trước khi thử lưu lại.
+- Nếu đăng xuất hoặc đổi tài khoản ở tab khác, tab cũ không thể đọc hồ sơ hay ghi **Config Backup** vào tài khoản mới; hãy tải lại trang trước khi lưu tiếp.
+
 ## Sentry — báo lỗi tùy chọn
 
 - Tích hợp thủ công App Router bằng `@sentry/nextjs`: browser, Node/edge, lỗi Server Components và trang lỗi toàn cục. Không có DSN thì không khởi tạo SDK; tracing lấy mẫu `0.1`, không bật Session Replay hay gửi PII mặc định.

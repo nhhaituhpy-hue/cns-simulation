@@ -47,5 +47,9 @@ it("projects Hot Standby Present from actual Load state instead of a fixed lamp"
     useVorPmdtStore.getState().setConfigValue("station.standbyMode", "Hot Standby");
     useVorPmdtStore.getState().applyConfigChanges();
   });
+  expect(row).not.toHaveTextContent("G");
+  act(() => { expect(useVorPmdtStore.getState().setTransmitterMode("tx2", "load")).toBe(true); });
   expect(row).toHaveTextContent("G");
+  act(() => { expect(useVorPmdtStore.getState().setTransmitterMode("tx2", "off")).toBe(true); });
+  expect(row).not.toHaveTextContent("G");
 });

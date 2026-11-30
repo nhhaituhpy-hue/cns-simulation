@@ -18,6 +18,7 @@ const owner = "11111111-1111-4111-8111-111111111111";
 const foreign = "22222222-2222-4222-8222-222222222222";
 const header = "X-CNS-Simulator-Config-DTO";
 const version = "dvor-1150a-extensions-v4";
+const ownerHeader = "X-CNS-Simulator-Config-Expected-Owner";
 const testUrl = process.env.SCENARIO_EXAM_TEST_DATABASE_URL;
 const context = () => ({ params: Promise.resolve({ simulatorId: "dvor-1150a" }) });
 function request(method = "GET", payload?: unknown, extended = true) {
@@ -81,6 +82,33 @@ describe.skipIf(!testUrl)("simulator config actual routes with isolated PostgreS
     expect(body.appliedConfig).toEqual(getDefaultDvor1150aConfig());
     return body;
   }
+
+  it("owner-bound Backup leaves the applied JSON unchanged and does not cross accounts", async () => {
+    const initial = await initialize();
+    await pool.query(`update public.user_simulator_configs set applied_config = applied_config - 'hardwareCalibration' where user_id = $1`, [owner]);
+    const payload = { action: "backup", config: structuredClone(initial.appliedConfig),
+      backupConfig: structuredClone(initial.appliedConfig), expectedRevision: initial.revision };
+    payload.config.monitor.timers.shutdown = 9;
+    payload.backupConfig.monitor.timers.shutdown = 8;
+    const bound = (method: string, body?: unknown) => {
+      const req = request(method, body);
+      req.headers.set(ownerHeader, owner);
+      return req;
+    };
+    const configs = () => pool.query(`select user_id, initial_config, applied_config, backup_config, revision
+      from public.user_simulator_configs order by user_id`);
+    const before = (await configs()).rows;
+
+    auth.profile.mockResolvedValue({ id: foreign, role: "student" });
+    expect((await route.GET(bound("GET"), context())).status).toBe(409);
+    expect((await route.POST(bound("POST"), context())).status).toBe(409);
+    expect((await route.PUT(bound("PUT", payload), context())).status).toBe(409);
+    expect((await configs()).rows).toEqual(before);
+
+    auth.profile.mockResolvedValue({ id: owner, role: "student" });
+    expect((await route.PUT(bound("PUT", payload), context())).status).toBe(200);
+    expect((await configs()).rows).toEqual([{ ...before[0], revision: "2", backup_config: payload.backupConfig }]);
+  });
 
   it("POST initializes then opt-in PUT persists changedFields as JSONB and GET returns exact config/history", async () => {
     const initial = await initialize();

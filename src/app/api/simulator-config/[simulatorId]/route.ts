@@ -9,6 +9,7 @@ import {
   DVOR1150A_CONFIG_DTO_V2,
   DVOR1150A_CONFIG_DTO_V3,
   DVOR1150A_CONFIG_DTO_PREVIOUS_VERSION,
+  DVOR1150A_EXPECTED_OWNER_HEADER,
   DME1119A_CONFIG_DTO_VERSION,
   preserveMissingDme1119aExtensions,
   preserveMissingDvor1150aExtensions,
@@ -34,7 +35,9 @@ function configResponse<T extends SimulatorConfigResponse>(request: Request, bod
     projectSimulatorConfigResponse(body, request.headers.get(SIMULATOR_CONFIG_DTO_HEADER)),
     {
       status,
-      headers: ["dvor-1150a", "dme-1119a"].includes(body.simulatorId) ? { Vary: SIMULATOR_CONFIG_DTO_HEADER } : undefined,
+      headers: body.simulatorId === "dvor-1150a"
+        ? { Vary: SIMULATOR_CONFIG_DTO_HEADER, "Cache-Control": "private, no-store" }
+        : body.simulatorId === "dme-1119a" ? { Vary: SIMULATOR_CONFIG_DTO_HEADER } : undefined,
     },
   );
 }
@@ -48,6 +51,21 @@ function unsupportedDto(request: Request, simulatorId: string) {
     return NextResponse.json(
       { error: "Unsupported simulator configuration representation." },
       { status: 400, headers: { Vary: SIMULATOR_CONFIG_DTO_HEADER } },
+    );
+  }
+  return null;
+}
+
+function expectedDvorOwner(request: Request, simulatorId: string) {
+  return simulatorId === "dvor-1150a" ? request.headers.get(DVOR1150A_EXPECTED_OWNER_HEADER) : null;
+}
+
+function ownerConflict(expectedOwner: string | null, authenticatedOwner: string) {
+  // Never use the header as the owner of a read or write.
+  if (expectedOwner !== null && expectedOwner !== authenticatedOwner) {
+    return NextResponse.json(
+      { error: "Tài khoản đăng nhập đã thay đổi. Hãy tải lại trang." },
+      { status: 409, headers: { "Cache-Control": "private, no-store" } },
     );
   }
   return null;
@@ -129,6 +147,8 @@ export async function GET(request: Request, context: RouteContext) {
 
   const { simulatorId: rawSimulatorId } = await context.params;
   const simulatorId = rawSimulatorId.trim();
+  const mismatch = ownerConflict(expectedDvorOwner(request, simulatorId), profile.id);
+  if (mismatch) return mismatch;
   const adapter = getSimulatorConfigAdapter(simulatorId);
   if (!adapter) {
     return NextResponse.json({ error: "Simulator chưa có persistence adapter." }, { status: 404 });
@@ -201,6 +221,8 @@ export async function POST(request: Request, context: RouteContext) {
 
   const { simulatorId: rawSimulatorId } = await context.params;
   const simulatorId = rawSimulatorId.trim();
+  const mismatch = ownerConflict(expectedDvorOwner(request, simulatorId), profile.id);
+  if (mismatch) return mismatch;
   const adapter = getSimulatorConfigAdapter(simulatorId);
   if (!adapter) {
     return NextResponse.json({ error: "Simulator chưa có persistence adapter." }, { status: 404 });
@@ -234,6 +256,9 @@ export async function PUT(request: Request, context: RouteContext) {
 
   const { simulatorId: rawSimulatorId } = await context.params;
   const simulatorId = rawSimulatorId.trim();
+  const expectedOwner = expectedDvorOwner(request, simulatorId);
+  const mismatch = ownerConflict(expectedOwner, profile.id);
+  if (mismatch) return mismatch;
   const adapter = getSimulatorConfigAdapter(simulatorId);
   if (!adapter) {
     return NextResponse.json({ error: "Simulator chưa có persistence adapter." }, { status: 404 });
@@ -246,6 +271,7 @@ export async function PUT(request: Request, context: RouteContext) {
     const expectedRevision = payload.expectedRevision;
     const config = adapter.parseConfig(payload.config);
     const action = payload.action ?? "apply";
+    const ownerBoundBackup = expectedOwner !== null && action === "backup";
     const backupConfig = payload.backupConfig === undefined
       ? null
       : adapter.parseConfig(payload.backupConfig);
@@ -259,7 +285,7 @@ export async function PUT(request: Request, context: RouteContext) {
       expectedRevision < 1 ||
       !config ||
       !["apply", "restore", "backup", "flash-save"].includes(action as SimulatorConfigAction) ||
-      (payload.backupConfig !== undefined && !backupConfig) ||
+      ((ownerBoundBackup || payload.backupConfig !== undefined) && !backupConfig) ||
       (changedFields !== undefined && (!Array.isArray(changedFields) || !changedFields.every((value) => typeof value === "string"))) ||
       (operatorUserId !== undefined && (typeof operatorUserId !== "string" || operatorUserId.length > 64)) ||
       (sessionId !== undefined && sessionId !== null && !isUuid(sessionId))
@@ -300,7 +326,10 @@ export async function PUT(request: Request, context: RouteContext) {
           const merge = simulatorId === "dvor-1150a"
             ? (raw: unknown, incoming: unknown, previous: unknown) => preserveMissingDvor1150aExtensions(raw, parseDvor1150aConfig(incoming)!, parseDvor1150aConfig(previous)!)
             : (raw: unknown, incoming: unknown, previous: unknown) => preserveMissingDme1119aExtensions(raw, parseDme1119aConfig(incoming)!, parseDme1119aConfig(previous)!);
-          const applied = merge(payload.config, config, stored.applied_config);
+          // The owner-bound tab's explicit Backup replaces only its separate
+          // snapshot. Preserve the stored applied JSON, including legacy shape.
+          const applied = ownerBoundBackup
+            ? stored.applied_config : merge(payload.config, config, stored.applied_config);
           const backup = backupConfig === null ? null : merge(payload.backupConfig, backupConfig, stored.backup_config ?? stored.applied_config);
           return save((sql, values) => client.query<SimulatorConfigRecord>(sql, values), applied, backup);
         });

@@ -22,8 +22,15 @@ import type {
 } from "@/lib/vor-types";
 import {
   applyDvorConfigPatches,
+  applyDvorProtectionOff,
+  adoptDvorProtectionRoute,
   advanceDvorProtection,
+  cancelDvorProtectionStart,
+  clearDvorMonitorShutdownAfterRf,
+  hasDvorTransmitterRfOutput,
   initialDvorProtectionState,
+  isDvorProtectionInhibited,
+  resetDvorProtectionRouting,
   type DvorProtectionState,
   buildDvor1150aSnapshot,
   cloneDvor1150aConfig,
@@ -31,6 +38,8 @@ import {
   DVOR_TRANSMITTER_IDS,
   dvorConfigFieldCatalog,
   getDvorConfigValue,
+  selectDvorAntenna,
+  setDvorConfigValue,
   type Dvor1150aConfig,
   type Dvor1150aSnapshot,
   type DvorConfigValue,
@@ -75,6 +84,87 @@ const emptyAnswer: VorStudentAnswer = {
   reasoning: "",
   remediation: "",
 };
+
+// Operator-observed processor RESET duration. RF protection uses a separate inhibit.
+const LCU_RESET_SECONDS = 1.5;
+
+function dvorRfRouteBlock({ lcu, protectionState }: Pick<VorPmdtStore, "lcu" | "protectionState">): string | undefined {
+  if (lcu.interlockedOff) return "Remote interlock is active.";
+  if (isDvorProtectionInhibited(protectionState)) return "RF inhibited by protection delay.";
+  if (lcu.initialization) return "LCU initialization is in progress.";
+}
+
+function dvorRouteChanged(before: Dvor1150aConfig, after: Dvor1150aConfig) {
+  return DVOR_TRANSMITTER_IDS.some(id => before.transmitters[id].onAir !== after.transmitters[id].onAir
+    || before.transmitters[id].load !== after.transmitters[id].load);
+}
+
+function dvorRfStarts(before: Dvor1150aSnapshot, after: Dvor1150aSnapshot, id: DvorTransmitterId) {
+  const current = before.effectiveTransmitters[id];
+  const next = after.effectiveTransmitters[id];
+  return (next.onAir && !current.onAir) || (next.load && !current.load)
+    || (hasDvorTransmitterRfOutput(next) && !hasDvorTransmitterRfOutput(current));
+}
+
+function suppressDvorResetRouteRestore(lcu: DvorLcuState): DvorLcuState {
+  return lcu.initialization?.restoreRoutes
+    ? { ...lcu, initialization: { ...lcu.initialization, restoreRoutes: false } } : lcu;
+}
+
+/** Prepare the RESET config without resetting clocks, protection or fault history. */
+function restoreDvorResetBaseline(
+  baseline: Dvor1150aConfig, running: Dvor1150aConfig, runningSnapshot: Dvor1150aSnapshot,
+  canRestoreRoutes: boolean, excluded: readonly DvorMonitorId[],
+) {
+  const config = cloneDvor1150aConfig(baseline);
+  config.simulation = { ...running.simulation };
+  if (!canRestoreRoutes) copyDvorRoutes(config, running);
+  const main = canRestoreRoutes ? undefined : runningSnapshot.mainTransmitter ?? undefined;
+  const build = () => buildDvor1150aSnapshot(config, undefined, main, undefined, excluded);
+  let snapshot = build();
+  if (!canRestoreRoutes) {
+    // Keeping relay flags alone can still enable RF by restoring permission or power.
+    const starting = DVOR_TRANSMITTER_IDS.filter(id => dvorRfStarts(runningSnapshot, snapshot, id));
+    for (const id of starting) {
+      config.transmitters[id].onAir = false;
+      config.transmitters[id].load = false;
+    }
+    if (starting.length) snapshot = build();
+  }
+  return { config, snapshot };
+}
+
+function copyDvorRoutes(target: Dvor1150aConfig, source: Dvor1150aConfig) {
+  for (const id of DVOR_TRANSMITTER_IDS) {
+    target.transmitters[id].onAir = source.transmitters[id].onAir;
+    target.transmitters[id].load = source.transmitters[id].load;
+  }
+}
+
+type DeferredProfileReset = {
+  restoreRoutes: boolean;
+  /** Remember touched fields, including edits back to their provisional value. */
+  appliedFields: readonly string[];
+  draftFields: readonly string[];
+};
+
+const dvorRouteField = /^transmitters\.(tx1|tx2)\.(onAir|load)$/;
+
+function vetoDvorDeferredResetRoutes(reset: DeferredProfileReset | null) {
+  return reset?.restoreRoutes ? { deferredProfileReset: { ...reset, restoreRoutes: false } } : {};
+}
+
+function rebaseDvorResetFields(base: Dvor1150aConfig, source: Dvor1150aConfig, fields: readonly string[]) {
+  const settings = new Set(fields.filter(field => !field.startsWith("simulation.") && !dvorRouteField.test(field)));
+  // A severity edit also specifies the paired routing bit, even if that bit did not change.
+  for (const field of [...settings]) {
+    if (field.startsWith("monitor.routing.")) {
+      if (field.endsWith(".primary")) settings.add(field.replace(/\.primary$/, ".secondary"));
+      if (field.endsWith(".secondary")) settings.add(field.replace(/\.secondary$/, ".primary"));
+    }
+  }
+  return [...settings].reduce((config, field) => setDvorConfigValue(config, field, getDvorConfigValue(source, field)), base);
+}
 
 const defaultViews: Record<VorScreenId, VorViewId> = {
   home: "home",
@@ -154,6 +244,18 @@ function normalizeVorDiagnosticState(value: VorDiagnosticState): VorDiagnosticSt
   };
 }
 
+export interface DvorConfigurationBackupRequest {
+  snapshot: Dvor1150aConfig;
+  operatorUserId?: string;
+  timeTag: string;
+}
+
+export interface DvorConfigurationSync {
+  status: "loading" | "saving" | "saved" | "error";
+  error?: string;
+  conflict?: boolean;
+}
+
 export interface VorPmdtStoreState {
   lcu: DvorLcuState;
   mode: VorPmdtMode;
@@ -163,8 +265,15 @@ export interface VorPmdtStoreState {
   aboutDialogOpen: boolean;
   config: Dvor1150aConfig;
   configDraft: Dvor1150aConfig;
+  /** Boot snapshot, independent of live config, draft and backup. */
+  originalConfig: Dvor1150aConfig;
   configurationBackup: Dvor1150aConfig;
   hasConfigurationBackup: boolean;
+  configurationSession: symbol;
+  configurationSync: DvorConfigurationSync | null;
+  profileBaselineLoaded: boolean;
+  deferredProfileReset: DeferredProfileReset | null;
+  queueProfileBackup: ((request: DvorConfigurationBackupRequest) => void) | null;
   configDirty: boolean;
   needBackup: boolean;
   parameterChangeLogs: SimulatorParameterChangeLogEntry[];
@@ -261,11 +370,14 @@ export interface VorPmdtStoreActions {
   restoreBackupConfig: () => boolean;
   restoreDefaultConfig: () => boolean;
   backupConfig: () => boolean;
+  confirmProfileBackup: (request: DvorConfigurationBackupRequest, snapshot: Dvor1150aConfig) => void;
+  returnFromReviewScenario: () => void;
   loadConfigurationFile: (text: string) => boolean;
   replaceConfig: (
     config: Dvor1150aConfig,
     backupConfig?: Dvor1150aConfig,
     parameterChangeLogs?: readonly SimulatorParameterChangeLogEntry[],
+    preserveRunning?: boolean,
   ) => void;
   setTransmitterMode: (transmitterId: DvorTransmitterId, mode: DvorTransmitterMode, preserveMainSelection?: boolean) => boolean;
   transferTransmitter: () => boolean;
@@ -318,6 +430,14 @@ export interface VorPmdtStoreActions {
 
 export type VorPmdtStore = VorPmdtStoreState & VorPmdtStoreActions;
 
+export function canBackupDvorConfiguration(state: VorPmdtStoreState): boolean {
+  return state.securityLevel >= 3 && !state.scenario.active && !state.configurationSync?.conflict
+    && (!state.hasConfigurationBackup || state.needBackup || state.securityNeedsBackup || state.configurationSync?.status === "error"
+      || DVOR_TRANSMITTER_IDS.some((id) =>
+        state.config.transmitters[id].onAir !== state.configurationBackup.transmitters[id].onAir
+        || state.config.transmitters[id].load !== state.configurationBackup.transmitters[id].load));
+}
+
 export interface VorPmdtStoreOptions {
   now?: () => Date;
   generateId?: () => string;
@@ -343,8 +463,14 @@ function initialState(timestamp: string): VorPmdtStoreState {
     aboutDialogOpen: false,
     config,
     configDraft: cloneDvor1150aConfig(config),
+    originalConfig: cloneDvor1150aConfig(config),
     configurationBackup: cloneDvor1150aConfig(config),
     hasConfigurationBackup: false,
+    configurationSession: Symbol(),
+    configurationSync: null,
+    profileBaselineLoaded: false,
+    deferredProfileReset: null,
+    queueProfileBackup: null,
     configDirty: false,
     needBackup: false,
     parameterChangeLogs: derived.data.rmsParameterLogs.map((entry, index) => ({
@@ -486,11 +612,22 @@ export function createVorPmdtStore(
   const security = createDvorSecuritySession();
 
   return create<VorPmdtStore>()((setState, get) => {
-    // Decorate only digital keyer results on every native snapshot update.
-    // RF measurements, monitor protection and its clock remain untouched.
+    // Combine native measurements with runtime RMS and digital keyer state.
+    // These status projections do not drive monitor votes or RF timing.
     const set = (update: Partial<VorPmdtStore> | ((state: VorPmdtStore) => Partial<VorPmdtStore>)) => {
       setState(state => {
         const next = typeof update === "function" ? update(state) : update;
+        // With a provisional RESET outstanding, capture direct hardware changes as
+        // well as the explicit draft/Apply intents recorded at those command boundaries.
+        if (state.deferredProfileReset && next.deferredProfileReset === undefined && next.config) {
+          const reset = state.deferredProfileReset;
+          const changes = collectChangedConfigFields(state.config, next.config);
+          const settings = changes.filter(field => !field.startsWith("simulation.") && !dvorRouteField.test(field));
+          next.deferredProfileReset = { ...reset,
+            restoreRoutes: reset.restoreRoutes && !changes.some(field => dvorRouteField.test(field)),
+            appliedFields: [...new Set([...reset.appliedFields, ...settings])],
+          };
+        }
         if (next.derived && !next.faultHistory) {
           next.faultHistory = sampleDvorFaultHistory(state.faultHistory, next.config ?? state.config, next.derived, now().toISOString());
         }
@@ -526,13 +663,18 @@ export function createVorPmdtStore(
         if (DVOR_TRANSMITTER_IDS.some(id => relayRoutes[id] !== merged.lcu.relayRoutes[id]) || silencedAlarms.length !== merged.lcu.silencedAlarms.length || Object.keys(alarmElapsed).length !== Object.keys(merged.lcu.alarmElapsed).length) {
           next.lcu = { ...merged.lcu, relayRoutes, silencedAlarms, alarmElapsed };
         }
-        if (!next.derived && !("keyerObservations" in next)) return next;
-        const derived = next.derived ?? state.derived;
+        const protection = clearDvorMonitorShutdownAfterRf(merged.protectionState, merged.derived);
+        if (protection !== merged.protectionState) next.protectionState = protection;
+        const shutdownChanged = protection.monitorShutdown !== state.protectionState.monitorShutdown;
+        if (!next.derived && !shutdownChanged && !("keyerObservations" in next)) return next;
+        const derived = merged.derived;
         const observations = "keyerObservations" in next ? next.keyerObservations : state.keyerObservations;
-        const antennaSelect: 1 | 2 = relayRoutes.tx1 === "antenna" ? 1 : relayRoutes.tx2 === "antenna" ? 2 : derived.data.rmsMonitorTransmitterStatus.antennaSelect;
-        const data = derived.data.rmsMonitorTransmitterStatus.antennaSelect === antennaSelect ? derived.data
-          : { ...derived.data, rmsMonitorTransmitterStatus: { ...derived.data.rmsMonitorTransmitterStatus, antennaSelect } };
-        return { ...next, ...(next.derived ? { data } : {}), derived: { ...derived, data, keyers: projectDvor1150aKeyers(
+        const rmsStatus = derived.data.rmsMonitorTransmitterStatus;
+        const antennaSelect: 1 | 2 = relayRoutes.tx1 === "antenna" ? 1 : relayRoutes.tx2 === "antenna" ? 2 : rmsStatus.antennaSelect;
+        const monitorAlarmShutdown = protection.monitorShutdown;
+        const data = rmsStatus.antennaSelect === antennaSelect && rmsStatus.monitorAlarmShutdown === monitorAlarmShutdown ? derived.data
+          : { ...derived.data, rmsMonitorTransmitterStatus: { ...rmsStatus, antennaSelect, monitorAlarmShutdown } };
+        return { ...next, ...(next.derived || shutdownChanged ? { data } : {}), derived: { ...derived, data, keyers: projectDvor1150aKeyers(
           next.config ?? state.config, derived.mainTransmitter, observations,
         ) } };
       });
@@ -606,12 +748,26 @@ export function createVorPmdtStore(
       return [...state.attemptEvents, event];
     };
 
+    // An exercise temporarily owns the device. Suspend the attached operator's
+    // configuration and matching runtime layers, not UI state or credentials.
+    let operatorLayers: Pick<VorPmdtStoreState, "configurationSession" | "config" | "configDraft"
+      | "configDirty" | "needBackup" | "configurationBackup" | "hasConfigurationBackup"
+      | "parameterChangeLogs" | "data" | "derived" | "faultHistory" | "lcu"
+      | "protectionState" | "monitorElapsed" | "monitorTests" | "deferredProfileReset"> | undefined;
     const applyScenarioBaseline = (
       definition: Dvor1150aScenarioDefinition,
       message: string,
       startedAt: string | null,
     ) => {
       const state = get();
+      if (!state.scenario.active && state.queueProfileBackup) {
+        const { configurationSession, config, configDraft, configDirty, needBackup, configurationBackup,
+          hasConfigurationBackup, parameterChangeLogs, data, derived, faultHistory, lcu,
+          protectionState, monitorElapsed, monitorTests, deferredProfileReset } = state;
+        operatorLayers = { configurationSession, config, configDraft, configDirty, needBackup, configurationBackup,
+          hasConfigurationBackup, parameterChangeLogs, data, derived, faultHistory, lcu,
+          protectionState, monitorElapsed, monitorTests, deferredProfileReset };
+      }
       const config = configurationForDvor1150aScenario(definition, state.config);
       const derived = buildDvor1150aSnapshot(config);
       nativeEvidenceScope = { moduleId: "dvor-1150a", scenarioId: definition.id, runId: defaultId(), startedAt: startedAt ?? now().toISOString() };
@@ -626,6 +782,8 @@ export function createVorPmdtStore(
         monitorElapsed: 0,
         monitorTests: initialDvorMonitorTests(config, now().toISOString()),
         protectionState: initialDvorProtectionState(),
+        lcu: { ...state.lcu, initialization: null },
+        deferredProfileReset: null,
         keyerObservations: undefined,
         actionHistory: [],
         attemptEvents: [],
@@ -649,6 +807,22 @@ export function createVorPmdtStore(
         groundChecks: initialDvorGroundCheckRuns(),
         lastCommand: message,
       });
+      return true;
+    };
+
+    const resumeOperatorConfiguration = () => {
+      const state = get();
+      const saved = operatorLayers?.configurationSession === state.configurationSession ? operatorLayers : undefined;
+      operatorLayers = undefined;
+      nativeEvidenceScope = undefined;
+      if (!saved) return false;
+      set({ ...saved, scenario: { active: false, definition: null, startedAt: null },
+        mode: "preview", sessionKey: null, scenarioId: null, scenarioRevisionKey: null, userId: "",
+        scenarioDraft: createDefaultDvor1150aScenarioDefinition(), scenarioStage: "pmdt",
+        scenarioHardwareSelection: [], scenarioHardwareInspected: [], scenarioHardwareReasoning: "",
+        scenarioHardwareDispositionConfirmed: false, diagnosticState: initialVorDiagnosticState(),
+        groundChecks: initialDvorGroundCheckRuns(), keyerObservations: undefined,
+        lastCommand: "Scenario ended; operator session restored" });
       return true;
     };
 
@@ -736,8 +910,10 @@ export function createVorPmdtStore(
           draft.transmitters[id].onAir = false;
           draft.transmitters[id].load = false;
         }
-        set({ lcu: { ...state.lcu, interlockedOff: interlocked, ...(interlocked ? { initializing: false } : {}) }, config, configDraft: draft, derived: snapshot, data: snapshot.data,
-          ...(interlocked ? { protectionState: { ...initialDvorProtectionState(), phase: "lockout", remaining: 0 }, monitorElapsed: 0 } : {}) });
+        const lcu = { ...state.lcu, interlockedOff: interlocked };
+        set({ lcu: interlocked ? suppressDvorResetRouteRestore(lcu) : lcu, config, configDraft: draft, derived: snapshot, data: snapshot.data,
+          ...(interlocked ? { protectionState: cancelDvorProtectionStart(state.protectionState), monitorElapsed: 0,
+            ...vetoDvorDeferredResetRoutes(state.deferredProfileReset) } : {}) });
       },
 
       lcuCommand: (command, transmitterId) => {
@@ -749,8 +925,8 @@ export function createVorPmdtStore(
           return accepted;
         };
         if (!projectDvorHardware(state).lcuPower) return finish(false, "LCU power is unavailable.");
-        if (state.lcu.interlockedOff && ["main", "antenna", "load", "reset"].includes(command)) return finish(false, "Remote interlock is active.");
-        if (["main", "antenna", "load"].includes(command) && state.protectionState.phase !== "monitoring" && state.protectionState.remaining > 0) return finish(false, "RF is inhibited by protection delay.");
+        const routeBlock = dvorRfRouteBlock(state);
+        if (routeBlock && ["main", "antenna", "load", "reset"].includes(command)) return finish(false, routeBlock);
         if (command === "lamp-test" || command === "silence") {
           set({ lcu: { ...state.lcu, ...(command === "lamp-test" ? { lampTest: !state.lcu.lampTest }
             : { silencedAlarms: projectDvorHardware(state).alarms }) } });
@@ -768,21 +944,13 @@ export function createVorPmdtStore(
           security.restore();
           config.simulation.local = false;
           config.simulation.integralMonitorBypass = false;
-          for (const id of DVOR_TRANSMITTER_IDS) {
-            config.transmitters[id].onAir = false;
-            config.transmitters[id].load = false;
-          }
         } else {
-          if (!transmitterId || (transmitterId === "tx2" && config.station.transmitterConfig === "Single Transmitter")) return finish(false, "Transmitter is not installed.");
+          const vetoesQueuedStart = command === "off" && transmitterId === state.protectionState.target;
+          if (!transmitterId || (transmitterId === "tx2" && config.station.transmitterConfig === "Single Transmitter" && !vetoesQueuedStart)) return finish(false, "Transmitter is not installed.");
           const target = config.transmitters[transmitterId];
           if (command !== "off" && (!target.enabled || target.faults.disabled)) return finish(false, "Transmitter is unavailable.");
           if (command === "main" || command === "antenna") {
-            const previous = transmitterId === "tx1" ? "tx2" : "tx1";
-            config.transmitters[previous].onAir = false;
-            config.transmitters[previous].load = config.station.standbyMode === "Hot Standby"
-              && config.transmitters[previous].enabled && !config.transmitters[previous].faults.disabled;
-            target.onAir = true;
-            target.load = false;
+            selectDvorAntenna(config, transmitterId);
             if (command === "main") main = transmitterId;
           } else {
             target.onAir = false;
@@ -797,14 +965,24 @@ export function createVorPmdtStore(
           draft.transmitters[id].load = config.transmitters[id].load;
         }
         const snapshot = buildDvor1150aSnapshot(config, undefined, main ?? undefined);
-        set({ config, configDraft: draft, derived: snapshot, data: snapshot.data, monitorElapsed: 0,
+        const selectsRoute = command === "main" || command === "antenna" || command === "load";
+        const antennaChanged = state.derived.voting.activeTransmitter !== snapshot.voting.activeTransmitter;
+        const protectionState = command === "off" && transmitterId
+          ? applyDvorProtectionOff(state.protectionState, transmitterId)
+          : selectsRoute && antennaChanged ? resetDvorProtectionRouting(state.protectionState)
+            : command === "main" && snapshot.voting.activeTransmitter === transmitterId
+              ? adoptDvorProtectionRoute(state.protectionState) : state.protectionState;
+        // OFF/LOAD on the other transmitter cannot buy time for an on-air fault.
+        set({ config, configDraft: draft, derived: snapshot, data: snapshot.data,
+          ...(antennaChanged || config.simulation.integralMonitorBypass !== state.config.simulation.integralMonitorBypass
+            ? { monitorElapsed: 0 } : {}),
           lastCommand: `LCU ${command}`,
-          ...(["main", "antenna", "load", "off"].includes(command) ? { protectionState: command === "off" && state.protectionState.phase !== "monitoring"
-            ? { ...state.protectionState, phase: "lockout", remaining: Math.min(20, state.protectionState.remaining), target: null } : initialDvorProtectionState() } : {}),
-          ...(command === "reset" ? { lcu: { ...state.lcu, lampTest: false, silencedAlarms: [], alarmElapsed: {}, initializing: true }, configDirty: false,
-            monitorTests: initialDvorMonitorTests(config, now().toISOString()),
+          ...(command === "off" ? { lcu: suppressDvorResetRouteRestore(state.lcu) } : {}),
+          ...(selectsRoute || command === "off" ? vetoDvorDeferredResetRoutes(state.deferredProfileReset) : {}),
+          protectionState,
+          ...(command === "reset" ? { deferredProfileReset: null, lcu: { ...state.lcu, lampTest: false, silencedAlarms: [],
+            initialization: { remaining: LCU_RESET_SECONDS, restoreRoutes: !state.scenario.active && !state.protectionState.automaticRoute } }, configDirty: false,
             securityDraftDirty: false, securityNeedsBackup: false, securityError: null, changePasswordDialogOpen: false, securityRevision: state.securityRevision + 1,
-            protectionState: { ...initialDvorProtectionState(), phase: "cold-transfer", remaining: 20, target: main },
             loginDialogOpen: true, securityLevel: 0, authenticatedUserId: null } : {}),
         });
         return finish(true);
@@ -1209,6 +1387,7 @@ export function createVorPmdtStore(
           }
           return false;
         }
+        if (resumeOperatorConfiguration()) return true;
         const config = createDefaultDvor1150aConfig();
         config.simulation = {
           ...state.config.simulation,
@@ -1228,6 +1407,7 @@ export function createVorPmdtStore(
           derived,
           scenario: { active: false, definition: null, startedAt: null },
           protectionState: initialDvorProtectionState(),
+          lcu: { ...state.lcu, initialization: null },
           monitorElapsed: 0,
           monitorTests: initialDvorMonitorTests(config, now().toISOString()),
           scenarioDraft: createDefaultDvor1150aScenarioDefinition(),
@@ -1241,6 +1421,15 @@ export function createVorPmdtStore(
           lastCommand: "Scenario ended; Đài TEST/TST defaults restored",
         });
         return true;
+      },
+
+      returnFromReviewScenario: () => {
+        const state = get();
+        if (!state.scenario.active || state.sessionKey === null) return;
+        if (!resumeOperatorConfiguration()) {
+          state.reset();
+          set({ scenarioAuthoringEnabled: state.scenarioAuthoringEnabled });
+        }
       },
 
       setAboutDialogOpen: (open) => set({ aboutDialogOpen: open }),
@@ -1425,6 +1614,9 @@ export function createVorPmdtStore(
         set({
           configDraft: result.config,
           configDirty: JSON.stringify(result.config) !== JSON.stringify(state.config),
+          ...(state.deferredProfileReset ? { deferredProfileReset: { ...state.deferredProfileReset,
+            draftFields: [...new Set([...state.deferredProfileReset.draftFields, ...fieldIds])],
+          } } : {}),
         });
         recordAction({
           kind: "configuration",
@@ -1454,10 +1646,11 @@ export function createVorPmdtStore(
           recordAction({ kind: "configuration", controlId: "config-apply", label: "Configuration Apply", accepted: false, reason: "Configuration validation failed.", before });
           return false;
         }
-        if (state.protectionState.phase !== "monitoring" && state.protectionState.remaining > 0
-          && DVOR_TRANSMITTER_IDS.some(id => result.config.transmitters[id].onAir !== state.config.transmitters[id].onAir
-            || result.config.transmitters[id].load !== state.config.transmitters[id].load)) {
-          set({ lastCommand: "Apply blocked: RF inhibited by protection delay." });
+        const routeBlock = dvorRfRouteBlock(state);
+        const routeChanged = dvorRouteChanged(state.config, result.config);
+        if (routeBlock && (routeChanged || DVOR_TRANSMITTER_IDS.some(id => dvorRfStarts(state.derived, result.snapshot, id)))) {
+          set({ lastCommand: `Apply blocked: ${routeBlock}` });
+          recordAction({ kind: "configuration", controlId: "config-apply", label: "Configuration Apply", accepted: false, reason: routeBlock, before });
           return false;
         }
         if (state.scenario.active && state.scenario.definition) {
@@ -1473,13 +1666,29 @@ export function createVorPmdtStore(
         }
         const nextConfig = result.config;
         const nextSnapshot = buildDvor1150aSnapshot(nextConfig, undefined, state.derived.mainTransmitter ?? undefined);
+        const standbyRouteOnly = routeChanged && state.derived.voting.activeTransmitter === nextSnapshot.voting.activeTransmitter
+          && collectChangedConfigFields(state.config, nextConfig).every(field => dvorRouteField.test(field));
+        // Explicit Apply can cancel the committed restart. Reloading baseline
+        // settings at the end of RESET is not an operator cancellation.
+        const restartDisabled = state.config.station.automaticRestartsEnabled && !nextConfig.station.automaticRestartsEnabled;
+        const protectionState = routeChanged && !standbyRouteOnly ? resetDvorProtectionRouting(state.protectionState)
+          : restartDisabled && state.protectionState.phase === "restart-wait"
+            ? cancelDvorProtectionStart(state.protectionState) : state.protectionState;
         set({
           config: nextConfig,
           configDraft: cloneDvor1150aConfig(nextConfig),
           configDirty: false,
-          monitorElapsed: 0,
+          ...(standbyRouteOnly ? {} : { monitorElapsed: 0 }),
+          protectionState,
           // A scenario is session-only and must never create a profile backup.
           needBackup: state.scenario.active ? false : true,
+          ...(state.deferredProfileReset ? { deferredProfileReset: {
+            restoreRoutes: state.deferredProfileReset.restoreRoutes && !routeChanged
+              && !state.deferredProfileReset.draftFields.some(field => dvorRouteField.test(field)),
+            appliedFields: [...new Set([...state.deferredProfileReset.appliedFields, ...state.deferredProfileReset.draftFields,
+              ...collectChangedConfigFields(state.config, nextConfig)])],
+            draftFields: [],
+          } } : {}),
           data: nextSnapshot.data,
           derived: nextSnapshot,
           lastCommand: "Configuration Apply",
@@ -1510,45 +1719,54 @@ export function createVorPmdtStore(
         if (!Number.isFinite(seconds) || seconds <= 0) return;
         const tickTime = endTime ?? now();
         const state = get();
-        const untilTestStep = MONITOR_TEST_STEP_SECONDS - ((state.monitorTests.phase % MONITOR_TEST_STEP_SECONDS + MONITOR_TEST_STEP_SECONDS) % MONITOR_TEST_STEP_SECONDS);
-        if (seconds > untilTestStep) {
+        const untilBoundary = (current: VorPmdtStore) => {
+          const phase = current.monitorTests.phase;
+          const untilTestStep = MONITOR_TEST_STEP_SECONDS - ((phase % MONITOR_TEST_STEP_SECONDS + MONITOR_TEST_STEP_SECONDS) % MONITOR_TEST_STEP_SECONDS);
+          return Math.min(untilTestStep, current.lcu.initialization?.remaining ?? Infinity);
+        };
+        if (seconds > untilBoundary(state)) {
           let remaining = seconds;
           while (remaining > 0) {
-            const phase = get().monitorTests.phase;
-            const step = Math.min(remaining, MONITOR_TEST_STEP_SECONDS - ((phase % MONITOR_TEST_STEP_SECONDS + MONITOR_TEST_STEP_SECONDS) % MONITOR_TEST_STEP_SECONDS));
+            const step = Math.min(remaining, untilBoundary(get()));
             remaining -= step;
             get().advanceMonitorTime(step, new Date(tickTime.getTime() - remaining * 1000));
           }
           return;
         }
-        const initializing = state.lcu.initializing && state.protectionState.phase === "cold-transfer";
-        const bootSeconds = initializing ? Math.min(seconds, state.protectionState.remaining) : seconds;
         let next = advanceDvorProtection(state.config, { ...state.protectionState, alarmElapsed: state.monitorElapsed },
-          bootSeconds, state.derived.mainTransmitter, state.monitorTests.excluded);
-        let lcu = initializing ? { ...state.lcu, alarmElapsed: {} } : advanceDvorLcuTime(state, seconds);
-        if (initializing && next.events.length) {
-          const config = cloneDvor1150aConfig(next.config);
-          if (next.state.phase === "monitoring") for (const id of DVOR_TRANSMITTER_IDS) {
-            if (id !== next.snapshot.voting.activeTransmitter) config.transmitters[id].load = config.station.standbyMode === "Hot Standby"
-              && config.transmitters[id].enabled && !config.transmitters[id].faults.disabled
-              && !(id === "tx2" && config.station.transmitterConfig === "Single Transmitter");
+          seconds, state.derived.mainTransmitter, state.monitorTests.excluded);
+        let lcu = advanceDvorLcuTime(state, seconds);
+        let initializationEvent: string | undefined;
+        let restoredOriginal = false;
+        let deferredProfileReset: DeferredProfileReset | undefined;
+        if (lcu.initialization) {
+          const { remaining } = lcu.initialization;
+          // Protection commits first, including at a shared deadline. Its
+          // ownership outlives the transfer phase (e.g. a completed hot transfer).
+          const restoreRoutes = lcu.initialization.restoreRoutes && !next.state.automaticRoute;
+          if (seconds + 1e-9 < remaining) {
+            lcu = { ...lcu, initialization: { remaining: remaining - seconds, restoreRoutes } };
+          } else {
+            lcu = { ...lcu, initialization: null };
+            initializationEvent = "LCU/RMS/MON initialization complete";
+            if (!state.scenario.active) {
+              const canRestoreRoutes = restoreRoutes && !dvorRfRouteBlock({ lcu, protectionState: next.state })
+                && projectDvorHardware(state).lcuPower && !next.config.simulation.integralMonitorBypass;
+              const { config, snapshot } = restoreDvorResetBaseline(state.originalConfig,
+                next.config, next.snapshot, canRestoreRoutes, state.monitorTests.excluded);
+              next = { ...next, config, snapshot, state: snapshot.voting.activeTransmitter === next.snapshot.voting.activeTransmitter
+                ? next.state : { ...next.state, alarmElapsed: 0 } };
+              restoredOriginal = true;
+              if (!state.profileBaselineLoaded && state.queueProfileBackup) {
+                deferredProfileReset = { restoreRoutes: canRestoreRoutes, appliedFields: [], draftFields: [] };
+              }
+            }
           }
-          const snapshot = buildDvor1150aSnapshot(config, undefined, state.derived.mainTransmitter ?? undefined, undefined, state.monitorTests.excluded);
-          lcu = { ...lcu, initializing: false };
-          const remaining = seconds - bootSeconds;
-          if (remaining > 0) {
-            lcu = advanceDvorLcuTime({ ...state, config, derived: snapshot, data: snapshot.data, lcu }, remaining);
-            const continued = advanceDvorProtection(config, next.state, remaining, state.derived.mainTransmitter, state.monitorTests.excluded);
-            next = { ...continued, events: [...next.events, ...continued.events], faults: [...next.faults, ...continued.faults.map(fault => ({ ...fault, elapsed: bootSeconds + fault.elapsed }))] };
-          } else next = { ...next, config, snapshot };
         }
-        const events = next.events.map((label, index) => initializing && index === 0
-          ? label.startsWith("Automatic monitor transfer") ? "LCU/RMS/MON initialization complete" : "LCU initialization: transmitter unavailable"
-          : label);
-        if (lcu.initializing && next.state.phase !== "cold-transfer") lcu = { ...lcu, initializing: false };
         const before = vorEvidenceSnapshot(state);
-        const draft = next.config === state.config ? state.configDraft : cloneDvor1150aConfig(state.configDraft);
-        if (next.config !== state.config) for (const id of DVOR_TRANSMITTER_IDS) {
+        const draft = restoredOriginal ? cloneDvor1150aConfig(next.config)
+          : next.config === state.config ? state.configDraft : cloneDvor1150aConfig(state.configDraft);
+        if (!restoredOriginal && next.config !== state.config) for (const id of DVOR_TRANSMITTER_IDS) {
           draft.transmitters[id].onAir = next.config.transmitters[id].onAir;
           draft.transmitters[id].load = next.config.transmitters[id].load;
         }
@@ -1589,13 +1807,18 @@ export function createVorPmdtStore(
             config: next.config, configDraft: draft,
             derived: next.snapshot, data: next.snapshot.data,
           } : {}),
+          ...(restoredOriginal ? { configDirty: false, needBackup: false } : {}),
+          ...(deferredProfileReset ? { deferredProfileReset } : {}),
           protectionState: next.state,
           monitorElapsed: next.state.alarmElapsed,
-          ...(events.length ? { lastCommand: events[events.length - 1] } : {}),
+          ...(next.events.length || initializationEvent ? { lastCommand: next.events.at(-1) ?? initializationEvent } : {}),
         });
-        for (const [index, label] of events.entries()) recordAction({
-          actor: "system", kind: "system", controlId: initializing && index === 0 ? "lcu-initialization" : "automatic-monitor-transfer",
+        for (const label of next.events) recordAction({
+          actor: "system", kind: "system", controlId: "automatic-monitor-transfer",
           label, accepted: true, before,
+        });
+        if (initializationEvent) recordAction({
+          actor: "system", kind: "system", controlId: "lcu-initialization", label: initializationEvent, accepted: true, before,
         });
       },
 
@@ -1606,7 +1829,9 @@ export function createVorPmdtStore(
           return;
         }
         const state = get();
-        set({ configDraft: cloneDvor1150aConfig(state.config), configDirty: false });
+        set({ configDraft: cloneDvor1150aConfig(state.config), configDirty: false,
+          ...(state.deferredProfileReset ? { deferredProfileReset: { ...state.deferredProfileReset, draftFields: [] } } : {}),
+        });
       },
 
       resetConfigDraft: () => {
@@ -1623,6 +1848,9 @@ export function createVorPmdtStore(
         set({
           configDraft: defaults,
           configDirty: JSON.stringify(defaults) !== JSON.stringify(state.config),
+          ...(state.deferredProfileReset ? { deferredProfileReset: { ...state.deferredProfileReset,
+            draftFields: dvorConfigFieldCatalog.map(field => field.id),
+          } } : {}),
         });
         return true;
       },
@@ -1644,8 +1872,9 @@ export function createVorPmdtStore(
           return false;
         }
         const backup = cloneDvor1150aConfig(state.configurationBackup);
-        if (state.protectionState.phase !== "monitoring" && state.protectionState.remaining > 0) {
-          set({ lastCommand: "Restore blocked: RF inhibited by protection delay." });
+        const routeBlock = dvorRfRouteBlock(state);
+        if (routeBlock) {
+          set({ lastCommand: `Restore blocked: ${routeBlock}` });
           return false;
         }
         backup.simulation = { ...state.config.simulation };
@@ -1659,7 +1888,8 @@ export function createVorPmdtStore(
           data: result.snapshot.data,
           derived: result.snapshot,
           lastCommand: "RMS Config Restore",
-          protectionState: initialDvorProtectionState(),
+          deferredProfileReset: null,
+          protectionState: resetDvorProtectionRouting(state.protectionState),
           monitorElapsed: 0,
         });
         return true;
@@ -1691,7 +1921,7 @@ export function createVorPmdtStore(
           userName: state.authenticatedUserId, file: "RMS", actionLabel: "Configuration Load" });
         set({ config: result.config, configDraft: cloneDvor1150aConfig(result.config), configDirty: false,
           data: result.snapshot.data, derived: result.snapshot, needBackup: true, monitorElapsed: 0,
-          lastCommand: "Configuration Load",
+          lastCommand: "Configuration Load", deferredProfileReset: null,
           parameterChangeLogs: prependParameterChangeLogEntries(logs, state.parameterChangeLogs) });
         recordAction({ kind: "configuration", controlId: "configuration-file-load", label: "Configuration Load", accepted: true,
           before, parameterChanges: dvorParameterChanges(state.config, result.config, changedFields, "apply") });
@@ -1700,71 +1930,118 @@ export function createVorPmdtStore(
 
       backupConfig: () => {
         const state = get();
-        if (state.securityLevel < 3 || (state.hasConfigurationBackup && !state.needBackup && !state.securityNeedsBackup) || state.scenario.active) return false;
+        if (!canBackupDvorConfiguration(state)) return false;
+        const request = { snapshot: extractDvor1150aConfig(state.config),
+          operatorUserId: state.authenticatedUserId ?? undefined, timeTag: state.data.timestamp };
         security.backup();
+        set({ lastCommand: "RMS Config Backup", securityNeedsBackup: false });
+        if (state.queueProfileBackup) state.queueProfileBackup(request);
+        else get().confirmProfileBackup(request, state.config);
+        return true;
+      },
+
+      confirmProfileBackup: (request, snapshot) => {
+        const state = get();
+        if (state.scenario.active) return;
         const changedFields = collectChangedConfigFields(
           extractDvor1150aConfig(state.configurationBackup),
-          extractDvor1150aConfig(state.config),
+          extractDvor1150aConfig(snapshot),
         );
         const nextLogs = createParameterChangeLogEntries({
           changedFields,
-          timeTag: state.data.timestamp,
-          userName: state.authenticatedUserId,
+          timeTag: request.timeTag,
+          userName: request.operatorUserId ?? null,
           file: "RMS",
           actionLabel: "RMS Configuration Backup",
         });
         set({
-          configurationBackup: cloneDvor1150aConfig(state.config),
+          configurationBackup: cloneDvor1150aConfig(snapshot),
           hasConfigurationBackup: true,
           parameterChangeLogs: prependParameterChangeLogEntries(state.parameterChangeLogs, nextLogs),
-          needBackup: false,
-          lastCommand: "RMS Config Backup",
-          securityNeedsBackup: false,
+          needBackup: collectChangedConfigFields(extractDvor1150aConfig(snapshot), extractDvor1150aConfig(state.config)).length > 0,
         });
-        return true;
       },
 
-      replaceConfig: (config, backupConfig, parameterChangeLogs) => {
+      replaceConfig: (config, backupConfig, parameterChangeLogs, preserveRunning) => {
         // A delayed user-profile hydration must never overwrite a loaded
         // examiner scenario or a student's recovery attempt.
         if (get().scenario.active) return;
+        const state = get();
         const nextConfig = cloneDvor1150aConfig(config);
         const nextBackupConfig = cloneDvor1150aConfig(backupConfig ?? config);
+        if (state.deferredProfileReset) {
+          const reset = state.deferredProfileReset;
+          const canRestoreRoutes = reset.restoreRoutes && !state.protectionState.automaticRoute && !dvorRfRouteBlock(state)
+            && projectDvorHardware(state).lcuPower && !state.config.simulation.integralMonitorBypass;
+          const restored = restoreDvorResetBaseline(rebaseDvorResetFields(cloneDvor1150aConfig(nextConfig), state.config, reset.appliedFields),
+            state.config, state.derived, canRestoreRoutes, state.monitorTests.excluded);
+          const draftFields = [...reset.draftFields, ...collectChangedConfigFields(state.config, state.configDraft)];
+          const draft = rebaseDvorResetFields(cloneDvor1150aConfig(restored.config), state.configDraft, draftFields);
+          if (draftFields.some(field => dvorRouteField.test(field))) copyDvorRoutes(draft, state.configDraft);
+          // Two individually valid snapshots can conflict when combined (e.g. coupled limits).
+          // An explicit newer edit wins: retain the operator's running and draft snapshots.
+          const incompatible = (!canRestoreRoutes && DVOR_TRANSMITTER_IDS.some(id =>
+            dvorRfStarts(restored.snapshot, state.derived, id)))
+            || ((reset.appliedFields.length > 0 || draftFields.length > 0)
+              && (!applyDvorConfigPatches(restored.config).ok || (draftFields.length > 0 && !applyDvorConfigPatches(draft).ok)));
+          set({ originalConfig: nextConfig, configurationBackup: nextBackupConfig, hasConfigurationBackup: backupConfig !== undefined,
+            profileBaselineLoaded: true, deferredProfileReset: null,
+            ...(parameterChangeLogs?.length ? { parameterChangeLogs: prependParameterChangeLogEntries([...parameterChangeLogs], state.parameterChangeLogs) } : {}),
+            ...(incompatible ? { lastCommand: "RESET baseline conflicts with newer running configuration or draft; current settings retained" } : {
+              config: restored.config, configDraft: draft, configDirty: collectChangedConfigFields(restored.config, draft).length > 0,
+              derived: restored.snapshot, data: restored.snapshot.data,
+              ...(restored.snapshot.voting.activeTransmitter !== state.derived.voting.activeTransmitter ? {
+                monitorElapsed: 0, protectionState: { ...state.protectionState, alarmElapsed: 0 },
+              } : {}),
+            }),
+          });
+          return;
+        }
+        if (preserveRunning) {
+          set({ originalConfig: nextConfig, configurationBackup: nextBackupConfig,
+            profileBaselineLoaded: true,
+            hasConfigurationBackup: backupConfig !== undefined,
+            ...(parameterChangeLogs?.length ? { parameterChangeLogs: prependParameterChangeLogEntries([...parameterChangeLogs], state.parameterChangeLogs) } : {}),
+          });
+          return;
+        }
         const derived = buildDvor1150aSnapshot(nextConfig);
         set({
           faultHistory: sampleDvorFaultHistory(initialDvorFaultHistory(), nextConfig, derived, now().toISOString()),
           config: nextConfig,
           configDraft: cloneDvor1150aConfig(nextConfig),
+          originalConfig: cloneDvor1150aConfig(nextConfig),
+          profileBaselineLoaded: true,
           configurationBackup: nextBackupConfig,
           hasConfigurationBackup: backupConfig !== undefined,
           configDirty: false,
           monitorElapsed: 0,
           monitorTests: initialDvorMonitorTests(nextConfig, now().toISOString()),
-          needBackup: JSON.stringify(extractDvor1150aConfig(nextConfig)) !== JSON.stringify(extractDvor1150aConfig(nextBackupConfig)),
+          needBackup: false,
           parameterChangeLogs: parameterChangeLogs ? [...parameterChangeLogs] : get().parameterChangeLogs,
           data: derived.data,
           derived,
           lastCommand: "User configuration loaded",
           protectionState: initialDvorProtectionState(),
+          lcu: { ...get().lcu, initialization: null },
         });
       },
 
       setTransmitterMode: (transmitterId, mode, preserveMainSelection = false) => {
         const state = get();
         const before = vorEvidenceSnapshot(state);
-        if (mode !== "off" && state.protectionState.phase !== "monitoring" && state.protectionState.remaining > 0) {
-          recordAction({ kind: "control", controlId: `transmitter-${transmitterId}-${mode}`, label: "RF inhibited by protection delay", accepted: false, before });
+        const routeBlock = dvorRfRouteBlock(state);
+        if (mode !== "off" && routeBlock) {
+          recordAction({ kind: "control", controlId: `transmitter-${transmitterId}-${mode}`, label: routeBlock, accepted: false, before });
           return false;
         }
-        if (state.lcu.interlockedOff && mode !== "off") {
-          recordAction({ kind: "control", controlId: `transmitter-${transmitterId}-${mode}`, label: "Remote interlock is active", accepted: false, before });
-          return false;
-        }
+
         if (state.securityLevel < 2) {
           recordAction({ kind: "control", controlId: `transmitter-${transmitterId}-${mode}`, label: `TX ${transmitterId.toUpperCase()} ${mode}`, accepted: false, reason: "Security level is insufficient.", before });
           return false;
         }
-        if (state.config.station.transmitterConfig === "Single Transmitter" && transmitterId === "tx2") {
+        const vetoesQueuedStart = mode === "off" && transmitterId === state.protectionState.target;
+        if (state.config.station.transmitterConfig === "Single Transmitter" && transmitterId === "tx2" && !vetoesQueuedStart) {
           recordAction({ kind: "control", controlId: `transmitter-${transmitterId}-${mode}`, label: `TX ${transmitterId.toUpperCase()} ${mode}`, accepted: false, reason: "TX2 is unavailable in Single Transmitter mode.", before });
           return false;
         }
@@ -1783,13 +2060,7 @@ export function createVorPmdtStore(
         }
 
         const patches = mode === "main"
-          ? DVOR_TRANSMITTER_IDS.flatMap(id => [
-              { fieldId: `transmitters.${id}.onAir`, value: id === transmitterId },
-              { fieldId: `transmitters.${id}.load`, value: id !== transmitterId
-                && state.config.station.standbyMode === "Hot Standby"
-                && state.config.station.transmitterConfig === "Dual Transmitters"
-                && state.config.transmitters[id].enabled && !state.config.transmitters[id].faults.disabled },
-            ])
+          ? [{ fieldId: `transmitters.${transmitterId}.onAir`, value: true }]
           : [
               { fieldId: `transmitters.${transmitterId}.onAir`, value: false },
               { fieldId: `transmitters.${transmitterId}.load`, value: mode === "load" },
@@ -1801,17 +2072,25 @@ export function createVorPmdtStore(
           return false;
         }
         const draftResult = applyDvorConfigPatches(state.configDraft, patches);
+        const configDraft = draftResult.ok ? draftResult.config : cloneDvor1150aConfig(result.config);
+        if (mode === "main") copyDvorRoutes(configDraft, result.config);
         const mainTransmitter = mode === "main" && !preserveMainSelection ? transmitterId : state.derived.mainTransmitter;
-        const protectionState = mode === "off" && state.protectionState.phase !== "monitoring"
-          ? { ...state.protectionState, phase: "lockout" as const, remaining: Math.min(20, state.protectionState.remaining), target: null }
-          : initialDvorProtectionState();
-        set({ protectionState, monitorElapsed: 0 });
         const snapshot = buildDvor1150aSnapshot(result.config, undefined, mainTransmitter ?? undefined);
+        const antennaChanged = state.derived.voting.activeTransmitter !== snapshot.voting.activeTransmitter;
+        const protectionState = mode === "off"
+          ? applyDvorProtectionOff(state.protectionState, transmitterId)
+          : antennaChanged ? resetDvorProtectionRouting(state.protectionState)
+            : mode === "main" && !preserveMainSelection && snapshot.voting.activeTransmitter === transmitterId
+              ? adoptDvorProtectionRoute(state.protectionState) : state.protectionState;
         set({
           config: result.config,
-          configDraft: draftResult.ok ? draftResult.config : cloneDvor1150aConfig(result.config),
+          configDraft,
           data: snapshot.data,
           derived: snapshot,
+          protectionState,
+          ...(antennaChanged ? { monitorElapsed: 0 } : {}),
+          ...(mode === "off" ? { lcu: suppressDvorResetRouteRestore(state.lcu) } : {}),
+          ...vetoDvorDeferredResetRoutes(state.deferredProfileReset),
         });
         recordAction({ kind: "control", controlId: `transmitter-${transmitterId}-${mode}`, label: `TX ${transmitterId.toUpperCase()} ${mode}`, input: { transmitterId, mode }, accepted: true, before });
         return true;
@@ -1982,7 +2261,7 @@ export function createVorPmdtStore(
       updateAnswer: (changes) =>
         set((state) => ({ answer: { ...state.answer, ...changes } })),
 
-      reset: () => { nativeEvidenceScope = undefined; security.reset(); set(initialState(now().toISOString())); },
+      reset: () => { operatorLayers = undefined; nativeEvidenceScope = undefined; security.reset(); set(initialState(now().toISOString())); },
     };
   });
 }
