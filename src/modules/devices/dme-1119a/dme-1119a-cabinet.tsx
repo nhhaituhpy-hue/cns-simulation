@@ -14,6 +14,7 @@ import {
   type DmeCabinetLedState,
 } from "@/lib/dme1119a/cabinet-leds";
 import { useDmePmdtStore } from "@/stores/dme-pmdt-store";
+import { dmeLcuView, lcuMonitorColumns, lcuTransmitterRows, type DmeLcuLamp } from "./dme-1119a-lcu-view";
 import styles from "./dme-1119a-block-diagram.module.css";
 
 interface Dme1119aCabinetProps {
@@ -214,16 +215,14 @@ function CabinetLcuButton({
   width = 48,
   height = 39,
   lines,
-  lamp = "off",
-  lampId,
+  lamp,
 }: {
   x: number;
   y: number;
   width?: number;
   height?: number;
   lines: readonly string[];
-  lamp?: "green" | "red" | "amber" | "off";
-  lampId?: string;
+  lamp?: DmeLcuLamp;
 }) {
   return (
     <g className={styles.lcuButton}>
@@ -231,10 +230,10 @@ function CabinetLcuButton({
       <Led
         x={x + width - 10}
         y={y + 10}
-        on={lamp !== "off"}
-        tone={lamp === "off" ? "green" : lamp}
+        on={lamp != null && lamp.color !== "off"}
+        tone={lamp?.color === "off" ? undefined : lamp?.color}
         radius={7}
-        ledId={lampId}
+        ledId={lamp?.id}
       />
       <text x={x + width / 2} y={y + height / 2 - ((lines.length - 1) * 6)}>
         {lines.map((line, index) => (
@@ -245,52 +244,14 @@ function CabinetLcuButton({
   );
 }
 
-function CabinetLcuFaceplate({ leds }: { leds: DmeCabinetLedState }) {
-  const displayRows = [
-    ["Delay", "50.00 µs"],
-    ["Spacing", "12.00 µs"],
-    ["TX Power", "1000 W"],
-    ["ERP", "31.2 dBW"],
-    ["Eff", "99.6 %"],
-    ["PRF", "2700"],
-  ] as const;
-  const transmitterRows = [
-    { key: "main", label: "MAIN SELECT" },
-    { key: "antenna", label: "ANTENNA" },
-    { key: "load", label: "LOAD" },
-    { key: "off", label: "OFF" },
-  ] as const;
-  const systemIndicators = [
-    { label: "MAINTENANCE ALERT", on: leds.lcu.maintenanceAlert, tone: "red" },
-    { label: "REMOTE CONTROL FAULT", on: leds.lcu.remoteControlFault, tone: "red" },
-    { label: "BATTERY FAULT", on: leds.lcu.batteryFault, tone: "red" },
-    { label: "ON BATTERY", on: leds.lcu.onBattery, tone: "amber" },
-    { label: "INTERLOCKED OFF", on: leds.lcu.interlockedOff, tone: "red" },
-    { label: "LCU POWER ON", on: leds.lcu.powerOn, tone: "green" },
-  ] as const;
-
-  const monitorLed = (
-    path: "integral" | "standby",
-    monitor: 1 | 2,
-    kind: "normal" | "primary" | "secondary",
-    x: number,
-    y: number,
-  ) => {
-    const state = leds.lcu.monitors[path][monitor];
-    const on = (kind === "normal" && state === "normal")
-      || (kind === "primary" && state === "primary-alarm")
-      || (kind === "secondary" && state === "secondary-alarm");
-    return (
-      <Led
-        x={x}
-        y={y}
-        on={on}
-        tone={kind === "normal" ? "green" : "red"}
-        radius={7}
-        ledId={`lcu-monitor-${path}-${monitor}-${kind}`}
-      />
-    );
-  };
+function CabinetLcuFaceplate({ leds }: { leds: DmeCabinetLedState["lcu"] }) {
+  const data = useDmePmdtStore((state) => state.data);
+  const page = useDmePmdtStore((state) => state.lcuPage);
+  const monitors = useDmePmdtStore((state) => state.lcuMonitors);
+  const lampTest = useDmePmdtStore((state) => state.lcuLampTest);
+  const volume = useDmePmdtStore((state) => state.lcuVolume);
+  const view = dmeLcuView(data, leds, page, monitors, lampTest);
+  const showTriggers = view.screen?.title === "Triggers";
 
   return (
     <svg
@@ -311,10 +272,15 @@ function CabinetLcuFaceplate({ leds }: { leds: DmeCabinetLedState }) {
         </g>
       )))}
 
-      <g className={styles.lcuDisplay}>
+      <g className={styles.lcuDisplay} data-powered={view.powered}>
         <rect x="80" y="62" width="332" height="226" rx="7" />
-        <text className={styles.lcuDisplayTitle} x="246" y="96">Integral Monitor 1</text>
-        {displayRows.map(([label, value], index) => (
+        <text className={styles.lcuDisplayTitle} x="246" y="96">{view.screen?.title ?? "Mất nguồn LCU"}</text>
+        {view.screen?.rows.map(([label, value], index) => showTriggers ? (
+          <g className={styles.lcuTrigger} key={label}>
+            <text className={styles.lcuDisplayRowLabel} x="100" y={130 + index * 55}>{label}</text>
+            <text className={styles.lcuDisplayRowLabel} x="100" y={150 + index * 55}>{value}</text>
+          </g>
+        ) : (
           <g key={label}>
             <text className={styles.lcuDisplayRowLabel} x="116" y={130 + index * 23}>{label}</text>
             <text className={styles.lcuDisplayRowValue} x="360" y={130 + index * 23}>{value}</text>
@@ -329,13 +295,13 @@ function CabinetLcuFaceplate({ leds }: { leds: DmeCabinetLedState }) {
       <g className={styles.lcuGroup}>
         <rect x="446" y="44" width="204" height="264" rx="3" />
         <text className={styles.lcuGroupTitle} x="548" y="67">TRANSMITTER</text>
-        {transmitterRows.map((row, index) => {
+        {lcuTransmitterRows.map((row, index) => {
           const y = 88 + index * 55;
           return (
             <g key={row.key}>
-              <CabinetLcuButton x={464} y={y} lines={["1"]} lamp={leds.lcu.transmitters[1][row.key]} lampId={`lcu-tx1-${row.key}`} />
+              <CabinetLcuButton x={464} y={y} lines={["1"]} lamp={view.txLamp(1, row)} />
               <text className={styles.lcuRowLabel} x="548" y={y + 24}>{row.label}</text>
-              <CabinetLcuButton x={584} y={y} lines={["2"]} lamp={leds.lcu.transmitters[2][row.key]} lampId={`lcu-tx2-${row.key}`} />
+              <CabinetLcuButton x={584} y={y} lines={["2"]} lamp={view.txLamp(2, row)} />
             </g>
           );
         })}
@@ -352,40 +318,39 @@ function CabinetLcuFaceplate({ leds }: { leds: DmeCabinetLedState }) {
           return (
             <g key={monitor}>
               <text className={styles.lcuMonitorNumber} x="700" y={112 + row * 31}>{monitor}</text>
-              {monitorLed("integral", monitor, "normal", 728, 108 + row * 31)}
-              {monitorLed("integral", monitor, "primary", 777, 108 + row * 31)}
-              {monitorLed("integral", monitor, "secondary", 826, 108 + row * 31)}
               <text className={styles.lcuMonitorNumber} x="932" y={112 + row * 31}>{monitor}</text>
-              {monitorLed("standby", monitor, "normal", 960, 108 + row * 31)}
-              {monitorLed("standby", monitor, "primary", 1009, 108 + row * 31)}
-              {monitorLed("standby", monitor, "secondary", 1058, 108 + row * 31)}
+              {(["integral", "standby"] as const).flatMap((path, side) => lcuMonitorColumns.map((column, index) => {
+                const lamp = view.monitorLamp(path, monitor, column);
+                return <Led key={lamp.id} x={728 + side * 232 + index * 49} y={108 + row * 31} radius={7}
+                  on={lamp.color !== "off"} tone={column.tone} ledId={lamp.id} />;
+              }))}
             </g>
           );
         })}
         {[728, 960].map((x) => <text className={styles.lcuTinyLabel} key={`normal-${x}`} x={x} y="98">NORMAL</text>)}
         {[777, 1009].map((x) => <text className={styles.lcuTinyLabel} key={`primary-${x}`} x={x} y="98">PRIMARY</text>)}
         {[826, 1058].map((x) => <text className={styles.lcuTinyLabel} key={`secondary-${x}`} x={x} y="98">SECONDARY</text>)}
-        <CabinetLcuButton x={846} y={101} lines={["BYPASS"]} lamp={leds.lcu.bypass.integral ? "amber" : "off"} lampId="lcu-bypass-integral" />
-        <CabinetLcuButton x={1078} y={101} lines={["BYPASS"]} lamp={leds.lcu.bypass.standby ? "amber" : "off"} lampId="lcu-bypass-standby" />
+        <CabinetLcuButton x={846} y={101} lines={["BYPASS"]} lamp={view.bypassLamp("integral")} />
+        <CabinetLcuButton x={1078} y={101} lines={["BYPASS"]} lamp={view.bypassLamp("standby")} />
       </g>
 
       <g className={styles.lcuGroup}>
         <rect x="674" y="184" width="470" height="124" rx="3" />
         <text className={styles.lcuGroupTitle} x="909" y="205">SYSTEM</text>
-        <CabinetLcuButton x={700} y={220} width={62} height={36} lines={["LOCAL", "CONTROL"]} lamp={leds.lcu.localControl ? "green" : "off"} lampId="lcu-local-control" />
+        <CabinetLcuButton x={700} y={220} width={62} height={36} lines={["LOCAL", "CONTROL"]} lamp={view.localLamp} />
         <CabinetLcuButton x={780} y={220} width={62} height={36} lines={["LAMP", "TEST"]} />
         <CabinetLcuButton x={700} y={264} width={62} height={36} lines={["ALARM", "SILENCE"]} />
         <CabinetLcuButton x={780} y={264} width={62} height={36} lines={["RESET"]} />
-        {systemIndicators.map((indicator, index) => (
-          <g key={indicator.label}>
-            <Led x={877} y={225 + index * 14} on={indicator.on} tone={indicator.tone} radius={6} ledId={`lcu-system-${indicator.label.toLowerCase().replaceAll(" ", "-")}`} />
-            <text className={styles.lcuSystemLabel} x="892" y={229 + index * 14}>{indicator.label}</text>
+        {view.system.map(({ label, lamp }, index) => (
+          <g key={lamp.id}>
+            <Led x={877} y={225 + index * 14} on={lamp.color !== "off"} tone={lamp.color === "off" ? undefined : lamp.color} radius={6} ledId={lamp.id} />
+            <text className={styles.lcuSystemLabel} x="892" y={229 + index * 14}>{label}</text>
           </g>
         ))}
         <g className={styles.lcuVolumePot}>
           <text x="1112" y="263">VOLUME</text>
           <circle cx="1112" cy="282" r="13" />
-          <path d="M1104 290l16-16" />
+          <path d="M1112 282v-10" transform={`rotate(${volume * 2.7 - 135} 1112 282)`} />
         </g>
       </g>
       <text className={styles.lcuPartNumber} x="26" y="330">571118A-0001-032 · FIGURE 3-54</text>
@@ -486,7 +451,7 @@ function FrontCabinet({ leds }: { leds: DmeCabinetLedState }) {
         <path d="M54 77h324M105 48v29" />
       </g>
 
-      <g className={styles.lcuAssembly}><CabinetLcuFaceplate leds={leds} /></g>
+      <g className={styles.lcuAssembly}><CabinetLcuFaceplate leds={leds.lcu} /></g>
 
       <g aria-hidden>
         <rect className={styles.rackBay} x="54" y="169" width="324" height="180" />

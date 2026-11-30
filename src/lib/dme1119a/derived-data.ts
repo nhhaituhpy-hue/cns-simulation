@@ -89,7 +89,7 @@ function transmitterForMonitorNumber(data: DmePmdtData, monitorNumber: 1 | 2): T
   return monitorNumber === 1 ? "tx1" : "tx2";
 }
 
-function monitorAvailable(data: DmePmdtData, kind: MeasurementKind, monitorNumber: 1 | 2): boolean {
+export function monitorAvailable(data: DmePmdtData, kind: MeasurementKind, monitorNumber: 1 | 2): boolean {
   if (monitorNumber === 1 && !data.monitorTransmitterStatus.enabledMonitors.monitor1) return false;
   if (monitorNumber === 2 && !data.monitorTransmitterStatus.enabledMonitors.monitor2) return false;
   if (kind === "standby" && data.rmsConfigStation.transmitterConfig === "Single Transmitter") return false;

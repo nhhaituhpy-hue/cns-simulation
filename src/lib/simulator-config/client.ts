@@ -7,7 +7,10 @@ import type {
 import { DME1119A_CONFIG_DTO_VERSION, DVOR1150A_CONFIG_DTO_VERSION, DVOR1150A_EXPECTED_OWNER_HEADER, SIMULATOR_CONFIG_DTO_HEADER } from "./wire";
 
 function consumerHeaders(simulatorId: SupportedSimulatorConfigId, expectedOwner?: string): Record<string, string> {
-  if (simulatorId === "dme-1119a") return { [SIMULATOR_CONFIG_DTO_HEADER]: DME1119A_CONFIG_DTO_VERSION };
+  if (simulatorId === "dme-1119a") return {
+    [SIMULATOR_CONFIG_DTO_HEADER]: DME1119A_CONFIG_DTO_VERSION,
+    ...(expectedOwner !== undefined ? { [DVOR1150A_EXPECTED_OWNER_HEADER]: expectedOwner } : {}),
+  };
   return simulatorId === "dvor-1150a"
     ? {
         [SIMULATOR_CONFIG_DTO_HEADER]: DVOR1150A_CONFIG_DTO_VERSION,

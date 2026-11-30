@@ -416,7 +416,6 @@ export const DME_1119A_BLOCKS: readonly Dme1119aBlockDefinition[] = [
       "VOLUME: potentiometer chỉnh mức báo động âm thanh.",
       "Touch display với Prev/Main/Next để xem dữ liệu monitor và trigger.",
     ], testPoints: [], faceplate: "lcu",
-    notes: ["Faceplate trong explorer là bản dựng tĩnh theo manual; không thay thế logic LCU đang được mô phỏng ở màn PMDT."],
   },
   {
     id: "pmdt", shortName: "PMDT", name: "Portable Maintenance Data Terminal", assemblyIds: [],

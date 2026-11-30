@@ -75,8 +75,10 @@
 .lcuFaceScrew path { fill: none; stroke: #4f5c60; stroke-width: 3; }
 .lcuAssembly text { font-family: var(--font-geist-mono), Consolas, monospace; font-weight: 800; text-anchor: middle; }
 .lcuDisplay > rect:first-child { fill: #12272f; stroke: #41545a; stroke-width: 5; }
+.lcuDisplay[data-powered="false"] > rect:first-child { fill: #172126; }
 .lcuDisplay text { fill: #c9f8dc; font-size: 18px; }
 .lcuDisplay .lcuDisplayTitle { font-size: 25px; font-weight: 900; }
+.lcuDisplay .lcuTrigger text:last-child { font-size: 13px; }
 .lcuAssembly .lcuDisplayRowLabel { text-anchor: start; }
 .lcuAssembly .lcuDisplayRowValue { text-anchor: end; }
 .lcuDisplay .lcuSoftKey { fill: #c8d0ce; stroke: #526166; stroke-width: 3; }
@@ -203,6 +205,8 @@
 .detailGrid { display: grid; margin-top: 16px; grid-template-columns: minmax(320px, 0.86fr) minmax(420px, 1.14fr); align-items: start; gap: clamp(16px, 2vw, 28px); }
 .faceplateFigure { display: flex; min-width: 0; min-height: 590px; margin: 0; flex-direction: column; align-items: center; justify-content: center; border: 1px solid #6b7a7e; border-radius: 4px; background: radial-gradient(circle at 50% 14%, rgb(255 255 255 / 72%), transparent 36%), linear-gradient(135deg, #aeb7b8, #e1e5e4 48%, #9ba6a8); padding: 18px; }
 .faceplateFigure[data-wide] { min-height: 390px; }
+.detailGrid[data-lcu] { grid-template-columns: minmax(0, 1fr); }
+.detailGrid[data-lcu] .faceplateFigure { min-height: 0; padding: clamp(4px, 1.6vw, 18px); }
 .faceplateFigure figcaption { margin-top: 10px; color: #465356; font-family: var(--font-geist-mono), Consolas, monospace; font-size: 10px; font-weight: 800; }
 .detailPlaceholder { display: flex; min-height: 300px; flex-direction: column; align-items: center; justify-content: center; border: 1px dashed #6d7e83; border-radius: 4px; background: #d5dad9; padding: 32px; color: #263438; text-align: center; }
 .detailPlaceholder span { color: #315c6a; font-family: var(--font-geist-mono), Consolas, monospace; font-size: 11px; font-weight: 900; letter-spacing: 0.1em; }

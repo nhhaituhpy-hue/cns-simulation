@@ -1,5 +1,5 @@
 import { act, render } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   applyDme1119aScenarioFaults,
   type Dme1119aScenarioFault,
@@ -37,8 +37,10 @@ function injectFaults(faults: Dme1119aScenarioFault[]) {
 
 describe("DME 1119A cabinet LEDs (Stage 3, G06)", () => {
   beforeEach(() => {
+    vi.useFakeTimers();
     useDmePmdtStore.getState().reset();
   });
+  afterEach(() => { vi.useRealTimers(); });
 
   it("healthy state: no monitor alarm LED is lit anywhere on the cabinet", () => {
     const { container } = renderCabinet();
@@ -81,6 +83,11 @@ describe("DME 1119A cabinet LEDs (Stage 3, G06)", () => {
     expectLed(container, "monitor-1-secondary-alarm", false);
     expectLed(container, "monitor-1-pre-alarm", false);
     expectLed(container, "monitor-1-normal", false);
+    expectLed(container, "lcu-monitor-integral-1-primary", false);
+    act(() => {
+      vi.setSystemTime(Date.now() + useDmePmdtStore.getState().data.monitorTimers.integralShutdownDelay * 1000);
+      useDmePmdtStore.getState().refreshClock();
+    });
     expectLed(container, "lcu-monitor-integral-1-primary", true);
     expectLed(container, "lcu-monitor-integral-1-normal", false);
     // The faulted chain lights its fault indications (red), the healthy one does not.

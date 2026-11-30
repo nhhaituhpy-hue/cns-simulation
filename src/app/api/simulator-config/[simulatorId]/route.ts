@@ -56,8 +56,8 @@ function unsupportedDto(request: Request, simulatorId: string) {
   return null;
 }
 
-function expectedDvorOwner(request: Request, simulatorId: string) {
-  return simulatorId === "dvor-1150a" ? request.headers.get(DVOR1150A_EXPECTED_OWNER_HEADER) : null;
+function expectedTabOwner(request: Request, simulatorId: string) {
+  return simulatorId === "dvor-1150a" || simulatorId === "dme-1119a" ? request.headers.get(DVOR1150A_EXPECTED_OWNER_HEADER) : null;
 }
 
 function ownerConflict(expectedOwner: string | null, authenticatedOwner: string) {
@@ -147,7 +147,7 @@ export async function GET(request: Request, context: RouteContext) {
 
   const { simulatorId: rawSimulatorId } = await context.params;
   const simulatorId = rawSimulatorId.trim();
-  const mismatch = ownerConflict(expectedDvorOwner(request, simulatorId), profile.id);
+  const mismatch = ownerConflict(expectedTabOwner(request, simulatorId), profile.id);
   if (mismatch) return mismatch;
   const adapter = getSimulatorConfigAdapter(simulatorId);
   if (!adapter) {
@@ -221,7 +221,7 @@ export async function POST(request: Request, context: RouteContext) {
 
   const { simulatorId: rawSimulatorId } = await context.params;
   const simulatorId = rawSimulatorId.trim();
-  const mismatch = ownerConflict(expectedDvorOwner(request, simulatorId), profile.id);
+  const mismatch = ownerConflict(expectedTabOwner(request, simulatorId), profile.id);
   if (mismatch) return mismatch;
   const adapter = getSimulatorConfigAdapter(simulatorId);
   if (!adapter) {
@@ -256,7 +256,7 @@ export async function PUT(request: Request, context: RouteContext) {
 
   const { simulatorId: rawSimulatorId } = await context.params;
   const simulatorId = rawSimulatorId.trim();
-  const expectedOwner = expectedDvorOwner(request, simulatorId);
+  const expectedOwner = expectedTabOwner(request, simulatorId);
   const mismatch = ownerConflict(expectedOwner, profile.id);
   if (mismatch) return mismatch;
   const adapter = getSimulatorConfigAdapter(simulatorId);
@@ -271,7 +271,7 @@ export async function PUT(request: Request, context: RouteContext) {
     const expectedRevision = payload.expectedRevision;
     const config = adapter.parseConfig(payload.config);
     const action = payload.action ?? "apply";
-    const ownerBoundBackup = expectedOwner !== null && action === "backup";
+    const ownerBoundBackup = simulatorId === "dvor-1150a" && expectedOwner !== null && action === "backup";
     const backupConfig = payload.backupConfig === undefined
       ? null
       : adapter.parseConfig(payload.backupConfig);

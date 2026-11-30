@@ -49,6 +49,7 @@ export interface PmdtLayoutProps {
   scenarioAuthoringEnabled?: boolean;
   sessionUserId?: string;
   children?: ReactNode;
+  diagramLink?: ReactNode;
   leadingPanel?: ReactNode;
   sidePanel?: ReactNode;
 }
@@ -85,6 +86,7 @@ export function PmdtLayout({
   scenarioAuthoringEnabled = false,
   sessionUserId = "",
   children,
+  diagramLink,
   leadingPanel,
   sidePanel,
 }: PmdtLayoutProps) {
@@ -268,6 +270,8 @@ export function PmdtLayout({
       <div className="dme1119a-simulator-frame">
         {mode === "preview" || examSnapshot ? <nav className="dme1119a-simulator-tools" aria-label="DME 1119A simulator tools">
           {mode === "preview" && !practiceRequested ? <SimulatorToolbarBackButton /> : null}
+          {/* Back would remount a source URL and reload it over the unsaved draft. */}
+          {mode === "preview" && !requestedScenarioId && !examSnapshot ? diagramLink : null}
           {canAuthorScenario ? <button type="button" onClick={() => { setConfigPanelOpen(false); setScenarioParametersOpen(true); }}>Scenario Parameters</button> : null}
           {canAuthorScenario ? <span className="dme1119a-scenario-role-badge">EXAMINER</span> : null}
           {!practiceRequested ? <Dme1119aTrainingHud examinerView={canAuthorScenario} /> : null}
@@ -322,7 +326,7 @@ export function PmdtLayout({
             browser applies to the PMDT's Print actions. */}
         <style>{`@page { size: ${printSetup.paperSize} ${printSetup.orientation}; }`}</style>
         {loginDialogOpen ? <DmePmdtLoginDialog /> : null}
-        {mode === "preview" && !practiceRequested && simulatorId ? <SimulatorConfigPersistence simulatorId={simulatorId} /> : null}
+        {mode === "preview" && !practiceRequested && !examSnapshot && simulatorId ? <SimulatorConfigPersistence simulatorId={simulatorId} /> : null}
         <DmeScenarioSessionPersistence />
         </section>
       </div>

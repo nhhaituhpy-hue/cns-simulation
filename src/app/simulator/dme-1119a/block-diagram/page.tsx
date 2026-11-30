@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Dme1119aBlockDiagram } from "@/modules/devices/dme-1119a/dme-1119a-block-diagram";
 
 export const metadata: Metadata = {
@@ -7,5 +8,10 @@ export const metadata: Metadata = {
 };
 
 export default function Dme1119aBlockDiagramPage() {
-  return <Dme1119aBlockDiagram />;
+  return <>
+    <nav aria-label="DME 1119A" className="px-4 py-2 text-sm">
+      <Link href="/simulator/dme-1119a" className="underline">Về PMDT DME 1119A</Link>
+    </nav>
+    <Dme1119aBlockDiagram />
+  </>;
 }

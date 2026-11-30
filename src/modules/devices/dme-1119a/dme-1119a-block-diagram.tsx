@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { useDmePmdtStore } from "@/stores/dme-pmdt-store";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type {
   Dme1119aBlockDefinition,
@@ -85,7 +86,7 @@ function DetailPanel({ block }: { block: Dme1119aBlockDefinition }) {
         <h2 id="dme1119a-selected-block">{block.name}</h2>
         {block.assemblyIds.length > 0 ? <div className={styles.assemblyIds}>{block.assemblyIds.map((id) => <span key={id}>{id}</span>)}</div> : null}
       </header>
-      <div className={styles.detailGrid}>
+      <div className={styles.detailGrid} data-lcu={block.faceplate === "lcu" || undefined}>
         <BlockVisual block={block} />
         <div className={styles.manualPanel}>
           <p className={styles.blockDescription}>{block.description}</p>
@@ -116,6 +117,16 @@ function DetailPanel({ block }: { block: Dme1119aBlockDefinition }) {
 }
 
 export function Dme1119aBlockDiagram() {
+  useEffect(() => {
+    const { checkActivity, refreshClock } = useDmePmdtStore.getState();
+    const tick = () => {
+      checkActivity();
+      refreshClock();
+    };
+    tick();
+    const id = window.setInterval(tick, 1000);
+    return () => window.clearInterval(id);
+  }, []);
   const [surface, setSurface] = useState<Dme1119aCabinetSurface>("front");
   const [selectedBlockId, setSelectedBlockId] = useState<Dme1119aBlockId | null>(null);
   const [selectedOccurrenceId, setSelectedOccurrenceId] = useState<string | null>(null);

@@ -44,10 +44,6 @@ export const SIMULATOR_MODULES = [
 /** Keep one canonical entry per model for training and navigation. */
 export const TRAINING_MODULES = SIMULATOR_MODULES;
 
-export const SIMULATOR_CATALOG_ENTRIES = SIMULATOR_MODULES.flatMap<SimulatorModuleDefinition>((module) =>
-  module.id === DVOR_1150_MODULE.id ? [module, DVOR_1150_SOFTWARE_MODULE] : [module],
-);
-
 const modulesById = new Map<SimulatorModuleId, SimulatorModuleDefinition>(
   SIMULATOR_MODULES.map((module) => [module.id, module] as const),
 );

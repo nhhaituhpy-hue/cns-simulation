@@ -1,10 +1,11 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { getSimulatorCatalogueImage } from "@/modules/core/simulator-catalogue-images";
-import { SIMULATOR_CATALOG_ENTRIES } from "@/modules/core/registry";
+import { SIMULATOR_MODULES } from "@/modules/core/registry";
 
 export function SimulatorCatalog() {
   const router = useRouter();
@@ -16,25 +17,25 @@ export function SimulatorCatalog() {
     router.push(route);
   };
 
-  const loadingModule = SIMULATOR_CATALOG_ENTRIES.find((module) => module.routes.simulator === loadingRoute);
+  const loadingModule = SIMULATOR_MODULES.find((module) => module.routes.simulator === loadingRoute);
 
   return (
     <div className="w-full max-w-none px-4 py-4 sm:px-6 lg:px-8 xl:px-10 2xl:px-12">
       <section aria-label="Danh sách công cụ mô phỏng">
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {SIMULATOR_CATALOG_ENTRIES.map((module) => {
+          {SIMULATOR_MODULES.map((module) => {
             const available = module.status === "available";
             const moduleIcon = getSimulatorCatalogueImage(module.id);
             const route = module.routes.simulator;
             const isLoading = loadingRoute === route;
             return (
-              <article key={route} className="rounded-xl border border-[#d1d5db] bg-[#e5e7eb] p-5 shadow-sm">
+              <article key={module.id} className="rounded-xl border border-[#d1d5db] bg-[#e5e7eb] p-5 shadow-sm">
                 <div className="flex items-start justify-between gap-3">
                   <span className={`inline-flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-xl ${available ? "bg-[var(--accent-muted)]" : "bg-[#d1d5db]"}`}>
                     <Image src={moduleIcon} alt="" width={80} height={80} sizes="80px" className="size-full object-contain p-1" />
                   </span>
                 </div>
-                <h3 className="mt-4 text-base font-bold text-slate-900">{module.name}</h3>
+                <h3 className="mt-4 text-base font-bold text-slate-900">{module.shortName}</h3>
                 {available ? (
                   <button
                     type="button"
@@ -59,6 +60,12 @@ export function SimulatorCatalog() {
                     Đang hoàn thiện
                   </span>
                 )}
+                {module.id === "dvor-1150" && (
+                  <Link href={`${route}/block-diagram`} aria-label={`Sơ đồ khối ${module.shortName}`}
+                    className="ml-3 inline-flex min-h-9 items-center rounded px-2 text-sm font-semibold text-slate-700 underline underline-offset-4 hover:text-slate-900 focus-visible:outline-2">
+                    Sơ đồ khối
+                  </Link>
+                )}
               </article>
             );
           })}
@@ -79,7 +86,7 @@ export function SimulatorCatalog() {
               <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
             </svg>
             <p className="text-sm font-semibold text-[var(--cns-text-primary)]">
-              Đang mở {loadingModule?.name ?? "simulator"}…
+              Đang mở {loadingModule?.shortName ?? "simulator"}…
             </p>
           </div>
         </div>

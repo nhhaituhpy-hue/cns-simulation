@@ -29,7 +29,7 @@ describe("self-explanatory workspace UI", () => {
     vi.useFakeTimers(); render(<SimulatorCatalog />);
     expect(screen.queryAllByText("ready")).toHaveLength(0);
     for (const device of devices) {
-      const card = screen.getByRole("heading", { name: device.name }).closest("article")!;
+      const card = screen.getByRole("heading", { name: device.shortName }).closest("article")!;
       expect(within(card).queryByText(device.description)).not.toBeInTheDocument();
       if (device.status === "available") expect(within(card).getByRole("button", { name: "Mở simulator" })).toBeEnabled();
       else { expect(within(card).getByText("Đang hoàn thiện")).toBeVisible(); expect(within(card).queryByRole("button")).not.toBeInTheDocument(); }

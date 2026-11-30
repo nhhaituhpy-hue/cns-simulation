@@ -3,6 +3,7 @@ import type {
   Dme1119aBlockId,
   Dme1119aFaceplateKind,
 } from "./block-diagram-data";
+import { Dme1119aLcuFaceplate } from "./dme-1119a-lcu-faceplate";
 import styles from "./dme-1119a-module-faceplates.module.css";
 
 interface FaceplateProps {
@@ -17,9 +18,6 @@ function FaceplateDefs() {
     <defs>
       <linearGradient id="dme-face-metal" x1="0" x2="1">
         <stop offset="0" stopColor="#79878b" /><stop offset="0.12" stopColor="#d9dfdd" /><stop offset="0.52" stopColor="#aab4b4" /><stop offset="0.88" stopColor="#e3e7e5" /><stop offset="1" stopColor="#69777c" />
-      </linearGradient>
-      <linearGradient id="dme-face-dark" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stopColor="#344148" /><stop offset="1" stopColor="#111b20" />
       </linearGradient>
       <radialGradient id="dme-face-green"><stop offset="0" stopColor="#dfffe7" /><stop offset="0.42" stopColor="#43e071" /><stop offset="1" stopColor="#08702d" /></radialGradient>
       <radialGradient id="dme-face-amber"><stop offset="0" stopColor="#fff4c3" /><stop offset="0.42" stopColor="#ffc843" /><stop offset="1" stopColor="#8b5b00" /></radialGradient>
@@ -77,78 +75,6 @@ function Handle({ x, y, width = 60, height = 38 }: { x: number; y: number; width
       <rect x={x} y={y} width={width} height={height} rx="5" />
       <rect x={x + 8} y={y + 8} width={width - 16} height={height - 16} rx="3" />
     </g>
-  );
-}
-
-function PushButton({ x, y, width = 56, height = 42, lines, lamp = "off" }: { x: number; y: number; width?: number; height?: number; lines: readonly string[]; lamp?: LedColor }) {
-  return (
-    <g className={styles.pushButton} aria-hidden>
-      <rect x={x} y={y} width={width} height={height} rx="4" />
-      <Led x={x + width - 10} y={y + 10} color={lamp} />
-      <text x={x + width / 2} y={y + height / 2 - ((lines.length - 1) * 6)} textAnchor="middle">
-        {lines.map((line, index) => <tspan key={line} x={x + width / 2} dy={index === 0 ? 0 : 12}>{line}</tspan>)}
-      </text>
-    </g>
-  );
-}
-
-function LcuFaceplate() {
-  const transmitterRows = ["MAIN SELECT", "ANTENNA", "LOAD", "OFF"] as const;
-  const systemIndicators = ["MAINTENANCE ALERT", "REMOTE CONTROL FAULT", "BATTERY FAULT", "ON BATTERY", "INTERLOCKED OFF", "LCU POWER ON"] as const;
-  return (
-    <svg className={`${styles.faceplate} ${styles.lcuFaceplate}`} viewBox="0 0 1200 350" role="img" aria-label="Mặt trước Local Control Unit DME 1119A theo Figure 3-54">
-      <FaceplateDefs /><Panel x={12} y={12} width={1176} height={326} radius={6} />
-      <Screw x={36} y={55} /><Screw x={36} y={294} /><Screw x={1164} y={55} /><Screw x={1164} y={294} />
-
-      <g className={styles.lcuDisplay} aria-hidden>
-        <rect x="80" y="62" width="332" height="226" rx="7" />
-        <text x="246" y="96">Integral Monitor 1</text>
-        {[["Delay", "50.00 µs"], ["Spacing", "12.00 µs"], ["TX Power", "1000 W"], ["ERP", "31.2 dBW"], ["Eff", "99.6 %"], ["PRF", "2700"]].map(([label, value], index) => (
-          <g key={label}><text x="116" y={130 + index * 23}>{label}</text><text x="360" y={130 + index * 23} textAnchor="end">{value}</text></g>
-        ))}
-        <rect x="100" y="248" width="72" height="25" rx="2" /><rect x="210" y="248" width="72" height="25" rx="2" /><rect x="320" y="248" width="72" height="25" rx="2" />
-        <text x="136" y="266" textAnchor="middle">Prev</text><text x="246" y="266" textAnchor="middle">Main</text><text x="356" y="266" textAnchor="middle">Next</text>
-      </g>
-
-      <g aria-hidden>
-        <rect className={styles.lcuGroup} x="446" y="44" width="204" height="264" rx="3" />
-        <text className={styles.groupTitle} x="548" y="67">TRANSMITTER</text>
-        {transmitterRows.map((label, index) => {
-          const y = 88 + index * 55;
-          return <g key={label}><PushButton x={464} y={y} width={48} height={39} lines={["1"]} lamp={index < 2 ? "green" : index === 3 ? "off" : "off"} /><text className={styles.rowLabel} x="548" y={y + 24} textAnchor="middle">{label}</text><PushButton x={584} y={y} width={48} height={39} lines={["2"]} lamp={index === 3 ? "red" : "off"} /></g>;
-        })}
-      </g>
-
-      <g aria-hidden>
-        <rect className={styles.lcuGroup} x="674" y="44" width="470" height="128" rx="3" />
-        <text className={styles.groupTitle} x="909" y="65">MONITOR</text>
-        <path className={styles.groupDivider} d="M909 73v88" />
-        <text className={styles.subTitle} x="792" y="84">INTEGRAL</text><text className={styles.subTitle} x="1024" y="84">STANDBY</text>
-        {[0, 1].map((row) => (
-          <g key={row}>
-            <text className={styles.monitorNumber} x="700" y={112 + row * 31}>{row + 1}</text>
-            <Led x={728} y={108 + row * 31} color="green" /><Led x={777} y={108 + row * 31} color="off" /><Led x={826} y={108 + row * 31} color="off" />
-            <text className={styles.monitorNumber} x="932" y={112 + row * 31}>{row + 1}</text>
-            <Led x={960} y={108 + row * 31} color="green" /><Led x={1009} y={108 + row * 31} color="off" /><Led x={1058} y={108 + row * 31} color="off" />
-          </g>
-        ))}
-        <text className={styles.tinyLabel} x="728" y="98" textAnchor="middle">NORMAL</text><text className={styles.tinyLabel} x="777" y="98" textAnchor="middle">PRIMARY</text><text className={styles.tinyLabel} x="826" y="98" textAnchor="middle">SECONDARY</text>
-        <text className={styles.tinyLabel} x="960" y="98" textAnchor="middle">NORMAL</text><text className={styles.tinyLabel} x="1009" y="98" textAnchor="middle">PRIMARY</text><text className={styles.tinyLabel} x="1058" y="98" textAnchor="middle">SECONDARY</text>
-        <PushButton x={846} y={101} width={48} height={42} lines={["BYPASS"]} lamp="off" /><PushButton x={1078} y={101} width={48} height={42} lines={["BYPASS"]} lamp="off" />
-      </g>
-
-      <g aria-hidden>
-        <rect className={styles.lcuGroup} x="674" y="184" width="470" height="124" rx="3" />
-        <text className={styles.groupTitle} x="909" y="205">SYSTEM</text>
-        <PushButton x={700} y={220} width={62} height={36} lines={["LOCAL", "CONTROL"]} lamp="green" />
-        <PushButton x={780} y={220} width={62} height={36} lines={["LAMP", "TEST"]} />
-        <PushButton x={700} y={264} width={62} height={36} lines={["ALARM", "SILENCE"]} />
-        <PushButton x={780} y={264} width={62} height={36} lines={["RESET"]} />
-        {systemIndicators.map((label, index) => <Led key={label} x={877} y={225 + index * 14} color={index === 5 ? "green" : "off"} label={label} />)}
-        <g className={styles.volumePot}><circle cx="1112" cy="282" r="13" /><path d="M1104 290l16-16" /><text x="1112" y="263" textAnchor="middle">VOLUME</text></g>
-      </g>
-      <text className={styles.partNumber} x="26" y="330">571118A-0001-032 · FIGURE 3-54 RECONSTRUCTION</text>
-    </svg>
   );
 }
 
@@ -316,7 +242,7 @@ function FanControllerInterior() {
 }
 
 export function Dme1119aModuleFaceplate({ kind, blockId }: FaceplateProps) {
-  if (kind === "lcu") return <LcuFaceplate />;
+  if (kind === "lcu") return <Dme1119aLcuFaceplate />;
   if (kind === "hpa") return <HpaFaceplate tx={blockId === "hpa-2" ? 2 : 1} />;
   if (kind === "lpa") return <LpaFaceplate tx={blockId === "lpa-synth-2" ? 2 : 1} />;
   if (kind === "rtc") return <RtcFaceplate tx={blockId === "rtc-2" ? 2 : 1} />;

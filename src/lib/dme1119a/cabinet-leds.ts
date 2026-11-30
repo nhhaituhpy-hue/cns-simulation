@@ -3,6 +3,7 @@ import type {
   DmePmdtData,
   DmeTransmitterId,
 } from "@/lib/dme-types";
+import { monitorAvailable } from "./derived-data";
 import { dmeRowSeverity } from "./runtime-logs";
 
 /**
@@ -87,36 +88,26 @@ function lampFromColor(color: DmeIndicatorColor): DmeCabinetLamp {
   return "off";
 }
 
-function monitorStateFor(
-  data: DmePmdtData,
-  path: "integral" | "standby",
-  monitor: 1 | 2,
-): DmeCabinetMonitorState {
-  if (!data.connected) return "off";
-  const enabled = monitor === 1
-    ? data.monitorTransmitterStatus.enabledMonitors.monitor1
-    : data.monitorTransmitterStatus.enabledMonitors.monitor2;
-  if (!enabled) return "off";
+type AlarmLevel = "primary-alarm" | "secondary-alarm";
 
+export function dmeMonitorReading(data: DmePmdtData, path: "integral" | "standby", monitor: 1 | 2) {
+  const alarms: { label: string; level: AlarmLevel }[] = [];
+  let warning = false;
+  if (!data.connected || !monitorAvailable(data, path, monitor)) return { state: "off" as const, alarms, warning };
   const rows = path === "integral" ? data.integralData : data.standbyData;
-  let primaryAlarm = false;
-  let anyAlarm = false;
-  let anyWarning = false;
   for (const row of rows) {
     const severity = dmeRowSeverity(monitor === 1 ? row.mon1Status : row.mon2Status);
-    if (severity === 2) {
-      anyAlarm = true;
-      const classification = data.monitorConfigGeneral.find((item) => item.parameter === row.label);
-      // Classification is per monitor path (Stage 4 G12).
-      if (classification && (monitor === 1 ? classification.integralPrimary : classification.standbyPrimary)) primaryAlarm = true;
-    } else if (severity === 1) {
-      anyWarning = true;
-    }
+    if (severity === 1) warning = true;
+    if (severity !== 2) continue;
+    const parameter = row.label === "Rx LO Frequency Error" ? "Rx Frequency Error" : row.label;
+    const rule = data.monitorConfigGeneral.find(item => item.parameter === parameter);
+    const primary = path === "integral" ? rule?.integralPrimary : rule?.standbyPrimary;
+    const secondary = path === "integral" ? rule?.integralSecondary : rule?.standbySecondary;
+    if (primary || secondary) alarms.push({ label: row.label, level: primary ? "primary-alarm" : "secondary-alarm" });
   }
-  if (primaryAlarm) return "primary-alarm";
-  if (anyAlarm) return "secondary-alarm";
-  if (anyWarning) return "pre-alarm";
-  return "normal";
+  const state: DmeCabinetMonitorState = alarms.some(a => a.level === "primary-alarm") ? "primary-alarm" :
+    alarms.length ? "secondary-alarm" : warning ? "pre-alarm" : "normal";
+  return { state, alarms, warning };
 }
 
 function worstMonitorState(a: DmeCabinetMonitorState, b: DmeCabinetMonitorState): DmeCabinetMonitorState {
@@ -169,10 +160,10 @@ function txLedState(data: DmePmdtData, tx: 1 | 2): DmeCabinetTxLedState {
 }
 
 export function deriveDmeCabinetLedState(data: DmePmdtData): DmeCabinetLedState {
-  const integral1 = monitorStateFor(data, "integral", 1);
-  const integral2 = monitorStateFor(data, "integral", 2);
-  const standby1 = monitorStateFor(data, "standby", 1);
-  const standby2 = monitorStateFor(data, "standby", 2);
+  const integral1 = dmeMonitorReading(data, "integral", 1).state;
+  const integral2 = dmeMonitorReading(data, "integral", 2).state;
+  const standby1 = dmeMonitorReading(data, "standby", 1).state;
+  const standby2 = dmeMonitorReading(data, "standby", 2).state;
   const anyMonitorAlarm = [integral1, integral2, standby1, standby2]
     .some((state) => state === "primary-alarm" || state === "secondary-alarm");
 
@@ -186,12 +177,18 @@ export function deriveDmeCabinetLedState(data: DmePmdtData): DmeCabinetLedState 
     || data.txStatus.maintenanceAlert.tx2,
   );
 
-  const transmitterLamps = (id: DmeTransmitterId) => ({
-    main: lampFromColor(data.transmitters[id].main),
-    antenna: lampFromColor(data.transmitters[id].antenna),
-    load: lampFromColor(data.transmitters[id].load),
-    off: lampFromColor(data.transmitters[id].off),
-  });
+  const transmitterLamps = (id: DmeTransmitterId): DmeCabinetLedState["lcu"]["transmitters"][1] => {
+    const tx = id === "tx1" ? 1 : 2;
+    const available = tx === 1 || data.rmsConfigStation.transmitterConfig === "Dual Transmitters";
+    const antenna = data.monitorTransmitterStatus.antennaSelect === tx;
+    // Table 3-13: ANTENNA/LOAD indicate the relay, OFF indicates the power state.
+    return {
+      main: lampFromColor(data.transmitters[id].main),
+      antenna: available && antenna ? "green" : "off",
+      load: available && !antenna ? "green" : "off",
+      off: lampFromColor(data.transmitters[id].off),
+    };
+  };
 
   return {
     lcu: {

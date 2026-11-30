@@ -53,25 +53,11 @@ type NavigationItem = {
 type WorkspaceSection = "simulator" | "authoring" | "review" | "admin" | "student";
 
 function simulatorNavigationItems(): NavigationItem[] {
-  const moduleItems: NavigationItem[] = SIMULATOR_MODULES.map((module) => ({
+  return SIMULATOR_MODULES.map((module) => ({
     href: module.routes.simulator,
     label: module.shortName,
     icon: DesktopTower,
   }));
-
-  const dvor1150Index = moduleItems.findIndex(
-    (item) => item.href === "/simulator/dvor-1150",
-  );
-
-  if (dvor1150Index >= 0) {
-    moduleItems.splice(dvor1150Index + 1, 0, {
-      href: "/simulator/dvor-1150/block-diagram",
-      label: "Sơ đồ khối DVOR 1150",
-      icon: DesktopTower,
-    });
-  }
-
-  return moduleItems;
 }
 
 function trainingNavigationItems(mode: "authoring" | "review"): NavigationItem[] {
@@ -391,10 +377,13 @@ function TopNavigation({
 
 function PageTransition({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  // These sibling views share a live DME route layout. Keying the wrapper
+  // to each pathname would remount that layout despite App Router reuse.
+  const transitionKey = pathname === "/simulator/dme-1119a/block-diagram" ? "/simulator/dme-1119a" : pathname;
 
   return (
     <motion.div
-      key={pathname}
+      key={transitionKey}
       initial={pathname === "/" ? false : { opacity: 0 }}
       animate={{ opacity: 1 }}
       transition={{ duration: 0.15, ease: "easeInOut" }}

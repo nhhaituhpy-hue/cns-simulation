@@ -5,6 +5,7 @@ import { PUT } from "@/app/api/simulator-config/[simulatorId]/route";
 import { getSimulatorConfigAdapter } from "@/lib/simulator-config/registry";
 import { useVorPmdtStore } from "@/stores/vor-pmdt-store";
 import { useDmePmdtStore } from "@/stores/dme-pmdt-store";
+import { useScenarioStore } from "@/stores/scenario-store";
 import { useDvor1150PmdtStore } from "@/stores/dvor1150-pmdt-store";
 import { createDvor220Store } from "@/modules/operations/dvor-220/store/dvor220-store";
 import { createDme320Store } from "@/modules/operations/dme-320/store/dme320-store";
@@ -18,7 +19,7 @@ vi.mock("@/lib/db", () => ({
   withDatabaseTransaction: async (work: (client: { query: typeof mocks.query }) => unknown) => work({ query: mocks.query }),
 }));
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.clearAllMocks(); });
+afterEach(() => { cleanup(); useScenarioStore.getState().bindSession(null, null); vi.unstubAllGlobals(); vi.clearAllMocks(); });
 
 it.each(["dvor-1150a", "dme-1119a", "dvor-1150", "dvor-220", "dme-320"] as const)(
   "%s omits null operator metadata and passes real PUT validation", async (simulatorId: SupportedSimulatorConfigId) => {
@@ -44,6 +45,8 @@ it.each(["dvor-1150a", "dme-1119a", "dvor-1150", "dvor-220", "dme-320"] as const
     useDvor1150PmdtStore.getState().reset();
     const dvor = createDvor220Store();
     const dme = createDme320Store();
+    // A missing native PMDT operator is not a missing website owner.
+    if (simulatorId === "dme-1119a") useScenarioStore.getState().bindSession("owner", "practice");
     const surface = simulatorId === "dvor-1150" ? <Dvor1150ConfigPersistenceBoundary />
       : simulatorId === "dvor-220" ? <Dvor220ConfigPersistenceBoundary store={dvor} />
       : simulatorId === "dme-320" ? <Dme320ConfigPersistenceBoundary store={dme} />

@@ -11,6 +11,16 @@
 - Các bài kiểm thử tài liệu AI, kho tri thức và hàng đợi PostgreSQL tạo dữ liệu tạm trong thư mục tạm của hệ điều hành, không phụ thuộc vào thư mục riêng của máy chạy.
 - Dữ liệu giả lập cho luồng tải tài liệu phản ánh chế độ trả về của API; hai bài kiểm thử duyệt toàn bộ danh mục DVOR 1150A có thời gian chờ riêng để chạy ổn định trong bộ kiểm thử đầy đủ.
 
+## Danh mục Simulator
+
+Mỗi model có một thẻ, dùng cùng tên thiết bị với menu điều hướng. Thẻ **DVOR 1150** có hai lối vào: **Mở simulator** cho PMDT và **Sơ đồ khối** để xem phần cứng. Liên kết phần mềm DVOR 1150 cũ vẫn chuyển về PMDT và giữ tham số URL. **DVOR 1150A** là model riêng; VHF và VSAT vẫn đang hoàn thiện.
+
+## DME 1119A — Local Control Unit (1A1)
+
+- Trong **Sơ đồ khối**, chọn *Local Control Unit* hoặc vị trí **1A1** trên tủ để mở mặt máy. `Prev`/`Next` đổi giữa Integral Monitor 1/2, Standby Monitor 1/2 và Triggers; `Main` về màn đầu. LCD đọc từng monitor của PMDT. ERP chỉ có ở Integral; Triggers chỉ hiển thị nguồn đang chọn.
+- Trong **Local**, `MAIN SELECT` đổi cả máy chính và anten; `ANTENNA` chỉ đổi tuyến. Với Hot Standby, cả hai lệnh bật máy còn lại vào tải giả. `OFF` tắt máy được chọn nhưng không đổi relay. Xem **TX Power** để phân biệt kết nối vật lý với công suất phát.
+- `ALARM SILENCE` tắt còi cho các cảnh báo hiện có; `LAMP TEST` chỉ sáng đèn trong lúc giữ. `RESET` khởi tạo lại các điều khiển, không xóa lỗi, đổi hồ sơ hay đặt lại mật khẩu. Đây là mô phỏng đào tạo, không kết nối thiết bị thật.
+
 ## DVOR 1150A — Local Control Unit (1A1)
 
 - Khi chuyển máy phát anten, máy còn lại mặc định **OFF**, kể cả khi cấu hình **Hot Standby**. Trong Local, có thể chọn **LOAD** để máy đó phát vào tải giả, rồi chọn **OFF** để ngắt RF; cả hai thao tác không đổi máy đang phát anten. Đèn LOAD chỉ sáng khi thực sự có RF vào tải giả, trừ khi bật LAMP TEST.

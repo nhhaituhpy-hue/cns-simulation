@@ -1,4 +1,6 @@
 import { cloneDefaultDmePmdtData } from "@/lib/dme-pmdt-defaults";
+import { dmeLcuRoute, type DmeLcuCommand } from "@/lib/dme1119a/lcu-controls";
+import { dmeLcuAlarmKeys, dmeLcuScreen, sampleDmeLcuMonitors, type DmeLcuMonitors } from "@/lib/dme1119a/lcu-display";
 import {
   hydrateDme1119aData,
   extractDme1119aConfig,
@@ -144,6 +146,13 @@ export interface DmePmdtStoreState {
   scenarioDraft: Dme1119aScenarioDefinition;
   scenario: Dme1119aScenarioRuntime;
   data: DmePmdtData;
+  lcuMonitors: DmeLcuMonitors;
+  lcuPage: number;
+  lcuLampTest: boolean;
+  lcuVolume: number;
+  lcuSilencedKeys: string[];
+  /** Accepted PMDT power edits in this draft, not LCU or derived transitions. */
+  draftPowerIntent: Partial<Record<DmeTransmitterId, boolean>>;
   configDraft: DmePmdtData;
   configDirty: boolean;
   needBackup: boolean;
@@ -240,6 +249,10 @@ export interface DmePmdtStoreActions {
   recordActivity: () => void;
   checkActivity: () => void;
   setLocalMode: (enabled: boolean) => boolean;
+  setLcuPage: (page: number) => void;
+  setLcuLampTest: (held: boolean) => void;
+  setLcuVolume: (percent: number) => void;
+  lcuCommand: (command: DmeLcuCommand, tx?: 1 | 2) => boolean;
   refreshClock: () => void;
   setParameterValue: (fieldId: string, value: DmeParameterValue) => void;
   applyConfigChanges: () => boolean;
@@ -429,8 +442,13 @@ function initialState(sessionStartTimestamp: string): DmePmdtStoreState {
     scenarioDraft: createDefaultDme1119aScenarioDefinition(),
     scenario: { active: false, definition: null, startedAt: null },
     data,
+    lcuMonitors: sampleDmeLcuMonitors(data, 0, new Map()),
+    lcuPage: 0,
+    lcuLampTest: false,
+    lcuVolume: 50,
+    lcuSilencedKeys: [],
     configDraft: structuredClone(data),
-    configDirty: false,
+    configDirty: false, draftPowerIntent: {},
     needBackup: false,
     configurationBackup: structuredClone(data),
     parameterChangeLogs: [],
@@ -612,6 +630,23 @@ function copyDmeTransmitterRoute(source: DmePmdtData, target: DmePmdtData): DmeP
   return recomputeDmeDerivedData(next);
 }
 
+type DmeIdentTrips = Map<DmeTransmitterId, "restart-eligible" | "operator-off">;
+
+function enforceDmeIdentShutdown(data: DmePmdtData, trippedTxs: DmeIdentTrips): DmePmdtData {
+  const ident = data.txConfigNominal.ident;
+  if (data.simulationFaults?.identSignal !== "missing" || !ident.shutdownOnLoss || ident.selfKeyOnLoss) return data;
+
+  const { antennaSelect, transmitterOn } = data.monitorTransmitterStatus;
+  const antennaTx = antennaSelect === 2 ? "tx2" : "tx1";
+  if (transmitterOn[antennaTx] && !trippedTxs.has(antennaTx)) trippedTxs.set(antennaTx, "restart-eligible");
+
+  // A tripped TX stays off even when a route command moves it onto the load.
+  if (![...trippedTxs.keys()].some((tx) => transmitterOn[tx])) return data;
+  const next = structuredClone(data);
+  for (const tx of trippedTxs.keys()) next.monitorTransmitterStatus.transmitterOn[tx] = false;
+  return recomputeDmeDerivedData(next);
+}
+
 function setIdentMode(data: DmePmdtData, mode: "normal" | "off" | "continuous"): DmePmdtData {
   const next = structuredClone(data);
   next.identMode = mode;
@@ -764,6 +799,7 @@ function dmeEvidenceSnapshot(state: DmePmdtStoreState): ScenarioEvidenceSnapshot
     primaryMonitorAlarm: state.data.monitors.integral.priAlarm || state.data.monitors.standby.priAlarm,
     secondaryMonitorAlarm: state.data.monitors.integral.secAlarm || state.data.monitors.standby.secAlarm,
     activeTransmitter: `TX${state.data.monitorTransmitterStatus.mainSelect}`,
+    antennaTransmitter: `TX${state.data.monitorTransmitterStatus.antennaSelect}`,
     transmitterOn: {
       tx1: state.data.monitorTransmitterStatus.transmitterOn.tx1,
       tx2: state.data.monitorTransmitterStatus.transmitterOn.tx2,
@@ -808,14 +844,14 @@ export function createDmePmdtStore(
   // Runtime log engine tracking (Stage 1 G01/G02): the last-good row cache
   // feeds Fault History pre-alarm columns; the flag prevents the log-append
   // setState from re-entering the transition subscriber.
+  const lcuAlarmStarts = new Map<string, number>();
   const lastGoodRows: DmeLastGoodRows = {};
   const latchedAlarms: DmeLatchedAlarms = new Map();
+  const explicitNonMonitorRoutes = new WeakSet<DmePmdtData>();
   let applyingRuntimeTransitions = false;
 
-  // Ident Shutdown on Loss latch (Stage 2 G17): remembers which transmitter
-  // the protection took off air so Restart when Signal Resumes can restore
-  // exactly that transmitter when the keyed signal returns.
-  let identLatchTx: DmeTransmitterId | null = null;
+  // More than one TX can trip if the antenna relay moves during the same loss.
+  const identTrippedTxs: DmeIdentTrips = new Map();
   let applyingIdentLatch = false;
 
   const store = create<DmePmdtStore>()((set, get) => {
@@ -834,6 +870,7 @@ export function createDmePmdtStore(
 
     const recordAction = (input: {
       actor?: ScenarioActionEvent["actor"];
+      commandUserName?: string;
       kind: ScenarioActionEvent["kind"];
       controlId?: string;
       menuPath?: readonly string[];
@@ -855,7 +892,7 @@ export function createDmePmdtStore(
           : null;
         appendCommandActivity(
           input.accepted ? input.label : `${input.label} (rejected)`,
-          input.actor === "system" ? "Op System" : inputUser,
+          input.actor === "system" ? "Op System" : input.commandUserName ?? inputUser,
         );
       }
       const state = get();
@@ -1063,7 +1100,7 @@ export function createDmePmdtStore(
         ...(mode ? { mode } : {}),
         data,
         configDraft: structuredClone(data),
-        configDirty: false,
+        configDirty: false, draftPowerIntent: {},
         needBackup: false,
         configurationBackup: state.configurationBackup,
         scenario: { active: true, definition, startedAt },
@@ -1087,7 +1124,7 @@ export function createDmePmdtStore(
       ...initialState(formatDmeTimestamp(now())),
 
       initializeSession: (initialization) => {
-        identLatchTx = null;
+        identTrippedTxs.clear();
         latchedAlarms.clear();
         // The fresh summary starts accumulating from the next tick; drop
         // the clock baseline so the first post-init delta is not measured
@@ -1129,7 +1166,7 @@ export function createDmePmdtStore(
         set({
           data,
           configDraft: structuredClone(data),
-          configDirty: false,
+          configDirty: false, draftPowerIntent: {},
           needBackup: JSON.stringify(extractDme1119aConfig(data)) !== JSON.stringify(extractDme1119aConfig(backupData)),
           configurationBackup: backupData,
           parameterChangeLogs: parameterChangeLogs ? [...parameterChangeLogs] : state.parameterChangeLogs,
@@ -1242,7 +1279,7 @@ export function createDmePmdtStore(
         set({
           data,
           configDraft: structuredClone(data),
-          configDirty: false,
+          configDirty: false, draftPowerIntent: {},
           needBackup: false,
           measuredDecoderResults: baselineMeasuredDecoderResults(data, formatDmeTimestamp(now())),
           diagnosticsRunState: null,
@@ -1260,7 +1297,7 @@ export function createDmePmdtStore(
         set({
           data,
           configDraft: structuredClone(data),
-          configDirty: false,
+          configDirty: false, draftPowerIntent: {},
           needBackup: false,
           scenario: { active: false, definition: null, startedAt: null },
           scenarioDraft: createDefaultDme1119aScenarioDefinition(),
@@ -1366,7 +1403,7 @@ export function createDmePmdtStore(
           aboutDialogOpen: false,
           data,
           configDraft: structuredClone(data),
-          configDirty: false,
+          configDirty: false, draftPowerIntent: {},
         });
       },
 
@@ -1513,6 +1550,144 @@ export function createDmePmdtStore(
         return true;
       },
 
+      setLcuPage: (page) => {
+        const { data } = get();
+        if (!data.connected || !Number.isFinite(page)) return;
+        const { count } = dmeLcuScreen(data, 0);
+        set({ lcuPage: ((Math.trunc(page) % count) + count) % count });
+      },
+
+      setLcuLampTest: (held) => {
+        if (!held || get().data.connected) set({ lcuLampTest: held });
+      },
+
+      setLcuVolume: (percent) => {
+        if (get().data.connected && Number.isFinite(percent)) {
+          set({ lcuVolume: Math.max(0, Math.min(100, percent)) });
+        }
+      },
+
+      lcuCommand: (command, tx) => {
+        // The diagram timer may have been suspended. Check while still in
+        // Remote, then read fresh state so switching Local cannot undo logoff.
+        if (command === "local") get().checkActivity();
+        const state = get();
+        const before = dmeEvidenceSnapshot(state);
+        const isRouting = command === "main" || command === "antenna" || command === "load" || command === "off";
+        const bypass = command === "integral-bypass" ? "integral" : command === "standby-bypass" ? "standby" : null;
+        const enabled = !state.data.local;
+        const label = `LCU ${command === "local" ? (enabled ? "Local" : "Remote") : command.toUpperCase()}${tx === undefined ? "" : ` TX${tx}`}`;
+        const record = (accepted: boolean, reason?: string) => {
+          recordAction({
+            kind: "control",
+            controlId: `lcu-${command}${tx === undefined ? "" : `-${tx}`}`,
+            menuPath: ["Hardware", "LCU"],
+            commandUserName: "Local User",
+            label,
+            input: { command, ...(tx === undefined ? {} : { tx }) },
+            accepted,
+            reason,
+            before,
+          });
+          return accepted;
+        };
+        if (!state.data.connected) return record(false, "LCU power is off.");
+        if ((isRouting || bypass) && !state.data.local) return record(false, "Local control is required.");
+        if (bypass === "standby" && (state.data.rmsConfigStation.transmitterConfig !== "Dual Transmitters"
+          || state.data.rmsConfigStation.monitorConfig === "Single Monitor"
+          || !state.data.rmsConfigStation.hotStandby)) {
+          return record(false, "The standby monitor path is unavailable.");
+        }
+        if (command === "silence") {
+          set({ lcuSilencedKeys: dmeLcuAlarmKeys(state.data, state.lcuMonitors), lastCommand: label });
+          return record(true);
+        }
+
+        const result = isRouting ? dmeLcuRoute(state.data, command, tx) : null;
+        if (result && "reason" in result) return record(false, result.reason);
+        const route = result?.route;
+        if (route && command === "off") {
+          const offTx = tx === 2 ? "tx2" : "tx1";
+          if (identTrippedTxs.has(offTx)) identTrippedTxs.set(offTx, "operator-off");
+        }
+        const bypassEnabled = bypass ? !state.data.monitors[bypass].bypass : false;
+        const releasingLocal = command === "local" && !enabled;
+        const reset = command === "reset";
+        const update = (source: DmePmdtData) => {
+          const data = structuredClone(source);
+          if (route) {
+            const { transmitterOn, ...relays } = route;
+            Object.assign(data.monitorTransmitterStatus, relays);
+            Object.assign(data.monitorTransmitterStatus.transmitterOn, transmitterOn);
+          }
+          if (command === "local" || reset) {
+            data.local = !reset && enabled;
+            data.rmsStatus.localControlMode = data.local;
+            if (!data.local) {
+              data.monitors.integral.bypass = false;
+              data.monitors.standby.bypass = false;
+            }
+          }
+          if (bypass) data.monitors[bypass].bypass = bypassEnabled;
+          if (reset) {
+            // Boot volatile controls, not a saved configuration or a guessed RF state.
+            data.monitorTrigger = { monitor1: "Integral Delay", monitor2: "Integral Delay" };
+            data.identMode = "normal";
+          }
+          return recomputeDmeDerivedData(data);
+        };
+
+        const observed = update(state.data);
+        let configDraft = update(state.configDraft);
+        const automatic = (releasingLocal || (bypass && !bypassEnabled) || reset)
+          && !state.scenario.active && !observed.rmsStatus.interlocked
+          ? applyAutomaticDmeTransfer(observed)
+          : null;
+        // Apply protection to the recomputed live route, not the requested
+        // power writes or the unapplied PMDT draft. Never publish an unsafe start.
+        const routed = automatic?.data ?? observed;
+        const data = enforceDmeIdentShutdown(routed, identTrippedTxs);
+        const identShutdown = data !== routed;
+        const protectionLabel = automatic?.action === "transfer" && automatic.target
+          ? `Automatic monitor transfer to ${automatic.target.toUpperCase()}`
+          : automatic?.action === "shutdown" ? "Automatic monitor shutdown" : null;
+        if (identShutdown || protectionLabel) configDraft = copyDmeTransmitterRoute(data, configDraft);
+        if (protectionLabel) {
+          commitAlarmedStateBeforeTransfer(observed, [data, configDraft]);
+        }
+        if (route) explicitNonMonitorRoutes.add(data);
+        if (reset) lcuAlarmStarts.clear();
+        // Keep recorded calibration measurements and examiner diagnostic evidence.
+        const resetRuntime: Partial<DmePmdtStoreState> = reset ? {
+          lcuPage: 0,
+          lcuLampTest: false,
+          lcuSilencedKeys: [],
+          selfCalibrationRuns: {
+            monitor1: { running: false, elapsedSeconds: 0 },
+            monitor2: { running: false, elapsedSeconds: 0 },
+          },
+          specialTestRunning: false,
+          specialTestRun: null,
+          diagnosticsRunning: false,
+          diagnosticsMode: null,
+          diagnosticsRunState: null,
+          diagnosticsOutcome: null,
+        } : {};
+        set({
+          data, configDraft, ...resetRuntime,
+          identShutdownLatched: identTrippedTxs.size > 0,
+          lastCommand: identShutdown ? "Ident Shutdown on Loss" : protectionLabel ?? label,
+        });
+        record(true);
+        if (protectionLabel) {
+          recordAction({
+            actor: "system", kind: "system", controlId: "automatic-monitor-transfer",
+            label: protectionLabel, accepted: true, reason: "Automatic monitor protection response.", before,
+          });
+        }
+        return true;
+      },
+
       refreshClock: () => {
         const state = get();
         const currentMs = now().getTime();
@@ -1616,7 +1791,14 @@ export function createDmePmdtStore(
           nextDraft = routeTransmitter(nextDraft, value === 1 ? "tx1" : "tx2", "antenna");
         }
         nextDraft = recomputeDmeDerivedData(nextDraft);
+        const powerTx = fieldId === "monitorTransmitterStatus.transmitterOn.tx1" ? "tx1"
+          : fieldId === "monitorTransmitterStatus.transmitterOn.tx2" ? "tx2" : null;
+        const selectsRoute = fieldId === "rmsConfigStation.transmitterConfig"
+          || fieldId === "monitorTransmitterStatus.mainSelect" || fieldId === "monitorTransmitterStatus.antennaSelect";
+        const draftPowerIntent = powerTx && typeof value === "boolean" ? { ...state.draftPowerIntent, [powerTx]: value }
+          : selectsRoute ? {} : state.draftPowerIntent;
         set({
+          draftPowerIntent,
           configDraft: nextDraft,
           configDirty: JSON.stringify(nextDraft) !== JSON.stringify(state.data),
         });
@@ -1670,7 +1852,7 @@ export function createDmePmdtStore(
         set({
           data,
           configDraft: structuredClone(data),
-          configDirty: false,
+          configDirty: false, draftPowerIntent: {},
           flashWriteAtMs: now().getTime(),
           needBackup: state.scenario.active ? false : true,
           lastCommand: automaticTransfer.action === "transfer" && automaticTransfer.target
@@ -1713,13 +1895,13 @@ export function createDmePmdtStore(
 
       discardConfigChanges: () => {
         const state = get();
-        set({ configDraft: structuredClone(state.data), configDirty: false, lastCommand: "Configuration Reset" });
+        set({ configDraft: structuredClone(state.data), configDirty: false, draftPowerIntent: {}, lastCommand: "Configuration Reset" });
       },
 
       resetConfigDraft: () => {
         const state = get();
         if (state.securityLevel < 3 || state.loginDialogOpen || !state.data.local) return false;
-        set({ configDraft: structuredClone(state.data), configDirty: false, lastCommand: "Configuration Reset" });
+        set({ configDraft: structuredClone(state.data), configDirty: false, draftPowerIntent: {}, lastCommand: "Configuration Reset" });
         return true;
       },
 
@@ -1733,7 +1915,7 @@ export function createDmePmdtStore(
         set({
           data,
           configDraft: structuredClone(data),
-          configDirty: false,
+          configDirty: false, draftPowerIntent: {},
           needBackup: false,
           lastCommand: "Restore Default Configuration",
         });
@@ -1779,7 +1961,7 @@ export function createDmePmdtStore(
         if (state.scenario.active) return false;
         if (state.securityLevel < 3 || state.loginDialogOpen || !state.data.local || !state.savedConfiguration) return false;
         const data = restoreConfigForSession(state.savedConfiguration, state);
-        set({ data, configDraft: structuredClone(data), configDirty: false, needBackup: true, flashWriteAtMs: now().getTime(), lastCommand: "System Configuration Load" });
+        set({ data, configDraft: structuredClone(data), configDirty: false, draftPowerIntent: {}, needBackup: true, flashWriteAtMs: now().getTime(), lastCommand: "System Configuration Load" });
         return true;
       },
 
@@ -1789,7 +1971,7 @@ export function createDmePmdtStore(
         if (state.securityLevel < 3 || state.loginDialogOpen || !state.data.local) return false;
         const source = state.configurationBackup ?? cloneDefaultDmePmdtData();
         const data = restoreConfigForSession(source, state);
-        set({ data, configDraft: structuredClone(data), configDirty: false, needBackup: false, flashWriteAtMs: now().getTime(), lastCommand: "RMS Config Restore" });
+        set({ data, configDraft: structuredClone(data), configDirty: false, draftPowerIntent: {}, needBackup: false, flashWriteAtMs: now().getTime(), lastCommand: "RMS Config Restore" });
         return true;
       },
 
@@ -2022,7 +2204,7 @@ export function createDmePmdtStore(
           set({
             data,
             configDraft: structuredClone(data),
-            configDirty: false,
+            configDirty: false, draftPowerIntent: {},
             needBackup: false,
             specialTestRunning: false,
             diagnosticsRunning: false,
@@ -2150,7 +2332,7 @@ export function createDmePmdtStore(
         set({
           data: next,
           configDraft: structuredClone(next),
-          configDirty: false,
+          configDirty: false, draftPowerIntent: {},
           flashWriteAtMs: now().getTime(),
           lastCommand: "Monitor Calibration Load",
         });
@@ -2435,8 +2617,9 @@ export function createDmePmdtStore(
         set((state) => ({ answer: { ...state.answer, ...changes } })),
 
       reset: () => {
-        identLatchTx = null;
+        identTrippedTxs.clear();
         latchedAlarms.clear();
+        lcuAlarmStarts.clear();
         lastClockMs = null;
         set(initialState(formatDmeTimestamp(now())));
       },
@@ -2451,6 +2634,14 @@ export function createDmePmdtStore(
     if (applyingRuntimeTransitions || state.data === prevState.data) return;
     updateDmeLastGoodRows(lastGoodRows, prevState.data);
     const transitions = deriveDmeRuntimeTransitions(prevState.data, state.data, lastGoodRows, latchedAlarms);
+    // The legacy transition heuristic can't distinguish physical switching or
+    // Ident protection from a monitor-driven relay change. Keep actual alarm
+    // and maintenance transitions but don't claim an automatic monitor action.
+    if (explicitNonMonitorRoutes.delete(state.data)) {
+      transitions.maintenanceEntries = transitions.maintenanceEntries.filter((entry) => (
+        entry.alert !== "Automatic Monitor Shutdown" && !entry.alert.startsWith("Automatic Transfer to TX")
+      ));
+    }
     updateDmeLastGoodRows(lastGoodRows, state.data);
     if (transitions.alarmEntries.length === 0
       && transitions.maintenanceEntries.length === 0
@@ -2488,64 +2679,61 @@ export function createDmePmdtStore(
     const data = state.data;
     const ident = data.txConfigNominal.ident;
     const missing = data.simulationFaults?.identSignal === "missing";
-    const antennaTx: DmeTransmitterId = data.monitorTransmitterStatus.antennaSelect === 2 ? "tx2" : "tx1";
-    let restoreTx: DmeTransmitterId | null = null;
-
-    if (!identLatchTx) {
-      if (!missing || !ident.shutdownOnLoss || ident.selfKeyOnLoss) {
-        if (state.identShutdownLatched) store.setState({ identShutdownLatched: false });
-        return;
-      }
-      if (!data.monitorTransmitterStatus.transmitterOn[antennaTx]) return;
-      identLatchTx = antennaTx;
-      applyingIdentLatch = true;
-      try {
+    let applied = enforceDmeIdentShutdown(data, identTrippedTxs);
+    let lastCommand = "Ident Shutdown on Loss";
+    if (applied === data && identTrippedTxs.size && !data.rmsStatus.interlocked) {
+      const restart = missing ? ident.selfKeyOnLoss : ident.restartWhenSignalResumes;
+      if (restart) {
         const next = structuredClone(data);
-        next.monitorTransmitterStatus.transmitterOn[antennaTx] = false;
-        const applied = recomputeDmeDerivedData(next);
-        store.setState({
-          data: applied,
-          configDraft: structuredClone(applied),
-          configDirty: false,
-          identShutdownLatched: true,
-          lastCommand: "Ident Shutdown on Loss",
-        });
-      } finally {
-        applyingIdentLatch = false;
+        for (const [tx, trip] of identTrippedTxs) {
+          if (trip === "restart-eligible") next.monitorTransmitterStatus.transmitterOn[tx] = true;
+        }
+        const restored = recomputeDmeDerivedData(next);
+        if ([...identTrippedTxs.keys()].some((tx) => restored.monitorTransmitterStatus.transmitterOn[tx]
+          && !data.monitorTransmitterStatus.transmitterOn[tx])) {
+          applied = restored;
+          lastCommand = missing ? "Ident Restart with Self-Key" : "Ident Restart on Signal Resume";
+        }
+        identTrippedTxs.clear();
+      } else if (!missing || !ident.shutdownOnLoss) {
+        // Tripped TXs wait for manual power-up unless the operator already selected OFF.
+        for (const [tx, trip] of identTrippedTxs) {
+          if (trip === "operator-off" || data.monitorTransmitterStatus.transmitterOn[tx]) identTrippedTxs.delete(tx);
+        }
       }
-      return;
     }
 
-    const latchedTx = identLatchTx;
-    if (missing && ident.selfKeyOnLoss) {
-      restoreTx = latchedTx;
-    } else if (!missing && ident.restartWhenSignalResumes) {
-      restoreTx = latchedTx;
-    } else if (!missing && data.monitorTransmitterStatus.transmitterOn[latchedTx]) {
-      // The operator turned the transmitter back on manually.
-      identLatchTx = null;
-      if (state.identShutdownLatched) store.setState({ identShutdownLatched: false });
+    const identShutdownLatched = identTrippedTxs.size > 0;
+    if (applied === data) {
+      if (state.identShutdownLatched !== identShutdownLatched) store.setState({ identShutdownLatched });
       return;
     }
-    if (!restoreTx) return;
-    identLatchTx = null;
     applyingIdentLatch = true;
     try {
-      const next = structuredClone(data);
-      next.monitorTransmitterStatus.transmitterOn[restoreTx] = true;
-      const applied = recomputeDmeDerivedData(next);
+      explicitNonMonitorRoutes.add(applied);
       store.setState({
         data: applied,
-        configDraft: structuredClone(applied),
-        configDirty: false,
-        identShutdownLatched: false,
-        lastCommand: "Ident Restart on Signal Resume",
+        configDraft: copyDmeTransmitterRoute(applied, store.getState().configDraft),
+        identShutdownLatched,
+        lastCommand,
       });
     } finally {
       applyingIdentLatch = false;
     }
   });
 
+  // Sample on data transitions as well as clock ticks. Use the final snapshot
+  // after the existing log/protection listeners, never a stale outer set().
+  store.subscribe((next, previous) => {
+    if (next.data === previous.data) return;
+    const live = store.getState();
+    if (next.sessionKey !== previous.sessionKey || next.scenario.startedAt !== previous.scenario.startedAt) lcuAlarmStarts.clear();
+    const lcuMonitors = sampleDmeLcuMonitors(live.data, now().getTime(), lcuAlarmStarts);
+    const active = live.lcuSilencedKeys.length ? new Set(dmeLcuAlarmKeys(live.data, lcuMonitors)) : null;
+    const lcuSilencedKeys = active ? live.lcuSilencedKeys.filter(key => active.has(key)) : live.lcuSilencedKeys;
+    if (JSON.stringify(lcuMonitors) !== JSON.stringify(live.lcuMonitors) || lcuSilencedKeys.length !== live.lcuSilencedKeys.length)
+      store.setState({ lcuMonitors, lcuSilencedKeys });
+  });
   return store;
 }
 
