@@ -302,7 +302,7 @@ export function OperationsReviewDashboard({
         {error ? (
           <div
             role="alert"
-            className="flex items-start gap-2.5 rounded-[8px] border border-red-500/25 bg-red-500/10 px-4 py-3 text-[13px] text-red-200"
+            className="flex items-start gap-2.5 rounded-[8px] border border-[var(--color-danger-border)] bg-[var(--color-danger-muted)] px-4 py-3 text-[13px] text-[var(--color-danger)]"
           >
             <WarningCircle
               aria-hidden
@@ -369,7 +369,7 @@ export function OperationsReviewDashboard({
                         type="button"
                         disabled={loadingHref !== null}
                         onClick={() => handleStart(scenario.href)}
-                        className="!rounded-full !bg-[#ea580c] hover:!bg-[#c2410c] inline-flex items-center gap-1.5 whitespace-nowrap active:scale-95 transition-transform h-8 px-3 text-[13px] font-medium text-white disabled:cursor-not-allowed disabled:opacity-70"
+                        className="!rounded-full bg-orange-700 hover:bg-orange-800 inline-flex items-center gap-1.5 whitespace-nowrap active:scale-95 transition-transform h-8 px-3 text-[13px] font-medium text-white disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-700"
                         aria-label={`Bắt đầu bài ${copy.shortName}: ${scenario.title}`}
                         title="Bắt đầu bài thực hành"
                       >

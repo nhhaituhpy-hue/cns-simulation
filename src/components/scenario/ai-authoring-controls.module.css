@@ -1,0 +1,51 @@
+/* Keep label, fill and border together. Changing only background-color does
+   not replace the shared console button's gradient (background-image). */
+.button:is(button, a) {
+  background: var(--authoring-button-bg);
+  color: var(--authoring-button-text);
+  border: 1px solid var(--authoring-button-border);
+}
+
+.blue {
+  --authoring-button-bg: #0369a1;
+  --authoring-button-text: #fff;
+  --authoring-button-border: #075985;
+  --authoring-button-hover: #075985;
+  --authoring-button-active: #0c4a6e;
+}
+
+.primary {
+  --authoring-button-bg: linear-gradient(180deg, #0870a7, #036397);
+  --authoring-button-text: #fff;
+  --authoring-button-border: #0c4a6e;
+  --authoring-button-hover: #075985;
+  --authoring-button-active: #0c4a6e;
+}
+
+.gray {
+  --authoring-button-bg: #f1f5f9;
+  --authoring-button-text: #334155;
+  --authoring-button-border: #64748b;
+  --authoring-button-hover: #e2e8f0;
+  --authoring-button-active: #cbd5e1;
+}
+
+.button:hover:not(:disabled) {
+  background: var(--authoring-button-hover);
+}
+
+.button:active:not(:disabled) {
+  background: var(--authoring-button-active);
+}
+
+.button:disabled {
+  background: #e2e8f0;
+  color: #475569;
+  border-color: #64748b;
+  opacity: 1;
+}
+
+.button:focus-visible {
+  outline: 2px solid var(--cns-focus-ring);
+  outline-offset: 2px;
+}

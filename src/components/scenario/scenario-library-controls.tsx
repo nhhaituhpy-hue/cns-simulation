@@ -36,7 +36,7 @@ function useLibraryControls() {
 }
 
 function checkboxClass() {
-  return "relative size-4 shrink-0 cursor-pointer appearance-none rounded-full border border-slate-400 bg-slate-200 transition-colors checked:border-[#0284c7] checked:bg-[#0284c7] disabled:cursor-wait disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0284c7] focus-visible:ring-offset-1 focus-visible:ring-offset-[#e5e7eb] after:absolute after:inset-0 after:flex after:items-center after:justify-center after:text-[10px] after:font-bold after:text-white after:content-['✓'] after:opacity-0 checked:after:opacity-100";
+  return "relative size-4 shrink-0 cursor-pointer appearance-none rounded-full border border-slate-500 bg-white transition-colors checked:border-[#0369a1] checked:bg-[#0369a1] disabled:cursor-not-allowed disabled:not-checked:bg-slate-200 disabled:checked:border-slate-600 disabled:checked:bg-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0284c7] focus-visible:ring-offset-1 focus-visible:ring-offset-[#e5e7eb] after:absolute after:inset-0 after:flex after:items-center after:justify-center after:text-[10px] after:font-bold after:text-white after:content-['✓'] after:opacity-0 checked:after:opacity-100";
 }
 
 async function readLibraries(moduleId: ScenarioParametersModuleId): Promise<LibrarySnapshot> {
@@ -220,7 +220,7 @@ export function ScenarioLibraryStatus() {
       <CountBadgePill>Kiểm tra {controls.selectedCounts.exam}</CountBadgePill>
     </div>
     {controls.error ? <p role="alert" className="text-[var(--color-danger)]">{controls.error}</p>
-      : <p role="status" className={controls.notice ? "text-[var(--color-success)]" : "text-[var(--cns-text-muted)]"}>
+      : <p role="status" className={controls.notice ? "text-[var(--color-success)]" : "text-[var(--cns-text-secondary)]"}>
         {controls.loading ? "Đang tải trạng thái thư viện…" : controls.busy ? "Đang lưu…" : controls.notice ?? "Tích hoặc bỏ tích để tự lưu vào thư viện."}
       </p>}
   </footer>;

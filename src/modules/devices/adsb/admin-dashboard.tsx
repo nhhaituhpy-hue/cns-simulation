@@ -210,7 +210,7 @@ export function AdsbAdminDashboard() {
                           </span>
                           <span>thao tác</span>
                         </div>
-                        <span className="text-[11px] text-[var(--cns-text-secondary)]/80">
+                        <span className="text-[11px] text-[var(--cns-text-secondary)]">
                           {scenario.updatedAt ? "Cập nhật" : "Ngày tạo"}:{" "}
                           {new Intl.DateTimeFormat("vi-VN", {
                             day: "2-digit",

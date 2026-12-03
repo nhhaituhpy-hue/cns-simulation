@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { AiAuthoringField } from "@/components/scenario/ai-authoring-field";
 import { useState } from "react";
 import { AiAuthoringWizard } from "@/components/scenario/ai-authoring-wizard";
+import authoringStyles from "@/components/scenario/ai-authoring-controls.module.css";
 import type { AuthoringSessionDto, AuthoringMutation } from "@/lib/ai/scenario-authoring/types";
 
 const base = "/api/ai/scenario-authoring";
@@ -432,7 +433,7 @@ it("applies an explicitly selected proposal before unsaved edits can invalidate 
  render(<AiAuthoringWizard moduleId="dvor-220"/>);fireEvent.click(await screen.findByRole("button",{name:"Tiếp tục: Bài đã lưu"}));fireEvent.change(await screen.findByLabelText("Công suất"),{target:{value:"42"}});fireEvent.click(screen.getByRole("checkbox",{name:"Áp dụng Công suất"}));fireEvent.click(screen.getByRole("button",{name:"Áp dụng đề xuất đã chọn"}));await waitFor(()=>expect(screen.getByLabelText("Công suất")).toHaveValue(90));expect(api.get().form.fields[1].value).toBe(90);
 });
 
-it("renders the 3-column (1:2:1) authoring layout with left feature menu, center content, right AI panel, and compact orange/blue/gray buttons", async () => {
+it("renders the 3-column (1:2:1) authoring layout with left feature menu, center content, right AI panel, and distinct primary, secondary and neutral actions", async () => {
   server();
   render(<AiAuthoringWizard moduleId="dvor-220" />);
   await nativeStart();
@@ -452,9 +453,9 @@ it("renders the 3-column (1:2:1) authoring layout with left feature menu, center
   const saveDraftBtn = screen.getByRole("button", { name: "Lưu nháp" });
   const backBtn = screen.getByRole("button", { name: "Quay lại" });
 
-  expect(confirmBtn.className).toContain("#ea580c");
-  expect(saveDraftBtn.className).toContain("#0369a1");
-  expect(backBtn.className).toContain("#f1f5f9");
+  expect(confirmBtn).toHaveClass(authoringStyles.button, authoringStyles.primary);
+  expect(saveDraftBtn).toHaveClass(authoringStyles.button, authoringStyles.blue);
+  expect(backBtn).toHaveClass(authoringStyles.button, authoringStyles.gray);
 });
 
 it("lets the user delete a saved authoring session from history or reset an active session to start fresh", async () => {

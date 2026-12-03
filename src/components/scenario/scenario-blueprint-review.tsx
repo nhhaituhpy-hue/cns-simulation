@@ -2,7 +2,7 @@
 import { useId } from "react";
 import type { ScenarioBlueprint } from "@/lib/ai/scenario-blueprint/types";
 import { Button } from "@/components/ui/button";
-import { authoringBtnOrangeClass, authoringCardClass } from "./ai-authoring-field";
+import { authoringBtnPrimaryClass, authoringCardClass } from "./ai-authoring-field";
 
 /** Review-only DTO. Never render or request the secret-bearing native definition. */
 export function ScenarioBlueprintReview({ blueprint, onSave, disabled }: {
@@ -48,7 +48,7 @@ export function ScenarioBlueprintReview({ blueprint, onSave, disabled }: {
         <p className="mt-2 text-xs text-[var(--cns-text-secondary)]">Kiểm chứng bài mẫu không phải bằng chứng học viên đã thực hiện đủ các bước.</p>
       </section>
       <details id={anchor("parameters")} className={`${authoringCardClass} scroll-mt-4`}><summary className="cursor-pointer font-semibold">Thông số liên quan</summary><dl className="mt-3 grid gap-3">{blueprint.rubric.parameterRelevance.map(item => <div key={item.fieldId}><dt className="font-medium">{item.label}</dt><dd className="text-xs">Ban đầu: {String(item.initialValue)}{item.targetValue !== undefined ? ` → Mục tiêu: ${String(item.targetValue)}` : ""}{item.tolerance !== undefined ? ` · Dung sai: ${item.tolerance}` : ""}</dd><dd className="mt-1 text-xs">{item.reason}</dd><dd className="mt-1">{references(item.citationIds)}</dd></div>)}</dl></details>
-      <footer className={`${authoringCardClass} flex flex-wrap items-center justify-between gap-3`}><p className="max-w-prose text-xs text-[var(--cns-text-secondary)]">Lưu nguồn kịch bản và tiêu chí đã xem. Chưa đưa vào Ôn tập hoặc Kỳ thi; công bố là thao tác riêng.</p><Button size="sm" className={authoringBtnOrangeClass} disabled={disabled || !blueprint.verification.recoveryVerified} onClick={onSave}>Lưu kịch bản</Button></footer>
+      <footer className={`${authoringCardClass} flex flex-wrap items-center justify-between gap-3`}><p className="max-w-prose text-xs text-[var(--cns-text-secondary)]">Lưu nguồn kịch bản và tiêu chí đã xem. Chưa đưa vào Ôn tập hoặc Kỳ thi; công bố là thao tác riêng.</p><Button size="sm" className={authoringBtnPrimaryClass} disabled={disabled || !blueprint.verification.recoveryVerified} onClick={onSave}>Lưu kịch bản</Button></footer>
     </section>
     <aside aria-label="Nguồn và gợi ý" className="grid min-w-0 gap-3 text-xs lg:sticky lg:top-2">
       <div className={authoringCardClass}><h4 className="font-semibold text-[#0369a1]">Nguồn và gợi ý</h4><p className="mt-2">Đối chiếu trích đoạn với mục tiêu bài. Muốn thay thông số native, mở Chỉnh sửa nâng cao; sau đó cần AI soạn lại để kiểm chứng tiêu chí.</p></div>

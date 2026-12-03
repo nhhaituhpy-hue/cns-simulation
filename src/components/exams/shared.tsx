@@ -118,24 +118,24 @@ export function Field({
         {required ? <span className="ml-1 text-[var(--danger)]" aria-hidden>*</span> : null}
       </span>
       {control}
-      {hint ? <span id={hintId} className="text-xs font-normal leading-5 text-[var(--text-muted)]">{hint}</span> : null}
+      {hint ? <span id={hintId} className="text-xs font-normal leading-5 text-[var(--text-secondary)]">{hint}</span> : null}
     </label>
   );
 }
 
 export const inputClassName =
-  "h-10 w-full rounded-md border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-sm font-normal text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-muted)] disabled:cursor-not-allowed disabled:bg-[var(--surface-muted)] disabled:text-[var(--text-muted)]";
+  "h-10 w-full rounded-md border border-slate-500 bg-[var(--surface)] px-3 text-sm font-normal text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:border-[var(--accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:bg-[var(--surface-muted)] disabled:text-[var(--text-secondary)]";
 
 export const selectClassName = inputClassName;
 
 export const textareaClassName =
-  "min-h-24 w-full resize-y rounded-md border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2.5 text-sm font-normal leading-6 text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-muted)] disabled:cursor-not-allowed disabled:bg-[var(--surface-muted)]";
+  "min-h-24 w-full resize-y rounded-md border border-slate-500 bg-[var(--surface)] px-3 py-2.5 text-sm font-normal leading-6 text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:border-[var(--accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:bg-[var(--surface-muted)]";
 
 export const primaryButtonClassName =
-  "inline-flex min-h-10 items-center justify-center gap-2 rounded-full bg-[var(--accent)] px-4 text-sm font-semibold text-white transition-[background-color,transform] hover:bg-[var(--accent-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transform-none";
+  "inline-flex min-h-10 items-center justify-center gap-2 rounded-full bg-[var(--accent)] px-4 text-sm font-semibold text-white transition-[background-color,transform] hover:bg-[var(--accent-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 active:scale-[0.98] disabled:cursor-not-allowed disabled:!bg-[var(--surface-muted)] disabled:!text-[var(--text-secondary)] motion-reduce:transform-none";
 
 export const secondaryButtonClassName =
-  "inline-flex min-h-10 items-center justify-center gap-2 rounded-md border border-[var(--border-strong)] bg-[var(--surface)] px-4 text-sm font-semibold text-[var(--text-secondary)] transition-[background-color,color,transform] hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transform-none";
+  "inline-flex min-h-10 items-center justify-center gap-2 rounded-md border border-[var(--border-strong)] bg-[var(--surface)] px-4 text-sm font-semibold text-[var(--text-secondary)] transition-[background-color,color,transform] hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 active:scale-[0.98] disabled:cursor-not-allowed disabled:!bg-[var(--surface-muted)] disabled:!text-[var(--text-secondary)] motion-reduce:transform-none";
 
 export const dangerButtonClassName =
-  "inline-flex min-h-10 items-center justify-center gap-2 rounded-md border border-[var(--color-danger-border)] bg-[var(--surface)] px-4 text-sm font-semibold text-[var(--danger)] transition-[background-color,transform] hover:bg-[var(--danger-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--danger)] focus-visible:ring-offset-2 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transform-none";
+  "inline-flex min-h-10 items-center justify-center gap-2 rounded-md border border-[var(--color-danger-border)] bg-[var(--surface)] px-4 text-sm font-semibold text-[var(--danger)] transition-[background-color,transform] hover:bg-[var(--danger-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--danger)] focus-visible:ring-offset-2 active:scale-[0.98] disabled:cursor-not-allowed disabled:!bg-[var(--surface-muted)] disabled:!text-[var(--text-secondary)] motion-reduce:transform-none";

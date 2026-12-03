@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import type { AuthoringSessionDto, JsonValue } from "@/lib/ai/scenario-authoring/types";
 import {
   authoringBtnGrayClass,
-  authoringBtnOrangeClass,
+  authoringBtnPrimaryClass,
   authoringCardClass,
   sourceLabel,
   valueLabel,
@@ -27,8 +27,8 @@ export function AiAuthoringAssistant({ session, dirty, disabled, onApply, onDism
       return <div key={change.fieldId} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1.5 rounded-lg border border-[var(--cns-border-subtle)] bg-[var(--cns-surface-card-subtle)] p-2.5 text-xs"><label className="flex items-start gap-2 font-medium"><input type="checkbox" disabled={disabled || field.schema.readOnly} aria-label={`Áp dụng ${field.schema.label}`} checked={selected.includes(change.fieldId)} onChange={(event) => setSelected(event.currentTarget.checked ? [...selected, change.fieldId] : selected.filter((id) => id !== change.fieldId))} />Áp dụng {field.schema.label}</label>
         <p className="break-words">Trước: {valueLabel(Object.hasOwn(dirty, field.id) ? dirty[field.id] : field.value, field.schema)}</p><p className="break-words font-medium text-[#0369a1]">Đề xuất: {valueLabel(change.value, field.schema)}</p><p className="text-[11px]">{change.reason}</p><p className="text-[11px] text-[var(--cns-text-secondary)]">{sourceLabel(change.source)}</p>{change.source.quote ? <blockquote className="break-words border-l-2 border-[#0284c7] pl-2 text-[11px]">{change.source.quote.slice(0, 600)}</blockquote> : null}</div>;
     })}
-    {proposal.issues.map((issue, index) => <p key={index} className="text-xs text-[#ea580c]">{issue.message}</p>)}
+    {proposal.issues.map((issue, index) => <p key={index} className="text-xs text-[var(--color-warning)]">{issue.message}</p>)}
     <p className="text-[11px] text-[var(--cns-text-secondary)]">{proposal.prefilledFieldIds?.length ? "Các giá trị nền đã được điền để xem trước, chưa tạo kịch bản. Bỏ chọn sẽ trả trường đó về mặc định simulator. " : ""}Chỉ các mục được chọn mới thay bản chỉnh của bạn. Không tự tạo kịch bản hoặc mở quyền cho học viên.</p>
-    <div className="flex flex-wrap gap-1.5"><Button size="sm" className={authoringBtnOrangeClass} disabled={disabled || !selected.length} onClick={() => onApply(selected)}>Áp dụng đề xuất đã chọn</Button><Button size="sm" className={authoringBtnGrayClass} disabled={disabled} onClick={onDismiss}>Bỏ qua đề xuất</Button></div>
+    <div className="flex flex-wrap gap-1.5"><Button size="sm" className={authoringBtnPrimaryClass} disabled={disabled || !selected.length} onClick={() => onApply(selected)}>Áp dụng đề xuất đã chọn</Button><Button size="sm" className={authoringBtnGrayClass} disabled={disabled} onClick={onDismiss}>Bỏ qua đề xuất</Button></div>
   </aside>;
 }

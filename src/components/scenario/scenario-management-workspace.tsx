@@ -350,7 +350,7 @@ export function ScenarioManagementWorkspace({
       {error ? (
         <div
           role="alert"
-          className="mt-5 flex items-start gap-2.5 rounded-[8px] border border-[rgba(248,113,113,0.3)] bg-[rgba(239,68,68,0.1)] px-4 py-3 text-[13px] leading-5 text-[#fca5a5]"
+          className="mt-5 flex items-start gap-2.5 rounded-[8px] border border-[var(--color-danger-border)] bg-[var(--color-danger-muted)] px-4 py-3 text-[13px] leading-5 text-[var(--color-danger)]"
         >
           <WarningCircle aria-hidden size={18} className="mt-0.5 shrink-0" />
           <span>{error}</span>
@@ -430,7 +430,7 @@ export function ScenarioManagementWorkspace({
       </div>
       </ScenarioLibraryControls>
 
-      <p className="mt-3 text-[13px] leading-relaxed text-[var(--cns-text-muted)]">
+      <p className="mt-3 text-[13px] leading-relaxed text-[var(--cns-text-secondary)]">
         Có {moduleScenarios.length} kịch bản {simulatorModule.shortName} đã lưu. Import cùng mã sẽ cập nhật kịch bản hiện có.
       </p>
     </main>
@@ -536,7 +536,7 @@ function DeviceGroup({
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--cns-border-subtle)] bg-black/[0.05] px-2.5 py-1 text-[12px] font-medium leading-none text-[var(--cns-text-secondary)]">
                   <span className="size-1.5 rounded-full bg-[#22c55e]" />
                   <span>{moduleStatus(module)}</span>
-                  <span className="text-white/20">·</span>
+                  <span aria-hidden>·</span>
                   <span>{scenarios.length} tình huống</span>
                 </span>
               </div>
@@ -558,7 +558,7 @@ function DeviceGroup({
         <tr>
           <td
             colSpan={7}
-            className="px-6 py-6 text-center text-[13px] text-[var(--cns-text-muted)] bg-[#e5e7eb]"
+            className="px-6 py-6 text-center text-[13px] text-[var(--cns-text-secondary)] bg-[var(--cns-surface-card-subtle)]"
           >
             Chưa có kịch bản
           </td>

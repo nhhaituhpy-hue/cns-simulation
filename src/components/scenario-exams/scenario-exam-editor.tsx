@@ -72,7 +72,7 @@ export function ScenarioExamEditor() {
       {feedback ? <p role="alert" className="mt-5 rounded border border-[#fecaca] bg-[#fef2f2] px-4 py-3 text-sm text-[#991b1b]">{feedback}</p> : null}
       <div className="mt-6 flex justify-end gap-2 border-t border-[var(--border)] pt-5">
         <button type="button" className={`${secondaryButtonClassName} !rounded-full !border-slate-500 !bg-slate-600 !text-white hover:!bg-slate-700`} onClick={() => router.back()} disabled={pending}>Hủy</button>
-        <button type="button" className={`${primaryButtonClassName} !bg-[#ea580c] hover:!bg-[#c2410c]`} onClick={save} disabled={pending}>{pending ? "Đang lưu…" : "Tạo kỳ thi"}</button>
+        <button type="button" className={`${primaryButtonClassName} !bg-orange-700 hover:!bg-orange-800`} onClick={save} disabled={pending}>{pending ? "Đang lưu…" : "Tạo kỳ thi"}</button>
       </div>
     </section>
   );

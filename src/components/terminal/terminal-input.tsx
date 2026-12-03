@@ -58,7 +58,7 @@ export function TerminalInput({
         autoCapitalize="none"
         spellCheck={false}
         aria-label={isPassword ? "Nhập mật khẩu mô phỏng" : "Nhập lệnh terminal"}
-        className="min-w-0 flex-1 bg-transparent text-[var(--terminal-text)] caret-emerald-400 outline-none placeholder:text-zinc-600 disabled:cursor-not-allowed"
+        className="min-w-0 flex-1 bg-transparent text-[var(--terminal-text)] caret-emerald-400 outline-none placeholder:text-zinc-400 disabled:cursor-not-allowed"
         placeholder={disabled ? "Phiên terminal đã kết thúc" : "Nhập lựa chọn rồi nhấn Enter"}
       />
       <button

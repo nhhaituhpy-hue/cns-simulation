@@ -144,7 +144,7 @@ export function AdsbSimulatorLab() {
               <h1 className="truncate text-sm font-bold tracking-wide text-[var(--cns-text-primary)]">
                 ADS-B SENSOR TERMINAL
               </h1>
-              <p className="mt-0.5 text-[11px] text-[var(--cns-text-muted)]">
+              <p className="mt-0.5 text-[11px] text-[var(--cns-text-secondary)]">
                 Tài khoản: <span className="font-mono text-[var(--cns-text-secondary)]">sysadmin</span> hoặc{" "}
                 <span className="font-mono text-[var(--cns-text-secondary)]">maintenance</span>. Mật khẩu nhập ký tự bất kỳ.
               </p>

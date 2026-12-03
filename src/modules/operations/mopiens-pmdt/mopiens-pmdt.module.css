@@ -13,7 +13,7 @@
   --mopiens-border: #8b9298;
   --mopiens-border-soft: #c4c8cc;
   --mopiens-text: #1d252c;
-  --mopiens-text-muted: #66727b;
+  --mopiens-text-muted: #53616a;
   --mopiens-focus: #0078d4;
   --mopiens-normal: #16b83e;
   --mopiens-warning: #f0b400;
@@ -117,7 +117,7 @@
   height: 18px;
   align-items: center;
   justify-content: center;
-  color: #0f90b6;
+  color: #06627f;
   font-size: 13px;
   font-weight: 900;
   line-height: 1;
@@ -166,7 +166,7 @@
 }
 
 .userStatus strong {
-  color: var(--tone);
+  color: var(--tone-ink, var(--mopiens-text));
   font-size: 11px;
   font-weight: 600;
   text-transform: uppercase;
@@ -184,7 +184,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--tone);
+  color: var(--tone-ink, var(--mopiens-text));
 }
 
 .windowControls {
@@ -475,16 +475,16 @@
 }
 
 .navigationItemActive {
-  background: #0b85cf;
+  background: #086aa6;
   color: #fff;
 }
 
 .navigationItemActive:hover {
-  background: #0879bd;
+  background: #075c8f;
 }
 
 .navigationItemButton:disabled {
-  color: #a0a5aa;
+  color: #53616a;
 }
 
 .treeCaret {
@@ -628,13 +628,13 @@
   white-space: nowrap;
 }
 
-.tab:hover {
+.tab:not(.tabActive):hover {
   background: #edf6fb;
 }
 
 .tabActive {
   border-color: #197db4;
-  background: #1689c7;
+  background: #086aa6;
   color: #fff;
 }
 
@@ -798,31 +798,37 @@
 
 .toneNormal {
   --tone: var(--mopiens-normal);
+  --tone-ink: #166534;
   --tone-soft: #e8f8eb;
 }
 
 .toneInfo {
   --tone: var(--mopiens-info);
+  --tone-ink: #075985;
   --tone-soft: #e8f3fa;
 }
 
 .toneWarning {
   --tone: var(--mopiens-warning);
+  --tone-ink: #854d0e;
   --tone-soft: #fff7d6;
 }
 
 .toneAlarm {
   --tone: var(--mopiens-alarm);
+  --tone-ink: #991b1b;
   --tone-soft: #fdeceb;
 }
 
 .tonePending {
   --tone: var(--mopiens-pending);
+  --tone-ink: #9a3412;
   --tone-soft: #fff0df;
 }
 
 .toneInactive {
   --tone: var(--mopiens-inactive);
+  --tone-ink: #475569;
   --tone-soft: #eef0f1;
 }
 
@@ -887,7 +893,7 @@
   border-color: #b9bdc0;
   background: #eceeef;
   box-shadow: none;
-  color: #9aa0a5;
+  color: #53616a;
   text-decoration: none;
 }
 
@@ -1145,10 +1151,10 @@
 .statusIndicatorRing .statusIndicatorMark {
   width: 42px;
   height: 42px;
-  border: 4px solid var(--tone);
+  border: 4px solid var(--tone-ink, var(--mopiens-text));
   border-radius: 50%;
   background: linear-gradient(#fff, #edf0f1);
-  color: var(--tone);
+  color: var(--tone-ink, var(--mopiens-text));
   font-size: 26px;
   font-weight: 800;
 }
@@ -1159,12 +1165,12 @@
 }
 
 .statusIndicatorText strong {
-  color: var(--tone);
+  color: var(--tone-ink, var(--mopiens-text));
   font-size: 11px;
 }
 
 .statusIndicatorText small {
-  color: #68737b;
+  color: #53616a;
   font-size: 9px;
 }
 
@@ -1296,7 +1302,7 @@
 }
 
 .dataTable tbody tr[class] td {
-  color: var(--tone);
+  color: var(--tone-ink, var(--mopiens-text));
 }
 
 .dataTableDense th,
@@ -1628,7 +1634,7 @@
   margin: 0;
   background: #9bb8d4;
   padding: 8px;
-  color: #fff;
+  color: #1d252c;
   font-size: 14px;
 }
 

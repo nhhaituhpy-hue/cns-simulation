@@ -104,16 +104,16 @@ export function DifficultyBadge({
 }) {
   let label = "Cơ bản";
   let colorStyle =
-    "bg-[rgba(34,197,94,0.14)] text-[#16a34a] border-[rgba(34,197,94,0.4)]";
+    "bg-[var(--cns-diff-basic-bg)] text-[var(--cns-diff-basic-text)] border-[var(--cns-diff-basic-border)]";
 
   if (difficulty === "advanced" || difficulty === "hard") {
     label = "Nâng cao";
     colorStyle =
-      "bg-[rgba(249,115,22,0.14)] text-[#ea580c] border-[rgba(249,115,22,0.4)]";
+      "bg-[var(--cns-diff-adv-bg)] text-[var(--cns-diff-adv-text)] border-[var(--cns-diff-adv-border)]";
   } else if (difficulty === "intermediate" || difficulty === "medium") {
     label = "Trung bình";
     colorStyle =
-      "bg-[rgba(234,179,8,0.14)] text-[#ca8a04] border-[rgba(234,179,8,0.4)]";
+      "bg-[var(--cns-diff-med-bg)] text-[var(--cns-diff-med-text)] border-[var(--cns-diff-med-border)]";
   }
 
   return (
@@ -145,7 +145,7 @@ export function CountBadgePill({
 }) {
   return (
     <span
-      className={`inline-flex h-6 items-center gap-1 rounded-full border border-[var(--cns-border-subtle)] bg-black/[0.05] px-2.5 text-[12px] font-medium tabular-nums text-[var(--cns-text-secondary)] ${className}`}
+      className={`inline-flex h-6 items-center gap-1 rounded-full border border-[var(--cns-border-subtle)] bg-black/[0.05] px-2.5 text-[12px] font-medium tabular-nums text-[var(--cns-text-primary)] ${className}`}
     >
       {children}
     </span>

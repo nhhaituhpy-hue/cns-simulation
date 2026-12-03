@@ -11,7 +11,7 @@ import {
   AiAuthoringField,
   authoringInputClass,
   authoringCardClass,
-  authoringBtnOrangeClass,
+  authoringBtnPrimaryClass,
   authoringBtnBlueClass,
   authoringBtnGrayClass,
   valueLabel,
@@ -290,7 +290,7 @@ export function AiAuthoringWizard({
   if (session?.status === "completed") {
     const route = getSimulatorModule(moduleId)?.routes.simulator;
     const href = moduleId === "ads-b" ? session.scenarioId ? `/authoring/ads-b/edit?id=${encodeURIComponent(session.scenarioId)}` : null : route && session.scenarioRowId ? `${route}?scenarioId=${encodeURIComponent(session.scenarioRowId)}` : null;
-    return <section aria-label="Kịch bản đã tạo" className={`${authoringCardClass} grid gap-3`}><h3 className="font-semibold">Đã tạo kịch bản · Chưa xuất bản</h3><p className="text-sm">Giám khảo kiểm tra kịch bản trước khi đưa vào Ôn tập hoặc Kỳ thi. Chưa tự áp dụng vào simulator.</p>{error ? <p role="alert">{error}</p> : null}<div className="flex flex-wrap items-center gap-2 text-xs"><a className={`${authoringBtnBlueClass} inline-flex items-center no-underline`} href={`${api}/${encodeURIComponent(session.id)}/download`} download>Tải JSON đầy đủ</a>{href ? <a className={`${authoringBtnOrangeClass} inline-flex items-center no-underline`} href={href}>Mở trong simulator</a> : null}<Button size="sm" className={authoringBtnGrayClass} disabled={busy} onClick={() => void run(() => deleteSession(session.id))}>Xóa & tạo lại từ đầu</Button>{onClose ? <Button size="sm" className={authoringBtnGrayClass} onClick={onClose}>Đóng</Button> : null}</div></section>;
+    return <section aria-label="Kịch bản đã tạo" className={`${authoringCardClass} grid gap-3`}><h3 className="font-semibold">Đã tạo kịch bản · Chưa xuất bản</h3><p className="text-sm">Giám khảo kiểm tra kịch bản trước khi đưa vào Ôn tập hoặc Kỳ thi. Chưa tự áp dụng vào simulator.</p>{error ? <p role="alert">{error}</p> : null}<div className="flex flex-wrap items-center gap-2 text-xs"><a className={`${authoringBtnBlueClass} inline-flex items-center no-underline`} href={`${api}/${encodeURIComponent(session.id)}/download`} download>Tải JSON đầy đủ</a>{href ? <a className={`${authoringBtnPrimaryClass} inline-flex items-center no-underline`} href={href}>Mở trong simulator</a> : null}<Button size="sm" className={authoringBtnGrayClass} disabled={busy} onClick={() => void run(() => deleteSession(session.id))}>Xóa & tạo lại từ đầu</Button>{onClose ? <Button size="sm" className={authoringBtnGrayClass} onClick={onClose}>Đóng</Button> : null}</div></section>;
   }
   const sections = session?.form.sections ?? [];
   const section = advanced ? sections.find((item) => item.id === step) : undefined;
@@ -364,7 +364,7 @@ export function AiAuthoringWizard({
                             isCurrent
                               ? "text-sky-100"
                               : hasError
-                                ? "text-[#ea580c]"
+                                ? "text-[var(--color-warning)]"
                                 : isConfirmed
                                   ? "text-emerald-700"
                                   : "text-[var(--cns-text-secondary)]"
@@ -414,7 +414,7 @@ export function AiAuthoringWizard({
 
         <div role="region" aria-label="Nội dung tính năng" className="grid min-w-0 gap-3">
           {error || fileError ? <p role="alert" className="rounded-lg border border-red-300 bg-red-50/80 p-2.5 text-xs text-red-900">{fileError ?? error}</p> : null}
-          {uploadUncertain ? <Button size="sm" className={`${authoringBtnOrangeClass} w-fit`} disabled={busy} onClick={() => void run(async () => { const next = await submitUpload(); if (!session) setStep(next.currentStep); })}>Gửi lại yêu cầu</Button> : null}
+          {uploadUncertain ? <Button size="sm" className={`${authoringBtnPrimaryClass} w-fit`} disabled={busy} onClick={() => void run(async () => { const next = await submitUpload(); if (!session) setStep(next.currentStep); })}>Gửi lại yêu cầu</Button> : null}
 
 
           {(!advanced || step === "documents") ? (
@@ -474,11 +474,11 @@ export function AiAuthoringWizard({
                 <a className="text-xs font-medium text-[#0369a1] underline" href={`/templates/ai-scenario-${moduleId}.docx`} download>Tải mẫu thông số nền (.docx)</a>
                 <div className="flex flex-wrap items-center gap-2">
                   {initialMode === "native" && !session ? (
-                    <Button size="sm" variant="primary" className={authoringBtnOrangeClass} disabled={busy || uploadUncertain} onClick={() => void run(() => create(true))}>
+                    <Button size="sm" variant="primary" className={authoringBtnPrimaryClass} disabled={busy || uploadUncertain} onClick={() => void run(() => create(true))}>
                       Bắt đầu tạo thủ công
                     </Button>
                   ) : (
-                    <Button size="sm" variant="primary" className={authoringBtnOrangeClass} disabled={busy || uploadUncertain || pending || conflict || !!session?.proposal || !!fileError || (mode === "description" && !advanced ? !context.trim() : !files.length && !session?.documents.length)} onClick={() => void run(() => session ? analyze(advanced ? "baseline" : "blueprint") : create())}>
+                    <Button size="sm" variant="primary" className={authoringBtnPrimaryClass} disabled={busy || uploadUncertain || pending || conflict || !!session?.proposal || !!fileError || (mode === "description" && !advanced ? !context.trim() : !files.length && !session?.documents.length)} onClick={() => void run(() => session ? analyze(advanced ? "baseline" : "blueprint") : create())}>
                       {advanced ? "Phân tích lại tài liệu" : "AI soạn kịch bản"}
                     </Button>
                   )}
@@ -539,15 +539,15 @@ export function AiAuthoringWizard({
                 <Button size="sm" className={authoringBtnBlueClass} disabled={busy || pending || conflict || finalUncertain} onClick={() => void run(() => save())}>
                   Lưu nháp
                 </Button>
-                {step === "documents" && sections[0] ? <Button size="sm" className={authoringBtnOrangeClass} disabled={busy || pending || conflict || uploadUncertain || finalUncertain} onClick={() => void run(() => navigate(sections[0].id))}>Tiếp tục chỉnh sửa</Button> : null}
+                {step === "documents" && sections[0] ? <Button size="sm" className={authoringBtnPrimaryClass} disabled={busy || pending || conflict || uploadUncertain || finalUncertain} onClick={() => void run(() => navigate(sections[0].id))}>Tiếp tục chỉnh sửa</Button> : null}
                 {section ? (
-                  <Button size="sm" variant="primary" className={authoringBtnOrangeClass} disabled={busy || pending || uploadUncertain || conflict} onClick={() => void run(() => navigate(steps[steps.indexOf(step) + 1], true))}>
+                  <Button size="sm" variant="primary" className={authoringBtnPrimaryClass} disabled={busy || pending || uploadUncertain || conflict} onClick={() => void run(() => navigate(steps[steps.indexOf(step) + 1], true))}>
                     Xác nhận bước và tiếp tục
                   </Button>
                 ) : step === "confirmation" && session.mode ? (
                   <p className="max-w-prose text-xs text-[var(--cns-text-secondary)]">{session.blueprint ? "Quay lại bản xem thử để lưu bài tập đã kiểm chứng." : "Cần AI soạn lại và kiểm chứng bài tập sau chỉnh sửa. Quay lại bản xem thử để tiếp tục."}</p>
                 ) : step === "confirmation" ? (
-                  <Button size="sm" variant="primary" className={authoringBtnOrangeClass} disabled={busy || pending || conflict || !!session.proposal || contextDirty || Object.keys(dirty).length > 0 || session.issues.some((issue) => issue.severity === "error") || session.preview.status === "invalid" || !sections.every((item) => session.confirmedSections.includes(item.id))} onClick={() => void run(finalize)}>
+                  <Button size="sm" variant="primary" className={authoringBtnPrimaryClass} disabled={busy || pending || conflict || !!session.proposal || contextDirty || Object.keys(dirty).length > 0 || session.issues.some((issue) => issue.severity === "error") || session.preview.status === "invalid" || !sections.every((item) => session.confirmedSections.includes(item.id))} onClick={() => void run(finalize)}>
                     Hoàn tất tạo kịch bản
                   </Button>
                 ) : null}
@@ -647,7 +647,7 @@ export function AiAuthoringWizard({
               </label>
               <p className="text-[11px] text-[var(--cns-text-secondary)]">Ví dụ: Giá trị này có ý nghĩa gì? Hãy đề xuất theo tài liệu. Câu hỏi được gửi tới AI; mọi thay đổi cần bạn duyệt.</p>
               <div className="flex justify-end border-t border-[var(--cns-border-subtle)]/60 pt-2">
-                <Button size="sm" className={authoringBtnOrangeClass} disabled={busy || pending || uploadUncertain || conflict || !!session?.proposal || !question.trim()} onClick={() => void run(() => analyze("guidance"))}>
+                <Button size="sm" className={authoringBtnPrimaryClass} disabled={busy || pending || uploadUncertain || conflict || !!session?.proposal || !question.trim()} onClick={() => void run(() => analyze("guidance"))}>
                   Hỏi AI về bước này
                 </Button>
               </div>
@@ -661,7 +661,7 @@ export function AiAuthoringWizard({
               </summary>
               <ul aria-label="Mục cần kiểm tra" className="mt-2 grid gap-1.5">
                 {session.issues.map((issue, i) => (
-                  <li key={i} className={issue.severity === "error" ? "text-[#ea580c]" : "text-[var(--cns-text-secondary)]"}>
+                  <li key={i} className={issue.severity === "error" ? "text-[var(--color-warning)]" : "text-[var(--cns-text-secondary)]"}>
                     {issue.severity === "error" ? "Cần sửa" : "Lưu ý"}: {issue.message}
                   </li>
                 ))}

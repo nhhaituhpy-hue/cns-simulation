@@ -46,7 +46,7 @@ export function ScenarioExamList({ items }: { items: ScenarioExamSummary[] }) {
               <tr key={item.id} className={`${index % 2 === 0 ? "bg-[#f9fafb]" : "bg-[#d1d5db]"} hover:bg-[#d1d5db]`}>
                 <td className={`px-4 py-4 font-mono text-xs text-slate-600 ${index % 2 === 0 ? "bg-[#f9fafb]" : "bg-[#d1d5db]"}`}>{index + 1}</td>
                 <td className={`px-4 py-4 ${index % 2 === 0 ? "bg-[#f9fafb]" : "bg-[#d1d5db]"}`}>
-                  <Link href={`/admin/scenario-exams/${item.id}`} className="font-semibold text-slate-900 hover:text-[#0284c7] hover:underline">{item.name}</Link>
+                  <Link href={`/admin/scenario-exams/${item.id}`} className="font-semibold text-slate-900 hover:text-sky-800 hover:underline">{item.name}</Link>
                 </td>
                 <td className={`px-4 py-4 text-xs text-slate-700 ${index % 2 === 0 ? "bg-[#f9fafb]" : "bg-[#d1d5db]"}`}><p>Mở: {formatScenarioExamDate(item.opensAt, "Khi mở kỳ thi")}</p><p className="mt-1">Đóng: {formatScenarioExamDate(item.closesAt)}</p></td>
                 <td className={`px-4 py-4 font-mono text-xs text-slate-700 ${index % 2 === 0 ? "bg-[#f9fafb]" : "bg-[#d1d5db]"}`}>{item.durationMinutes} phút</td>
@@ -60,7 +60,7 @@ export function ScenarioExamList({ items }: { items: ScenarioExamSummary[] }) {
         </table>
       </div>
       <div className="flex justify-end border-t border-[var(--border)] p-3">
-        <Link href="/admin/scenario-exams/new" className={`${primaryButtonClassName} !bg-[#ea580c] hover:!bg-[#c2410c]`}><Plus aria-hidden size={18} /> Tạo kỳ thi</Link>
+        <Link href="/admin/scenario-exams/new" className={`${primaryButtonClassName} !bg-orange-700 hover:!bg-orange-800`}><Plus aria-hidden size={18} /> Tạo kỳ thi</Link>
       </div>
     </section>
   );

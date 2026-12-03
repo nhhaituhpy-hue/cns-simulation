@@ -88,7 +88,7 @@ export function ScenarioDataTable<T extends { id: string; title: string }>({
               setRequestedPage(1);
             }}
             placeholder="Tìm theo tiêu đề kịch bản..."
-            className="h-9 w-full rounded-[8px] border border-[var(--cns-btn-ghost-border)] bg-[var(--cns-surface-table-header)] pl-9 pr-3 text-[13px] text-[var(--cns-text-primary)] outline-none placeholder:text-[var(--cns-text-muted)] focus:border-[#0284c7] focus:ring-2 focus:ring-[#0284c7]/20"
+            className="h-9 w-full rounded-[8px] border border-slate-500 bg-[var(--cns-surface-table-header)] pl-9 pr-3 text-[13px] text-[var(--cns-text-primary)] placeholder:text-[var(--cns-text-secondary)] focus:border-[var(--accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
           />
         </label>
 

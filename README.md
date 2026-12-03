@@ -11,6 +11,16 @@
 - **Hero trang chủ**: ảnh trôi chậm kiểu điện ảnh, cụm chữ vào theo cascade, vệt quét radar qua lưới; toàn bộ CSS-only, gate `prefers-reduced-motion` và giữ nguyên bố cục tĩnh khi tắt chuyển động.
 - **Chân trang**: `AppFooter` mới trong AppShell — brand ATTECH, nhóm liên kết Điều hướng/Không gian làm việc theo vai trò đăng nhập (khách không thấy liên kết private), theme theo route, ẩn khi in và không render ở `/login`.
 
+## Giao diện tạo kịch bản — tương phản
+
+- Đồng bộ màu chữ, nền và viền của các nút trong bộ tạo kịch bản AI/thủ công với hiệu ứng nút console. Các nút **Mô tả tình huống**, **Tiếp tục** bản nháp và **AI soạn kịch bản** vẫn đọc rõ khi hiển thị; trạng thái chưa thể bấm dùng nền xám và giữ nguyên điều kiện kích hoạt.
+- Tăng độ rõ của viền ô nhập, ô chọn thư viện và chữ trạng thái trong bảng Kịch bản; không thay đổi luồng lưu hay công bố.
+
+## Rà soát tương phản trên các màn hình chính
+
+- Tăng tương phản nhãn độ khó, bộ đếm, ô tìm kiếm và cảnh báo tải dữ liệu ở Kịch bản/Ôn tập; giữ chữ dễ đọc trên nút tạo kỳ thi, cấp mã và vào phiên thi cả khi chưa thể bấm.
+- Tách màu chữ trạng thái MOPIENS khỏi màu đèn mô phỏng, tăng độ rõ của tab, menu đang chọn và thông tin kết nối. Gợi ý trong terminal ADS-B vẫn đọc rõ trên nền tối. Giữ viền focus rõ khi dùng bàn phím, phân biệt ô thư viện đang khóa khi lưu và giữ chữ tab đã chọn rõ khi rê chuột. Không đổi trạng thái thiết bị, quyền thao tác hay cơ chế chấm thi.
+
 ## Trạng thái CI GitHub
 
 - Workflow **CI** chạy tự động cho pull request và khi push vào nhánh `main`. Vẫn có thể chạy thủ công qua **Actions → CI → Run workflow**.

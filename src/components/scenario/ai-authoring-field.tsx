@@ -1,18 +1,19 @@
 "use client";
 import { useId } from "react";
 import { Button } from "@/components/ui/button";
+import styles from "./ai-authoring-controls.module.css";
 import type { FieldSource, JsonValue, ValueSchema } from "@/lib/ai/scenario-authoring/types";
 import { resolveValueVariant } from "@/lib/ai/scenario-authoring/forms/helpers";
 
-export const authoringInputClass = "min-w-0 w-full rounded-md border border-[var(--cns-btn-ghost-border)] bg-[var(--cns-surface-card)] px-2.5 py-1.5 text-[12.5px] text-[var(--cns-text-primary)] outline-none focus-visible:ring-2 focus-visible:ring-[#0284c7] disabled:opacity-60";
+export const authoringInputClass = "min-w-0 w-full rounded-md border border-slate-500 bg-[var(--cns-surface-card)] px-2.5 py-1.5 text-[12.5px] text-[var(--cns-text-primary)] outline-none focus-visible:ring-2 focus-visible:ring-[#0284c7] disabled:opacity-60";
 export const authoringCardClass = "max-w-full break-words min-w-0 rounded-xl border border-[var(--cns-border-subtle)] bg-[var(--cns-surface-card)]/95 p-4 shadow-2xs backdrop-blur-md";
 
 const authoringBtnBase =
-  "!h-auto !min-h-[26px] !w-fit !max-w-full !shrink !whitespace-normal !rounded-md !px-2.5 !py-1 !text-[11px] !font-medium !leading-snug justify-self-start select-none transition-all duration-150 active:scale-[0.96] active:translate-y-[0.5px]";
+  `${styles.button} !h-auto !min-h-[26px] !w-fit !max-w-full !shrink !whitespace-normal !rounded-md !px-2.5 !py-1 !text-[11px] !font-medium !leading-snug justify-self-start select-none transition-all duration-150 active:scale-[0.96] active:translate-y-[0.5px]`;
 
-export const authoringBtnOrangeClass = `${authoringBtnBase} !bg-[#ea580c] !text-white !border !border-[#ea580c] shadow-2xs hover:!bg-[#c2410c] hover:!border-[#c2410c] active:!bg-[#9a3412]`;
-export const authoringBtnBlueClass = `${authoringBtnBase} !bg-[#0369a1] !text-white !border !border-[#0369a1] shadow-2xs hover:!bg-[#075985] hover:!border-[#075985] active:!bg-[#0c4a6e]`;
-export const authoringBtnGrayClass = `${authoringBtnBase} !bg-[#f1f5f9] !text-[#334155] !border !border-[#cbd5e1] hover:!bg-[#e2e8f0] hover:!border-[#94a3b8] active:!bg-[#cbd5e1]`;
+export const authoringBtnPrimaryClass = `${authoringBtnBase} ${styles.primary}`;
+export const authoringBtnBlueClass = `${authoringBtnBase} ${styles.blue}`;
+export const authoringBtnGrayClass = `${authoringBtnBase} ${styles.gray}`;
 
 export function initialValue(schema: ValueSchema): JsonValue {
   if (schema.initial !== undefined) return structuredClone(schema.initial);
