@@ -3,10 +3,12 @@ import { readFile, readdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { Client, Pool } from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { revalidatePath } from "next/cache";
 import { getCurrentProfile, type AuthProfile } from "@/lib/auth/profile";
 import { queryDatabase } from "@/lib/db";
 import {
   createScenarioExamAction,
+  deleteScenarioExamAction,
   issueScenarioExamCodeAction,
   redeemScenarioExamCodeAction,
   setScenarioExamStatusAction,
@@ -195,6 +197,149 @@ describe.skipIf(!testUrl)("Scenario Exam actions against real PostgreSQL", () =>
     const item = (await getCandidateScenarioExamItem(started.data!.id))!;
     return { item, result: buildCandidateScenarioExamResult(item, { actionHistory: [], answer: { suspectedFault: "Fixture conclusion", reasoning: "Measured parameters", remediation: "Adjusted configuration" }, checkpoint: { parameter: 42 } }) };
   }
+
+  it("permanently deletes only the selected exam, including issued codes, graded results and feedback", async () => {
+    const siblingId = await openExam();
+    const siblingCode = await issueCode(siblingId);
+    const { examId, code, session } = await enterExam();
+    const { item, result } = await startWithResult(session.subjects[0].id);
+    expect((await submitScenarioExamItemAction(item.id, result)).ok).toBe(true);
+    vi.mocked(getCurrentProfile).mockResolvedValue(admin);
+    const unusedCode = await issueCode(examId);
+    expect((await saveScenarioExamReviewAction({ examId, codeId: code.id, itemId: item.id, score: 85, comment: "Retained until confirmed deletion" })).ok).toBe(true);
+    const snapshot = await queryDatabase("select * from public.simulator_scenario_library_memberships order by id");
+    expect((await queryDatabase("select 1 from public.ai_attempt_feedback_jobs where exam_item_id=$1", [item.id])).rowCount).toBe(1);
+    vi.mocked(revalidatePath).mockClear();
+    expect(await deleteScenarioExamAction(examId)).toMatchObject({ ok: true });
+    expect(vi.mocked(revalidatePath).mock.calls.map(([path]) => path)).toEqual(expect.arrayContaining([
+      "/admin/scenario-exams", "/student/scenario-exams",
+    ]));
+    const deleted = await queryDatabase(`select
+      (select count(*)::int from public.scenario_exams where id=$1) as exams,
+      (select count(*)::int from public.scenario_exam_codes where exam_id=$1) as codes,
+      (select count(*)::int from public.scenario_exam_code_subjects where code_id in ($2,$3)) as subjects,
+      (select count(*)::int from public.scenario_exam_sessions where code_id=$2) as sessions,
+      (select count(*)::int from public.scenario_exam_session_items where id=$4) as items,
+      (select count(*)::int from public.ai_attempt_feedback_jobs where exam_item_id=$4) as jobs,
+      (select count(*)::int from public.scenario_exam_audit_events where exam_id=$1) as audit`, [examId, code.id, unusedCode.id, item.id]);
+    expect(deleted.rows[0]).toEqual({ exams: 0, codes: 0, subjects: 0, sessions: 0, items: 0, jobs: 0, audit: 0 });
+    expect(await getScenarioExamDetail(examId)).toBeNull();
+    expect((await getScenarioExamDetail(siblingId))?.codes.map((x) => x.id)).toEqual([siblingCode.id]);
+    expect((await queryDatabase("select * from public.simulator_scenario_library_memberships order by id")).rows).toEqual(snapshot.rows);
+    vi.mocked(getCurrentProfile).mockResolvedValue(student);
+    expect(await getCandidateScenarioExamSession()).toBeNull();
+    expect((await getCandidateScenarioExamItem(item.id))).toBeNull();
+    expect((await redeemScenarioExamCodeAction(examId, unusedCode.code)).ok).toBe(false);
+  });
+
+  it("denies guest, student, teacher and a stale admin profile without touching the exam", async () => {
+    const examId = await openExam();
+    const code = await issueCode(examId);
+    vi.mocked(revalidatePath).mockClear();
+    for (const actor of [null, student, { ...student, role: "teacher" } as const, { ...student, role: "admin" } as const]) {
+      vi.mocked(getCurrentProfile).mockResolvedValue(actor);
+      expect(await deleteScenarioExamAction(examId)).toMatchObject({ ok: false, message: expect.stringContaining("không có quyền") });
+    }
+    vi.mocked(getCurrentProfile).mockResolvedValue(admin);
+    expect((await deleteScenarioExamAction("invalid-id")).ok).toBe(false);
+    expect((await deleteScenarioExamAction(randomUUID())).ok).toBe(false);
+    expect(revalidatePath).not.toHaveBeenCalled();
+    expect((await getScenarioExamDetail(examId))?.codes.map((x) => x.id)).toEqual([code.id]);
+  });
+
+  it("does not report a committed delete as failed when cache refresh throws", async () => {
+    const examId = await openExam();
+    vi.mocked(revalidatePath).mockImplementationOnce(() => { throw new Error("cache unavailable"); });
+    expect(await deleteScenarioExamAction(examId)).toMatchObject({ ok: true });
+    expect(await getScenarioExamDetail(examId)).toBeNull();
+    expect(revalidatePath).toHaveBeenCalledWith("/student/scenario-exams", "layout");
+  });
+
+  it("cannot delete while a feedback worker still holds an unexpired lease", async () => {
+    const { claimFeedbackJob, completeFeedbackJob } = await import("@/lib/ai/feedback/jobs");
+    const { analyzeAttemptEvidence } = await import("@/lib/ai/feedback/attempt-feedback");
+    await queryDatabase("update public.ai_attempt_feedback_jobs set status='failed'");
+    const { examId, session } = await enterExam();
+    const { item, result } = await startWithResult(session.subjects[0].id);
+    expect((await submitScenarioExamItemAction(item.id, result)).ok).toBe(true);
+    const job = await claimFeedbackJob(pool!, "deletion-lease-check");
+    expect(job).not.toBeNull();
+    vi.mocked(getCurrentProfile).mockResolvedValue(admin);
+    expect(await deleteScenarioExamAction(examId)).toMatchObject({ ok: false, message: expect.stringMatching(/AI.*thử lại/i) });
+    expect(await getScenarioExamDetail(examId)).not.toBeNull();
+    const report = analyzeAttemptEvidence(item.moduleId, job!.definition, job!.payload);
+    expect(await completeFeedbackJob(pool!, job!.id, job!.attemptToken, report)).toBe(true);
+    expect((await deleteScenarioExamAction(examId)).ok).toBe(true);
+  });
+
+  it("fences the provider request while deleting and rejects a stale worker after deletion", async () => {
+    const { claimFeedbackJob, withFeedbackProviderLease } = await import("@/lib/ai/feedback/jobs");
+    await queryDatabase("update public.ai_attempt_feedback_jobs set status='failed'");
+    const { examId, session } = await enterExam();
+    const { item, result } = await startWithResult(session.subjects[0].id);
+    expect((await submitScenarioExamItemAction(item.id, result)).ok).toBe(true);
+    const job = (await claimFeedbackJob(pool!, "provider-fence"))!;
+    vi.mocked(getCurrentProfile).mockResolvedValue(admin);
+    let release!: () => void;
+    const hold = new Promise<void>((resolve) => { release = resolve; });
+    let started!: () => void;
+    const entered = new Promise<void>((resolve) => { started = resolve; });
+    const request = vi.fn(async () => { started(); await hold; return "response"; });
+    const flight = withFeedbackProviderLease(pool!, job.id, job.attemptToken, request);
+    try {
+      await Promise.race([entered, flight.then(() => { throw new Error("provider was not called"); })]);
+      await queryDatabase("update public.ai_attempt_feedback_jobs set lease_expires_at=clock_timestamp() - interval '1 second' where id=$1", [job.id]);
+      expect(await deleteScenarioExamAction(examId)).toMatchObject({ ok: false });
+      expect(await getScenarioExamDetail(examId)).not.toBeNull();
+    } finally {
+      release();
+      await flight;
+    }
+    expect(await deleteScenarioExamAction(examId)).toMatchObject({ ok: true });
+    await expect(withFeedbackProviderLease(pool!, job.id, job.attemptToken, request)).rejects.toThrow("FEEDBACK_LEASE_LOST");
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not partially delete when a live candidate holds the target session", async () => {
+    const { examId, code, session } = await enterExam();
+    const { item } = await startWithResult(session.subjects[0].id);
+    const lock = await pool!.connect();
+    try {
+      await lock.query("begin");
+      await lock.query("select id from public.scenario_exam_sessions where id=$1 for update", [session.id]);
+      vi.mocked(getCurrentProfile).mockResolvedValue(admin);
+      vi.mocked(revalidatePath).mockClear();
+      expect(await deleteScenarioExamAction(examId)).toMatchObject({ ok: false, message: expect.stringContaining("Chưa xóa dữ liệu") });
+      expect(revalidatePath).not.toHaveBeenCalled();
+      expect((await queryDatabase("select id from public.scenario_exam_session_items where id=$1", [item.id])).rowCount).toBe(1);
+      expect((await queryDatabase("select id from public.scenario_exam_audit_events where exam_id=$1", [examId])).rowCount).toBeGreaterThan(0);
+    } finally {
+      await lock.query("rollback");
+      lock.release();
+    }
+    expect((await deleteScenarioExamAction(examId)).ok).toBe(true);
+    expect((await queryDatabase("select id from public.scenario_exam_codes where id=$1", [code.id])).rowCount).toBe(0);
+  });
+
+  it("rolls back all dependent deletes if deleting the exam row fails", async () => {
+    const { examId, code, session } = await enterExam();
+    const { item, result } = await startWithResult(session.subjects[0].id);
+    expect((await submitScenarioExamItemAction(item.id, result)).ok).toBe(true);
+    vi.mocked(getCurrentProfile).mockResolvedValue(admin);
+    await queryDatabase(`create table public.test_exam_delete_restrict (
+      exam_id uuid references public.scenario_exams(id) on delete restrict)`);
+    await queryDatabase("insert into public.test_exam_delete_restrict values($1)", [examId]);
+    try {
+      expect((await deleteScenarioExamAction(examId)).ok).toBe(false);
+      expect((await getScenarioExamDetail(examId))?.codes.map((x) => x.id)).toEqual([code.id]);
+      expect((await queryDatabase("select 1 from public.scenario_exam_session_items where id=$1", [item.id])).rowCount).toBe(1);
+      expect((await queryDatabase("select 1 from public.ai_attempt_feedback_jobs where exam_item_id=$1", [item.id])).rowCount).toBe(1);
+      expect((await queryDatabase("select 1 from public.scenario_exam_audit_events where exam_id=$1", [examId])).rowCount).toBeGreaterThan(0);
+    } finally {
+      await queryDatabase("drop table public.test_exam_delete_restrict");
+    }
+    expect((await deleteScenarioExamAction(examId)).ok).toBe(true);
+  });
 
   it("does not redeem a revoked or explicitly assigned conflicting code", async () => {
     const examId = await openExam();

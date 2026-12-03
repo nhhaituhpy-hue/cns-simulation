@@ -3,7 +3,7 @@ import { isScenarioParametersModuleId } from "@/lib/scenario-parameters";
 import { isRecord, sanitizeScenarioExamPayload } from "@/lib/scenario-exams/results";
 import { presentPmdtResult } from "@/lib/exams/result-presentation";
 import { generateAttemptAiFeedback, type AttemptFeedbackReport } from "./attempt-feedback";
-import { claimFeedbackJob, completeFeedbackJob, failFeedbackJob, heartbeatFeedbackJob, type FeedbackJob } from "./jobs";
+import { claimFeedbackJob, completeFeedbackJob, failFeedbackJob, heartbeatFeedbackJob, withFeedbackProviderLease, type FeedbackJob } from "./jobs";
 import { sweepExpiredScenarioExamSessions } from "@/lib/scenario-exams/expiration";
 import { processNextGeneration, type GenerationWorkerOutcome } from "../scenario-generation/worker";
 
@@ -60,7 +60,10 @@ export async function runNextFeedback(pool: Pool, workerId: string, signal?: Abo
         payload: sanitizeScenarioExamPayload(job.payload) as Record<string, unknown> | null,
         mode: job.practice ? "practice" as const : "examiner-review" as const };
       // The engine returns deterministic-only feedback on provider failure.
-      return generateAttemptAiFeedback(input, { signal });
+      return generateAttemptAiFeedback(input, {
+        signal,
+        withModelRequest: (request) => withFeedbackProviderLease(pool, job.id, job.attemptToken, request),
+      });
     },
     complete: (job, report) => completeFeedbackJob(pool, job.id, job.attemptToken, report),
     fail: job => failFeedbackJob(pool, job.id, job.attemptToken),

@@ -122,6 +122,33 @@ export async function failFeedbackJob(pool: Pool, id: string, token: string): Pr
     completed_at=case when attempts>=max_attempts then clock_timestamp() else null end`);
 }
 
+// Serialize outbound feedback with exam deletion without holding job-row locks:
+// the worker's regular heartbeats must still be able to update the job row.
+const feedbackProviderLock = "hashtextextended('cns-feedback-provider:' || $1::uuid::text, 0)";
+
+export async function tryLockFeedbackProviderForDeletion(client: PoolClient, jobId: string): Promise<boolean> {
+  const result = await client.query<{ locked: boolean }>(
+    `select pg_try_advisory_xact_lock(${feedbackProviderLock}) as locked`, [jobId],
+  );
+  return result.rows[0]?.locked === true;
+}
+
+export async function withFeedbackProviderLease<T>(
+  pool: Pool, jobId: string, attemptToken: string, request: () => Promise<T>,
+): Promise<T> {
+  if (!isFeedbackId(jobId) || !isFeedbackId(attemptToken)) throw new FeedbackJobError("FEEDBACK_LEASE_LOST");
+  return transaction(pool, async (client) => {
+    const lock = await client.query<{ locked: boolean }>(
+      `select pg_try_advisory_xact_lock_shared(${feedbackProviderLock}) as locked`, [jobId],
+    );
+    if (!lock.rows[0]?.locked) throw new FeedbackJobError("FEEDBACK_LEASE_LOST");
+    const live = await client.query(`select 1 from public.ai_attempt_feedback_jobs
+      where id=$1 and attempt_token=$2 and status='running' and lease_expires_at>clock_timestamp()`, [jobId, attemptToken]);
+    if (live.rowCount !== 1) throw new FeedbackJobError("FEEDBACK_LEASE_LOST");
+    return await request();
+  });
+}
+
 export class FeedbackJobError extends Error {
   constructor(public readonly code: string) { super(code); this.name = "FeedbackJobError"; }
 }

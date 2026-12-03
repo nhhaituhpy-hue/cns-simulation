@@ -10,6 +10,7 @@ import { getScenarioExamSessionToken } from "./session";
 import { finalizeCandidateScenarioExamExpiration, saveCandidateScenarioExamItem, submitCandidateScenarioExamSession } from "./submissions";
 import { finalizeExpiredScenarioExamSession, lockOwnedScenarioExamSession } from "./expiration";
 import { saveScenarioExamReview } from "./reviews";
+import { deleteScenarioExam } from "./delete";
 import {
   ScenarioExamValidationError,
   validateIssueScenarioExamCodeInput,
@@ -76,6 +77,31 @@ export async function createScenarioExamAction(
   } catch (error) {
     return { ok: false, message: errorMessage(error, "create_exam") };
   }
+}
+
+export async function deleteScenarioExamAction(examIdValue: unknown): Promise<ScenarioExamActionResult> {
+  let examId: string;
+  try {
+    const profile = await requireAdmin();
+    examId = validateScenarioExamUuid(examIdValue, "Mã kỳ thi");
+    await deleteScenarioExam(examId, profile.id);
+  } catch (error) {
+    return { ok: false, message: errorMessage(error, "delete_exam") };
+  }
+  // A cache failure cannot undo a committed deletion. Invalidate independently
+  // so a failed path does not prevent refreshing the other views.
+  for (const [path, type] of [
+    ["/admin/scenario-exams", "page"],
+    [`/admin/scenario-exams/${examId}`, "layout"],
+    ["/student/scenario-exams", "layout"],
+  ] as const) {
+    try {
+      revalidatePath(path, type);
+    } catch (error) {
+      errorMessage(error, "delete_exam_revalidate");
+    }
+  }
+  return { ok: true, message: "Đã xóa vĩnh viễn kỳ thi." };
 }
 
 export async function setScenarioExamStatusAction(

@@ -21,6 +21,11 @@
 - Tăng tương phản nhãn độ khó, bộ đếm, ô tìm kiếm và cảnh báo tải dữ liệu ở Kịch bản/Ôn tập; giữ chữ dễ đọc trên nút tạo kỳ thi, cấp mã và vào phiên thi cả khi chưa thể bấm.
 - Tách màu chữ trạng thái MOPIENS khỏi màu đèn mô phỏng, tăng độ rõ của tab, menu đang chọn và thông tin kết nối. Gợi ý trong terminal ADS-B vẫn đọc rõ trên nền tối. Giữ viền focus rõ khi dùng bàn phím, phân biệt ô thư viện đang khóa khi lưu và giữ chữ tab đã chọn rõ khi rê chuột. Không đổi trạng thái thiết bị, quyền thao tác hay cơ chế chấm thi.
 
+## Quản lý kỳ thi — xóa vĩnh viễn
+
+- Giám khảo dùng biểu tượng thùng rác trong cột **Thao tác**, đọc cảnh báo rồi chọn **Xóa vĩnh viễn**. Có thể xóa kỳ thi ở mọi trạng thái, kể cả đã cấp mã. Mã dự thi, phiên thi, bài làm, điểm và kết quả liên quan bị xóa; thí sinh đang thi sẽ bị gián đoạn. Thao tác không thể hoàn tác.
+- Server xác thực quyền giám khảo (admin) và xóa toàn bộ dữ liệu phụ thuộc trong một giao dịch. Không ảnh hưởng kỳ thi khác, tài khoản thí sinh hoặc thư viện kịch bản. Nếu có thao tác đang ghi hoặc AI đang xử lý phản hồi, hệ thống chưa xóa dữ liệu và yêu cầu thử lại.
+
 ## Trạng thái CI GitHub
 
 - Workflow **CI** chạy tự động cho pull request và khi push vào nhánh `main`. Vẫn có thể chạy thủ công qua **Actions → CI → Run workflow**.
