@@ -20,20 +20,21 @@ export function SimulatorDashboard() {
           preload
           fetchPriority="high"
           sizes="100vw"
-          className="cns-landing__hero-image -z-30 scale-105 object-cover object-[62%_center]"
+          className="cns-landing__hero-image -z-30 object-cover object-[62%_center]"
         />
         <div className="cns-landing__hero-overlay absolute inset-0 -z-20" />
         <div className="cns-landing__hero-grid absolute inset-0 -z-10" />
+        <div className="cns-landing__hero-scan -z-10" aria-hidden="true" />
 
         <div className="relative mx-auto w-full max-w-[1320px]">
-          <div className="max-w-3xl">
+          <div className="cns-landing__hero-copy max-w-3xl">
             <p className="text-[15px] font-bold uppercase tracking-[0.22em] text-[#fb7185]">
               TRUNG TÂM BẢO ĐẢM KỸ THUẬT
             </p>
             <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-cyan-100/80">
               CNS Simulation Lab
             </p>
-            <h1 className="mt-5 max-w-3xl text-5xl font-semibold leading-[0.95] tracking-[-0.065em] text-white sm:text-6xl lg:text-7xl">
+            <h1 className="mt-5 max-w-3xl text-5xl font-semibold leading-[1.05] tracking-[-0.045em] text-white sm:text-6xl lg:text-7xl">
               Huấn luyện thực hành
             </h1>
             <p className="mt-6 max-w-2xl text-base leading-7 text-slate-100 sm:text-lg sm:leading-8">
@@ -41,7 +42,7 @@ export function SimulatorDashboard() {
             </p>
             <Link
               href="/about"
-              className="mt-8 inline-flex h-11 items-center gap-2 rounded-full border border-white/35 bg-white/10 px-5 text-sm font-bold text-white backdrop-blur-sm transition-[background-color,border-color,transform] hover:-translate-y-0.5 hover:border-cyan-100 hover:bg-cyan-100 hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-100 focus-visible:ring-offset-2 focus-visible:ring-offset-[#061b25] active:translate-y-0 motion-reduce:transform-none"
+              className="cns-btn cns-btn--action border mt-8 inline-flex h-11 items-center gap-2 rounded-full px-5 text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-100 focus-visible:ring-offset-2 focus-visible:ring-offset-[#061b25]"
             >
               More <ArrowRight aria-hidden size={18} weight="bold" />
             </Link>

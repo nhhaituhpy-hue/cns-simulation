@@ -14,7 +14,7 @@ import { useScenarioStore } from "@/stores/scenario-store";
 export type AuthView = "login";
 
 const AUTH_INPUT_CLASS = "h-12 w-full rounded-xl border border-slate-300 bg-white pl-11 font-normal text-slate-900 caret-slate-900 [-webkit-text-fill-color:#0f172a] placeholder:text-slate-500 outline-none transition-[border-color,box-shadow,background-color] focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/25";
-const AUTH_PRIMARY_BUTTON_CLASS = "inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-cyan-100 px-5 text-[15px] font-semibold text-[var(--cns-text-primary)] shadow-[0_0.8rem_2.5rem_rgba(79,209,225,0.12)] transition-[background-color,transform] hover:bg-white active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-100 focus-visible:ring-offset-2 focus-visible:ring-offset-[#061b25] disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:active:scale-100";
+const AUTH_PRIMARY_BUTTON_CLASS = "cns-btn cns-btn--action border inline-flex h-12 items-center justify-center gap-2 rounded-xl px-5 text-[15px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-100 focus-visible:ring-offset-2 focus-visible:ring-offset-[#061b25] disabled:cursor-not-allowed disabled:opacity-60";
 
 function Brand() {
   return (

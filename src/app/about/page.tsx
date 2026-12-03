@@ -21,7 +21,7 @@ const learningPrinciples = [
 
 export default function AboutCnsSimulationLabPage() {
   return (
-    <div className="min-h-[calc(100dvh-4.5rem)] bg-[var(--cns-surface-card)] px-5 py-12 text-white sm:px-8 lg:px-12 lg:py-20">
+    <div className="min-h-[calc(100dvh-4.5rem)] bg-[#111a23] px-5 py-12 text-white sm:px-8 lg:px-12 lg:py-20">
       <div className="mx-auto max-w-6xl">
         <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-cyan-100/80">
           CNS Simulation Lab
@@ -35,7 +35,7 @@ export default function AboutCnsSimulationLabPage() {
 
         <section className="mt-14 grid gap-px overflow-hidden rounded-[1.5rem] border border-white/10 bg-white/10 md:grid-cols-3">
           {learningPrinciples.map((principle, index) => (
-            <article key={principle.title} className="bg-[var(--cns-surface-card)] p-7 sm:p-8">
+            <article key={principle.title} className="bg-[#15222e] p-7 sm:p-8">
               <span className="text-sm font-semibold text-cyan-200">
                 0{index + 1}
               </span>
@@ -52,7 +52,7 @@ export default function AboutCnsSimulationLabPage() {
         <div className="mt-12 flex flex-wrap items-center gap-4">
           <Link
             href="/"
-            className="inline-flex h-11 items-center gap-2 rounded-full bg-cyan-200 px-5 text-sm font-bold text-slate-950 transition-transform hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-100 focus-visible:ring-offset-2 focus-visible:ring-offset-[#061b25] active:translate-y-0 motion-reduce:transform-none"
+            className="cns-btn cns-btn--action border inline-flex h-11 items-center gap-2 rounded-full px-5 text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-100 focus-visible:ring-offset-2 focus-visible:ring-offset-[#061b25]"
           >
             Khám phá simulator <ArrowRight aria-hidden size={18} weight="bold" />
           </Link>

@@ -42,7 +42,7 @@ export function SimulatorCatalog() {
                       type="button"
                       disabled={loadingRoute !== null}
                       onClick={() => handleRun(route)}
-                      className="inline-flex min-h-9 items-center justify-center gap-2 rounded-full enabled:cursor-pointer bg-[var(--accent)] px-3.5 catalog-primary-action text-white hover:bg-[var(--accent-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-70"
+                      className="cns-btn cns-btn--primary inline-flex min-h-9 items-center justify-center gap-2 rounded-full border enabled:cursor-pointer px-3.5 catalog-primary-action focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-70"
                     >
                       {isLoading ? (
                         <>
@@ -59,7 +59,7 @@ export function SimulatorCatalog() {
                     <Link
                       href={module.routes.blockDiagram}
                       aria-label={`Sơ đồ khối ${module.shortName}`}
-                      className="inline-flex min-h-9 items-center justify-center rounded-full border border-slate-400 px-3.5 text-sm font-semibold text-slate-800 hover:border-slate-600 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2"
+                      className="cns-btn inline-flex min-h-9 items-center justify-center rounded-full border px-3.5 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2"
                     >
                       Sơ đồ khối
                     </Link>

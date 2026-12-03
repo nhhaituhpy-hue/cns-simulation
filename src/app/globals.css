@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "../styles/google-sans-flex.css";
 @import "../styles/theme-tokens.css";
 @import "../styles/pmdt-classic.css";
 @import "../styles/dme-pmdt-classic.css";
@@ -18,7 +19,7 @@
   --color-foreground: var(--foreground);
   --color-surface: var(--surface);
   --color-accent: var(--accent);
-  --font-sans: var(--font-geist-sans);
+  --font-sans: var(--font-app-sans);
   --font-mono: var(--font-geist-mono);
 }
 
@@ -35,8 +36,10 @@ body {
   margin: 0;
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
+  font-family: var(--font-app-sans);
   text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 button,
@@ -46,6 +49,451 @@ a {
 
 button {
   font: inherit;
+}
+
+/* ==========================================================================
+   CNS tactile push-buttons (equipment-console feel)
+   Raised bezel at rest, compressed depth + inner glow while pressed.
+   Theme-aware through the existing token cascade; reduced-motion safe.
+   ========================================================================== */
+.cns-btn {
+  --btn-bg: linear-gradient(180deg, #ffffff 0%, #eef3f7 100%);
+  --btn-border: var(--cns-btn-ghost-border);
+  --btn-text: var(--cns-text-primary);
+  --btn-shadow-rest:
+    inset 0 1px 0 rgb(255 255 255 / 0.9),
+    0 1px 1px rgb(22 36 47 / 0.12),
+    0 2px 0 rgb(22 36 47 / 0.08);
+  --btn-shadow-hover:
+    inset 0 1px 0 rgb(255 255 255 / 0.95),
+    0 1px 2px rgb(22 36 47 / 0.14),
+    0 3px 0 rgb(22 36 47 / 0.09);
+  --btn-shadow-pressed:
+    inset 0 2px 4px rgb(22 36 47 / 0.18),
+    0 1px 0 rgb(22 36 47 / 0.05);
+  background: var(--btn-bg);
+  border-color: var(--btn-border);
+  color: var(--btn-text);
+  /* Tailwind ring utilities compose into --tw-ring-shadow; keep it first so
+     focus-visible rings stay visible over the tactile bezel shadows. */
+  box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--btn-shadow-rest);
+  transform: translateY(0);
+  transition:
+    transform 90ms ease-out,
+    box-shadow 120ms ease-out,
+    background-color 120ms ease-out,
+    border-color 120ms ease-out,
+    filter 120ms ease-out;
+}
+
+.cns-btn:hover:not(:disabled):not(.pointer-events-none) {
+  box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--btn-shadow-hover);
+  filter: brightness(1.03);
+}
+
+.cns-btn:active:not(:disabled):not(.pointer-events-none) {
+  transform: translateY(2px);
+  box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--btn-shadow-pressed);
+  filter: brightness(0.99);
+}
+
+.cns-btn--primary {
+  --btn-bg: linear-gradient(180deg, #0870a7 0%, #036397 100%);
+  --btn-border: #0c4a6e;
+  --btn-text: #ffffff;
+  --btn-shadow-rest:
+    inset 0 1px 0 rgb(255 255 255 / 0.28),
+    0 1px 1px rgb(3 32 47 / 0.28),
+    0 2px 0 rgb(7 45 66 / 0.9);
+  --btn-shadow-hover:
+    inset 0 1px 0 rgb(255 255 255 / 0.34),
+    0 0 0 1px rgb(56 189 248 / 0.35),
+    0 1px 2px rgb(3 32 47 / 0.3),
+    0 3px 0 rgb(7 45 66 / 0.95);
+  --btn-shadow-pressed:
+    inset 0 2px 5px rgb(3 24 36 / 0.5),
+    inset 0 0 12px rgb(56 189 248 / 0.22),
+    0 1px 0 rgb(7 45 66 / 0.6);
+}
+
+.cns-btn--danger {
+  --btn-bg: linear-gradient(180deg, rgb(254 242 242 / 0.5) 0%, rgb(254 226 226 / 0.5) 100%);
+  --btn-border: rgba(248, 113, 113, 0.35);
+  --btn-text: #b42318;
+  --btn-shadow-rest:
+    inset 0 1px 0 rgb(255 255 255 / 0.7),
+    0 1px 1px rgb(89 18 13 / 0.1),
+    0 2px 0 rgb(180 35 24 / 0.12);
+  --btn-shadow-hover:
+    inset 0 1px 0 rgb(255 255 255 / 0.8),
+    0 0 0 1px rgb(248 113 113 / 0.3),
+    0 1px 2px rgb(89 18 13 / 0.12),
+    0 3px 0 rgb(180 35 24 / 0.16);
+  --btn-shadow-pressed:
+    inset 0 2px 4px rgb(89 18 13 / 0.18),
+    0 1px 0 rgb(180 35 24 / 0.08);
+}
+
+[data-theme="dark"] :where(.cns-btn) {
+  --btn-bg: linear-gradient(180deg, #243646 0%, #18242f 100%);
+  --btn-border: #3a5061;
+  --btn-text: #e6edf3;
+  --btn-shadow-rest:
+    inset 0 1px 0 rgb(255 255 255 / 0.09),
+    0 1px 1px rgb(0 0 0 / 0.4),
+    0 2px 0 rgb(0 0 0 / 0.5);
+  --btn-shadow-hover:
+    inset 0 1px 0 rgb(255 255 255 / 0.12),
+    0 0 0 1px rgb(56 163 220 / 0.28),
+    0 1px 2px rgb(0 0 0 / 0.42),
+    0 3px 0 rgb(0 0 0 / 0.55);
+  --btn-shadow-pressed:
+    inset 0 2px 5px rgb(0 0 0 / 0.55),
+    0 1px 0 rgb(0 0 0 / 0.3);
+}
+
+[data-theme="dark"] .cns-btn--primary {
+  --btn-bg: linear-gradient(180deg, #34d5f2 0%, #0ea5c8 100%);
+  --btn-border: #067a99;
+  --btn-text: #06222e;
+  --btn-shadow-rest:
+    inset 0 1px 0 rgb(255 255 255 / 0.4),
+    0 1px 1px rgb(0 0 0 / 0.4),
+    0 2px 0 rgb(4 74 95 / 0.95);
+  --btn-shadow-hover:
+    inset 0 1px 0 rgb(255 255 255 / 0.5),
+    0 0 12px rgb(56 189 248 / 0.45),
+    0 1px 2px rgb(0 0 0 / 0.45),
+    0 3px 0 rgb(4 74 95 / 1);
+  --btn-shadow-pressed:
+    inset 0 2px 5px rgb(4 45 60 / 0.55),
+    inset 0 0 14px rgb(224 254 255 / 0.3),
+    0 1px 0 rgb(4 74 95 / 0.6);
+}
+
+[data-theme="dark"] .cns-btn--danger {
+  --btn-bg: linear-gradient(180deg, rgb(65 31 34 / 0.55) 0%, rgb(50 24 27 / 0.55) 100%);
+  --btn-border: rgba(248, 113, 113, 0.35);
+  --btn-text: #ff9b91;
+  --btn-shadow-rest:
+    inset 0 1px 0 rgb(255 255 255 / 0.08),
+    0 1px 1px rgb(0 0 0 / 0.35),
+    0 2px 0 rgb(0 0 0 / 0.4);
+  --btn-shadow-hover:
+    inset 0 1px 0 rgb(255 255 255 / 0.1),
+    0 0 0 1px rgb(248 113 113 / 0.4),
+    0 1px 2px rgb(0 0 0 / 0.4),
+    0 3px 0 rgb(0 0 0 / 0.45);
+  --btn-shadow-pressed:
+    inset 0 2px 4px rgb(0 0 0 / 0.5),
+    0 1px 0 rgb(0 0 0 / 0.25);
+}
+
+/* Illuminated-console CTA used on the dark landing surfaces. */
+.cns-btn--console {
+  --btn-bg: linear-gradient(180deg, rgb(21 94 117 / 0.55) 0%, rgb(14 78 100 / 0.45) 100%);
+  --btn-border: rgb(165 243 252 / 0.55);
+  --btn-text: #f0fdff;
+  --btn-shadow-rest:
+    inset 0 1px 0 rgb(255 255 255 / 0.22),
+    inset 0 0 10px rgb(103 232 249 / 0.12),
+    0 1px 1px rgb(0 0 0 / 0.45),
+    0 2px 0 rgb(3 32 43 / 0.85);
+  --btn-shadow-hover:
+    inset 0 1px 0 rgb(255 255 255 / 0.3),
+    inset 0 0 16px rgb(103 232 249 / 0.3),
+    0 0 18px rgb(103 232 249 / 0.35),
+    0 1px 2px rgb(0 0 0 / 0.5),
+    0 3px 0 rgb(3 32 43 / 0.9);
+  --btn-shadow-pressed:
+    inset 0 2px 6px rgb(2 20 28 / 0.6),
+    inset 0 0 18px rgb(103 232 249 / 0.4),
+    0 1px 0 rgb(3 32 43 / 0.6);
+  backdrop-filter: blur(6px);
+}
+
+/* Solid deep-cyan action for high-commit CTAs on dark surfaces. */
+.cns-btn--action {
+  --btn-bg: linear-gradient(180deg, #0e7490 0%, #155e75 100%);
+  --btn-border: #164e63;
+  --btn-text: #f0fdff;
+  --btn-shadow-rest:
+    inset 0 1px 0 rgb(255 255 255 / 0.24),
+    0 1px 1px rgb(0 0 0 / 0.4),
+    0 2px 0 rgb(8 51 68 / 0.95);
+  --btn-shadow-hover:
+    inset 0 1px 0 rgb(255 255 255 / 0.32),
+    0 0 14px rgb(34 211 238 / 0.4),
+    0 1px 2px rgb(0 0 0 / 0.45),
+    0 3px 0 rgb(8 51 68 / 1);
+  --btn-shadow-pressed:
+    inset 0 2px 5px rgb(4 30 40 / 0.55),
+    inset 0 0 12px rgb(103 232 249 / 0.28),
+    0 1px 0 rgb(8 51 68 / 0.6);
+}
+
+.cns-btn--console-amber {
+  --btn-bg: linear-gradient(180deg, rgb(253 230 138 / 0.16) 0%, rgb(251 191 36 / 0.08) 100%);
+  --btn-border: rgb(253 230 138 / 0.5);
+  --btn-text: #fef3c7;
+  --btn-shadow-rest:
+    inset 0 1px 0 rgb(255 255 255 / 0.18),
+    inset 0 0 10px rgb(253 230 138 / 0.1),
+    0 1px 1px rgb(0 0 0 / 0.45),
+    0 2px 0 rgb(43 30 3 / 0.85);
+  --btn-shadow-hover:
+    inset 0 1px 0 rgb(255 255 255 / 0.26),
+    inset 0 0 14px rgb(253 230 138 / 0.26),
+    0 0 16px rgb(253 230 138 / 0.3),
+    0 1px 2px rgb(0 0 0 / 0.5),
+    0 3px 0 rgb(43 30 3 / 0.9);
+  --btn-shadow-pressed:
+    inset 0 2px 6px rgb(30 20 2 / 0.6),
+    inset 0 0 16px rgb(253 230 138 / 0.35),
+    0 1px 0 rgb(43 30 3 / 0.6);
+  backdrop-filter: blur(6px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cns-btn {
+    transition: none;
+  }
+
+  .cns-btn:active:not(:disabled):not(.pointer-events-none) {
+    transform: none;
+  }
+}
+
+/* ==========================================================================
+   Landing hero motion — cinematic drift, entrance cascade, radar scan.
+   Every effect is gated behind prefers-reduced-motion: no-preference and
+   degrades to the identical static composition.
+   ========================================================================== */
+@keyframes cns-hero-drift {
+  from {
+    transform: scale(1.012) translate3d(0.25%, 0, 0);
+  }
+  to {
+    transform: scale(1.06);
+  }
+}
+
+@keyframes cns-hero-copy-in {
+  from {
+    opacity: 0.82;
+    translate: 0 12px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+@keyframes cns-hero-scan-sweep {
+  0% {
+    transform: translateX(-30vw) skewX(-12deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  55% {
+    opacity: 1;
+  }
+  70%,
+  100% {
+    transform: translateX(130vw) skewX(-12deg);
+    opacity: 0;
+  }
+}
+
+@keyframes cns-hero-grid-breathe {
+  0%,
+  100% {
+    opacity: 0.3;
+  }
+  50% {
+    opacity: 0.42;
+  }
+}
+
+.cns-landing__hero-scan {
+  display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cns-landing__hero-image {
+    animation: cns-hero-drift 4.6s ease-out;
+  }
+
+  .cns-landing__hero-grid {
+    animation: cns-hero-grid-breathe 4.6s ease-in-out;
+  }
+
+  .cns-landing__hero-scan {
+    display: block;
+    position: absolute;
+    inset-block: 0;
+    left: 0;
+    width: 22vw;
+    min-width: 9rem;
+    pointer-events: none;
+    background: linear-gradient(
+      90deg,
+      transparent 0%,
+      rgb(103 232 249 / 0.045) 30%,
+      rgb(165 243 252 / 0.17) 50%,
+      rgb(165 243 252 / 0.28) 51%,
+      rgb(165 243 252 / 0.1) 52%,
+      rgb(103 232 249 / 0.045) 70%,
+      transparent 100%
+    );
+    animation: cns-hero-scan-sweep 4.1s cubic-bezier(0.4, 0, 0.2, 1) both;
+    animation-delay: 0.3s;
+  }
+
+  .cns-landing__hero-copy > * {
+    animation: cns-hero-copy-in 560ms cubic-bezier(0.22, 0.9, 0.3, 1) backwards;
+  }
+
+  .cns-landing__hero-copy > *:nth-child(1) { animation-delay: 90ms; }
+  .cns-landing__hero-copy > *:nth-child(2) { animation-delay: 180ms; }
+  .cns-landing__hero-copy > *:nth-child(3) { animation-delay: 300ms; }
+  .cns-landing__hero-copy > *:nth-child(4) { animation-delay: 420ms; }
+  .cns-landing__hero-copy > *:nth-child(5) { animation-delay: 540ms; }
+}
+
+/* ==========================================================================
+   Application footer
+   ========================================================================== */
+.app-footer {
+  border-top: 1px solid var(--border);
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+}
+
+.app-footer__inner {
+  margin-inline: auto;
+  max-width: 1600px;
+  padding: 2rem 1rem 1.5rem;
+}
+
+@media (min-width: 640px) {
+  .app-footer__inner {
+    padding-inline: 1.25rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .app-footer__inner {
+    padding: 2.5rem 2rem 1.75rem;
+  }
+}
+
+.app-footer__grid {
+  display: grid;
+  gap: 1.75rem;
+}
+
+@media (min-width: 768px) {
+  .app-footer__grid {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+.app-footer__brand-name {
+  font-size: 1.05rem;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  color: var(--text-primary);
+}
+
+.app-footer__brand-a {
+  color: #be123c;
+}
+
+.app-footer__brand-ttech {
+  color: #0369a1;
+}
+
+[data-theme="dark"] .app-footer__brand-a {
+  color: #fb7185;
+}
+
+[data-theme="dark"] .app-footer__brand-ttech {
+  color: #38bdf8;
+}
+
+.app-footer__brand-tag {
+  margin-top: 0.15rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.app-footer__brand-copy {
+  margin-top: 0.75rem;
+  max-width: 24rem;
+  font-size: 0.8125rem;
+  line-height: 1.55;
+  color: var(--text-muted);
+}
+
+.app-footer__heading {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.app-footer__list {
+  margin-top: 0.75rem;
+  display: grid;
+  gap: 0.15rem;
+}
+
+.app-footer__link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2rem;
+  width: fit-content;
+  border-radius: 0.375rem;
+  padding-inline: 0.25rem;
+  margin-inline: -0.25rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  transition: color 120ms ease, background-color 120ms ease;
+}
+
+.app-footer__link:hover {
+  color: var(--text-primary);
+  background: var(--accent-muted);
+}
+
+.app-footer__link:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+.app-footer__meta {
+  margin-top: 2rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1.5rem;
+  border-top: 1px solid var(--border);
+  padding-top: 1.25rem;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-footer__link {
+    transition: none;
+  }
 }
 
 /* Primary actions in the desktop Simulator and Kịch bản catalogs. */
@@ -147,6 +595,7 @@ button {
 }
 
 .cns-landing__hero-image {
+  transform: scale(1.06);
   filter: saturate(0.76) contrast(1.06) brightness(0.7);
 }
 
@@ -203,17 +652,8 @@ button {
   height: 2.75rem;
   align-items: center;
   justify-content: center;
-  border: 1px solid rgb(255 255 255 / 0.16);
-  border-radius: 999px;
-  background: rgb(255 255 255 / 0.05);
-  color: rgb(207 250 254);
-  transition: background-color 150ms ease, border-color 150ms ease, transform 150ms ease;
-}
-
-.cns-showcase__control:hover {
-  border-color: rgb(165 243 252 / 0.7);
-  background: rgb(207 250 254 / 0.14);
-  transform: translateY(-1px);
+  border: 1px solid var(--btn-border);
+  border-radius: var(--cns-radius-md);
 }
 
 .cns-showcase__control:focus-visible {
@@ -224,15 +664,5 @@ button {
 @media (min-width: 640px) {
   .cns-showcase__track {
     height: 26rem;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .cns-showcase__control {
-    transition: none;
-  }
-
-  .cns-showcase__control:hover {
-    transform: none;
   }
 }

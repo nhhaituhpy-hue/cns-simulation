@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { GeistMono } from "geist/font/mono";
-import { GeistSans } from "geist/font/sans";
 import { AppShell } from "@/components/layout/app-shell";
 import { ThemeRouteSync } from "@/components/layout/theme-route-sync";
 import { getCurrentProfile } from "@/lib/auth/profile";
@@ -26,9 +25,23 @@ export default async function RootLayout({
     <html
       lang="vi"
       data-theme="light"
-      className={`${GeistSans.variable} ${GeistMono.variable} h-full antialiased`}
+      className={`${GeistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full">
+        <link
+          rel="preload"
+          href="/fonts/google-sans-flex/google-sans-flex-vietnamese.woff2"
+          as="font"
+          type="font/woff2"
+          crossOrigin="anonymous"
+        />
+        <link
+          rel="preload"
+          href="/fonts/google-sans-flex/google-sans-flex-latin.woff2"
+          as="font"
+          type="font/woff2"
+          crossOrigin="anonymous"
+        />
         <ThemeRouteSync />
         <AppShell currentUser={currentUser}>{children}</AppShell>
       </body>

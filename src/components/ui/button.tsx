@@ -20,7 +20,7 @@ export function cnsButtonClass({
   disabled = false,
 }: ButtonClassOptions = {}): string {
   const base =
-    "inline-flex items-center justify-center gap-1.5 rounded-full font-medium text-[13px] leading-none whitespace-nowrap shrink-0 transition duration-150 ease-out select-none " +
+    "cns-btn inline-flex items-center justify-center gap-1.5 rounded-full font-medium text-[13px] leading-none whitespace-nowrap shrink-0 select-none " +
     "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0284c7] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--cns-surface-card-subtle)] " +
     "disabled:pointer-events-none disabled:opacity-40 disabled:cursor-not-allowed";
 
@@ -31,15 +31,12 @@ export function cnsButtonClass({
 
   let variantClasses = "";
   if (variant === "primary") {
-    variantClasses =
-      "bg-[#0369a1] text-white shadow-sm hover:bg-[#075985] active:bg-[#0c4a6e] border border-transparent";
+    variantClasses = "cns-btn--primary border";
   } else if (variant === "danger") {
-    variantClasses =
-      "bg-transparent text-[#f87171] border border-[rgba(248,113,113,0.25)] hover:bg-[rgba(239,68,68,0.12)] hover:border-[rgba(248,113,113,0.45)] active:bg-[rgba(239,68,68,0.2)]";
+    variantClasses = "cns-btn--danger border";
   } else {
     // secondary / ghost
-    variantClasses =
-      "bg-black/[0.03] text-[var(--cns-text-primary)] border border-[var(--cns-btn-ghost-border)] hover:bg-black/[0.08] hover:border-black/[0.2] active:bg-black/[0.12]";
+    variantClasses = "border";
   }
 
   const disabledClasses = disabled

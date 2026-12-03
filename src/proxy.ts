@@ -36,6 +36,6 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!api(?:/|$)|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|mp4|mp3)$).*)",
+    "/((?!api(?:/|$)|_next/static|_next/image|favicon.ico|fonts/google-sans-flex/google-sans-flex-(?:latin(?:-ext)?|vietnamese)\\.woff2$|.*\\.(?:svg|png|jpg|jpeg|gif|webp|mp4|mp3)$).*)",
   ],
 };

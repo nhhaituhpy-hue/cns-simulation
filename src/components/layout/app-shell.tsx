@@ -26,6 +26,7 @@ import { preload } from "react-dom";
 import { logoutAction } from "@/app/login/actions";
 import { ChangeOwnPasswordDialog } from "@/components/auth/change-own-password-dialog";
 import { ScenarioSessionBoundary } from "@/components/auth/scenario-session-boundary";
+import { AppFooter } from "@/components/layout/app-footer";
 import { useScenarioStore } from "@/stores/scenario-store";
 import type { AuthProfile } from "@/lib/auth/profile";
 import { SIMULATOR_MODULES, TRAINING_MODULES } from "@/modules/core/registry";
@@ -561,7 +562,7 @@ function AppShellContent({ children, currentUser }: AppShellProps) {
             ) : (
               <Link
                 href="/login"
-                className="inline-flex h-9 items-center gap-2 rounded-lg bg-[var(--accent)] px-3 text-xs font-semibold text-white hover:bg-[var(--accent-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2"
+                className="cns-btn cns-btn--primary inline-flex h-9 border items-center gap-2 rounded-lg px-3 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2"
               >
                 <UserCircle aria-hidden size={18} /> Đăng nhập
               </Link>
@@ -590,6 +591,8 @@ function AppShellContent({ children, currentUser }: AppShellProps) {
       <main id="main-content" tabIndex={-1} className="min-w-0">
         <PageTransition>{children}</PageTransition>
       </main>
+
+      <AppFooter currentUser={currentUser} />
 
       {mobileNavigationOpen ? (
         <div

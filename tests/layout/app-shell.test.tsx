@@ -69,7 +69,7 @@ describe("AppShell", () => {
   it.each(["/", "/simulator", "/simulator/ads-b", "/simulator/dvor-1150"])("keeps the brand text readable against the header on %s", (pathname) => {
     mockUsePathname.mockReturnValue(pathname);
     renderShell();
-    const logoText = screen.getByText("TTECH");
+    const logoText = within(screen.getByRole("banner")).getByText("TTECH");
     const color = logoText.className.match(/text-\[(#[0-9a-f]{6})\]/i)?.[1];
     expect(color, "the logo needs an explicit foreground paired with the route background").toBeDefined();
     function luminance(hex: string) {
@@ -85,7 +85,7 @@ describe("AppShell", () => {
   it.each(["/", "/simulator", "/simulator/ads-b", "/simulator/dvor-1150"])("keeps the red monogram readable against the header on %s", (pathname) => {
     mockUsePathname.mockReturnValue(pathname);
     renderShell();
-    const color = screen.getByText("A").className.match(/text-\[(#[0-9a-f]{6})\]/i)?.[1];
+    const color = within(screen.getByRole("banner")).getByText("A").className.match(/text-\[(#[0-9a-f]{6})\]/i)?.[1];
     expect(color).toBeDefined();
     function luminance(hex: string) {
       const rgb = [1, 3, 5].map(offset => parseInt(hex.slice(offset, offset + 2), 16) / 255)
@@ -99,7 +99,7 @@ describe("AppShell", () => {
 
   it("uses the visible brand and full account label as their accessible names", () => {
     renderShell();
-    const brand = screen.getByText("CNS Simulation Lab").closest("a");
+    const brand = within(screen.getByRole("banner")).getByText("CNS Simulation Lab").closest("a");
     expect(brand).not.toHaveAttribute("aria-label");
     expect(brand).toHaveAccessibleName(/ATTECH\s*CNS Simulation Lab/);
     expect(screen.getByRole("button", { name: /^Tài khoản:/ })).toHaveAccessibleName(

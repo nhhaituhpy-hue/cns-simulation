@@ -4,6 +4,13 @@
 
 ---
 
+## Giao diện — typography, nút bấm console, hero và chân trang
+
+- **Typography**: chuyển font UI chính sang **Google Sans Flex** (SIL OFL 1.1, license trong `public/fonts/google-sans-flex/OFL.txt`), self-host ba subset woff2 (vietnamese, latin-ext, latin) với biến trục `wght` 100–900 và `opsz`. Subset vietnamese phủ đầy đủ nguyên âm móc (ơ/ư), dấu kết hợp và chữ ghép U+1EA0–1EF9, khắc phục giới hạn dấu tiếng Việt của font Latin-centric trước đó. Geist Mono vẫn làm font số liệu kỹ thuật. Proxy chỉ miễn xác thực cho đúng ba tệp WOFF2 mới để trang đăng nhập tải được font.
+- **Nút bấm kiểu thiết bị CNS**: hệ `.cns-btn` dùng chung cho shell và workspace — bezel nổi khi nghỉ, lún 2 px và phát sáng trong khi nhấn, theme-aware light/dark qua token hiện hữu, tôn trọng reduced-motion. Variant mặc định, `--primary`, `--danger` cho `Button`/`ButtonLink` dùng chung; variant `--action` (cyan đặc) cho CTA cam kết cao và `--console/--console-amber` (kính phát sáng) cho các nút trên nền tối landing. Focus ring Tailwind được compose vào hệ shadow bezel, không bị che.
+- **Hero trang chủ**: ảnh trôi chậm kiểu điện ảnh, cụm chữ vào theo cascade, vệt quét radar qua lưới; toàn bộ CSS-only, gate `prefers-reduced-motion` và giữ nguyên bố cục tĩnh khi tắt chuyển động.
+- **Chân trang**: `AppFooter` mới trong AppShell — brand ATTECH, nhóm liên kết Điều hướng/Không gian làm việc theo vai trò đăng nhập (khách không thấy liên kết private), theme theo route, ẩn khi in và không render ở `/login`.
+
 ## Trạng thái CI GitHub
 
 - Workflow **CI** chạy tự động cho pull request và khi push vào nhánh `main`. Vẫn có thể chạy thủ công qua **Actions → CI → Run workflow**.

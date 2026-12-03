@@ -204,7 +204,7 @@ export function SimulatorShowcase({ simulators }: SimulatorShowcaseProps) {
                       tabIndex={selectedCard ? 0 : -1}
                       aria-label={"Mở simulator " + simulator.shortName}
                       onPointerDown={(event) => event.stopPropagation()}
-                      className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full border border-cyan-100/40 bg-slate-950/80 px-3 text-[11px] font-bold text-cyan-50 shadow-lg backdrop-blur-sm transition-transform hover:scale-[1.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-100 active:scale-95 motion-reduce:transform-none"
+                      className="cns-btn cns-btn--console border inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[11px] font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-100"
                     >
                       Mở simulator <ArrowRight aria-hidden size={14} weight="bold" />
                     </Link>
@@ -214,7 +214,7 @@ export function SimulatorShowcase({ simulators }: SimulatorShowcaseProps) {
                         tabIndex={selectedCard ? 0 : -1}
                         aria-label={"Mở sơ đồ khối " + simulator.shortName}
                         onPointerDown={(event) => event.stopPropagation()}
-                        className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full border border-cyan-100/40 bg-slate-950/80 px-3 text-[11px] font-bold text-cyan-50 shadow-lg backdrop-blur-sm transition-transform hover:scale-[1.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-100 active:scale-95 motion-reduce:transform-none"
+                        className="cns-btn cns-btn--console border inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[11px] font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-100"
                       >
                         Sơ đồ khối <ArrowRight aria-hidden size={14} weight="bold" />
                       </Link>
@@ -234,7 +234,7 @@ export function SimulatorShowcase({ simulators }: SimulatorShowcaseProps) {
           <button
             type="button"
             onClick={() => rotate(-1)}
-            className="cns-showcase__control"
+            className="cns-btn cns-btn--console border cns-showcase__control"
             aria-label="Chọn simulator trước"
             title="Simulator trước"
           >
@@ -246,7 +246,7 @@ export function SimulatorShowcase({ simulators }: SimulatorShowcaseProps) {
           <button
             type="button"
             onClick={() => rotate(1)}
-            className="cns-showcase__control"
+            className="cns-btn cns-btn--console border cns-showcase__control"
             aria-label="Chọn simulator tiếp theo"
             title="Simulator tiếp theo"
           >
@@ -297,14 +297,14 @@ export function SimulatorShowcase({ simulators }: SimulatorShowcaseProps) {
               <div className="flex flex-wrap gap-3">
                 <Link
                   href={selected.href}
-                  className="inline-flex h-11 items-center gap-2 rounded-full bg-cyan-200 px-5 text-sm font-bold text-slate-950 transition-transform hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-100 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950 active:translate-y-0 motion-reduce:transform-none"
+                  className="cns-btn cns-btn--action border inline-flex h-11 items-center gap-2 rounded-full px-5 text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-100 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950"
                 >
                   Mở simulator <ArrowRight aria-hidden size={18} weight="bold" />
                 </Link>
                 {selected.blockDiagramHref ? (
                   <Link
                     href={selected.blockDiagramHref}
-                    className="inline-flex h-11 items-center gap-2 rounded-full border border-amber-200/55 bg-amber-100/10 px-5 text-sm font-bold text-amber-100 transition-colors hover:bg-amber-100 hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-100 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950"
+                    className="cns-btn cns-btn--console-amber border inline-flex h-11 items-center gap-2 rounded-full px-5 text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-100 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950"
                   >
                     Sơ đồ khối <ArrowRight aria-hidden size={18} weight="bold" />
                   </Link>
