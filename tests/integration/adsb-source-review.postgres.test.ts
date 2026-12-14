@@ -155,6 +155,21 @@ describe.skipIf(!testUrl)("ADS-B source review and publication in isolated Postg
     expect((await save({ ...DEFAULT_SCENARIOS[0], id: done.scenarioId, expectedRevision: 1 })).status).toBe(403);
   });
 
+  it("makes a guided ADS-B source assignable without publishing it, preserving the revision on edit",async()=>{
+    await login(adminId);
+    const body={...DEFAULT_SCENARIOS[0],id:"guided-adsb",guidedSource:true};
+    const created=await save(body);
+    expect(created.status).toBe(200);
+    expect((await created.json()).scenario.revision).toBe(1);
+    const {rows}=await pool.query("select id,created_by from public.simulator_scenario_parameters where module_id='ads-b' and scenario_id=$1",[body.id]);
+    expect(rows).toHaveLength(1);expect(rows[0].created_by).toBe(adminId);
+    expect((await pool.query("select id from public.simulator_scenario_library_memberships")).rows).toHaveLength(0);
+    expect((await save({...body,expectedRevision:1,title:"Bản sửa"})).status).toBe(200);
+    expect((await save({...body,expectedRevision:1})).status).toBe(409);
+    expect((await publishTo(rows[0].id,"practice")).status).toBe(200);
+    await login(studentId);expect((await (await GET()).json())[0].title).toBe("Bản sửa");
+  });
+
   it("continues validated legacy-only edits without manufacturing canonical rows", async () => {
     await login(adminId);
     const legacy = { ...DEFAULT_SCENARIOS[0], id: "legacy-only-edit" };

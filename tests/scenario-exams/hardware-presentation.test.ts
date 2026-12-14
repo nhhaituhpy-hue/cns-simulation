@@ -29,6 +29,14 @@ describe("saved hardware evidence for examiners", () => {
     expect(evidence.passed).toBe(true);
   });
 
+  it("counts an explicit DME configuration value in combined tasks, unlike reference RF readings", () => {
+    const definition = createHpaChangeoverDme1119aScenario();
+    const operationalIds = definition.successCriteria.map(check => check.id);
+    definition.successCriteria.push({ id: "exact", kind: "configuration-values", targets: [{ fieldId: "txConfigNominal.rtcParameters.powerOutput", value: -1.25 }] });
+    const evidence = presentExamHardwareEvidence(subject("dme-1119a", definition));
+    expect(evidence?.referenceCriterionIds).toEqual(operationalIds);
+  });
+
   it("keeps the non-A and DME block/card identities separate", () => {
     const vor = createTx1FaultScenario();
     const dme = createHpaChangeoverDme1119aScenario();

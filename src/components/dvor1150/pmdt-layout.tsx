@@ -96,6 +96,7 @@ export function Dvor1150PmdtLayout({
   };
 
   const runtime = useDvor1150PmdtStore();
+  const twoStageScenario = scenario.active && scenario.definition?.diagnosis?.disposition === "replace-module";
   const examEvaluation = (examSnapshot || practiceReady) && scenario.active ? evaluateDvor1150Scenario(scenario, runtime.derived, runtime.config, {
     visitedViewIds: runtime.scenarioVisitedViewIds, acceptedActionControlIds: runtime.scenarioAcceptedActionControlIds,
     selectedHardwareOccurrenceKeys: runtime.scenarioHardwareSelection, hardwareDispositionConfirmed: runtime.scenarioHardwareDispositionConfirmed,
@@ -131,11 +132,11 @@ export function Dvor1150PmdtLayout({
       attemptKey={scenario.startedAt}
       getPayload={getPracticePayload}
       onRestart={() => scenario.definition ? initializeStudentScenario(scenario.definition) : false}
-      hardware={{
-        available: Boolean(scenario.definition?.diagnosis && examEvaluation?.pmdtComplete),
-        reason: !scenario.definition?.diagnosis ? "Kịch bản này chưa hỗ trợ bước xác định phần cứng." : !examEvaluation?.pmdtComplete ? "Hoàn thành các checkpoint PMDT ở Bước 1 trước." : undefined,
+      hardware={twoStageScenario ? {
+        available: Boolean(examEvaluation?.pmdtComplete),
+        reason: !examEvaluation?.pmdtComplete ? "Hoàn thành các checkpoint PMDT ở Bước 1 trước." : undefined,
         onOpen: () => runtime.setScenarioStage("hardware"),
-      }}
+      } : undefined}
     ><div className={`pmdt-classic-viewport ${hasExternalPanels ? "pmdt-classic-viewport--with-external-inspector" : ""} ${mode === "student" ? "pmdt-classic-viewport--legacy-dvor1150" : ""}`}>
     <Suspense fallback={null}>
       <ScenarioParametersRouteLoader
@@ -170,7 +171,7 @@ export function Dvor1150PmdtLayout({
             getPayload={getPracticePayload}
           />
         ) : null}
-        {examSnapshot && scenario.definition?.diagnosis ? <button type="button" disabled={!examEvaluation?.pmdtComplete} onClick={() => runtime.setScenarioStage("hardware")}>Tiếp tục: Xác định phần cứng</button> : null}
+        {examSnapshot && twoStageScenario ? <button type="button" disabled={!examEvaluation?.pmdtComplete} onClick={() => runtime.setScenarioStage("hardware")}>Tiếp tục: Xác định phần cứng</button> : null}
         {canAuthorScenario && scenario.active ? <span className="dvor1150-scenario-active-badge">Scenario active: {scenario.definition?.name}</span> : null}
       </nav> : null}
       <section ref={shell} className={`pmdt-classic-window dvor1150-pmdt-window ${inlineSidePanel ? "pmdt-classic-window--with-inspector" : "pmdt-classic-window--standard"}`} aria-label="DVOR 1150 PMDT Simulator"
@@ -189,6 +190,6 @@ export function Dvor1150PmdtLayout({
     </div>
     {externalLeadingPanel ? <aside aria-label="Nhật ký học viên" className="pmdt-classic-inspector pmdt-classic-inspector--external pmdt-classic-inspector--external-leading">{externalLeadingPanel}</aside> : null}
     {externalSidePanel ? <aside aria-label="Màn hình và thao tác đã ghi nhận" className="pmdt-classic-inspector pmdt-classic-inspector--external">{externalSidePanel}</aside> : null}
-    {(examSnapshot || practiceReady) && runtime.scenarioStage === "hardware" ? <Dvor1150HardwareStage /> : null}
+    {(examSnapshot || practiceReady) && twoStageScenario && runtime.scenarioStage === "hardware" ? <Dvor1150HardwareStage /> : null}
   </div></PracticeWorkspace>;
 }

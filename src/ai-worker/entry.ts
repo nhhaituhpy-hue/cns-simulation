@@ -3,15 +3,9 @@ import { mkdir, writeFile, rename } from "node:fs/promises";
 import { dirname } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import pg from "pg";
-import { claimGenerationJob, heartbeatGenerationJob, completeGenerationJob, failGenerationJob } from "../lib/ai/scenario-generation/jobs";
-import { processNextGeneration } from "../lib/ai/scenario-generation/worker";
-import { processNextAuthoring } from "../lib/ai/scenario-authoring/worker";
 import { runNextFeedback } from "../lib/ai/feedback/worker";
 import { runNextPracticeHint } from "../lib/ai/feedback/practice-hints-worker";
 import { runAiWorkerCycle } from "../lib/ai/scenario-authoring/worker-dispatch";
-import { generateScenario } from "../lib/ai/scenario-generation/generator";
-import { configuredAiModel } from "../lib/ai/provider/config";
-import { extractIsolatedDocuments } from "../lib/ai/documents/isolated";
 
 const { Pool, types } = pg;
 types.setTypeParser(1114, (value) => value);
@@ -39,7 +33,6 @@ async function main() {
     return;
   }
   if (!process.env.DATABASE_URL) throw new Error("WORKER_CONFIGURATION_MISSING");
-  const providerConfigured = Boolean(process.env.CNS_AI_API_KEY);
   pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 3,
     connectionTimeoutMillis: 5000, idleTimeoutMillis: 30_000, application_name: "cns-ai-worker",
     ssl: ["true", "require"].includes(process.env.DATABASE_SSL || "")
@@ -51,16 +44,6 @@ async function main() {
   do {
     if (controller.signal.aborted) break;
     const outcome = await runAiWorkerCycle(
-      async () => providerConfigured ? processNextAuthoring(pool!, workerId, controller.signal) : "idle",
-      async () => providerConfigured ? processNextGeneration({
-        claim: () => claimGenerationJob(pool!, workerId, configuredAiModel() ?? "pending"),
-        heartbeat: async (job, phase) => Boolean(await heartbeatGenerationJob(pool!, job.id, job.attemptToken, phase)),
-        loadDocuments: (documents, signal) => extractIsolatedDocuments(documents, signal),
-        generate: (input, documents, signal) => generateScenario(input, documents, signal),
-        complete: async (job, result) => Boolean(await completeGenerationJob(pool!, job.id, job.attemptToken, result)),
-        fail: (job, error) => failGenerationJob(pool!, job.id, job.attemptToken, error),
-        signal: controller.signal,
-      }) : "idle",
       () => runNextFeedback(pool!, workerId, controller.signal),
       () => runNextPracticeHint(pool!, workerId, controller.signal),
     );

@@ -20,7 +20,7 @@ import {
   type ScenarioParametersModuleId,
 } from "@/lib/scenario-parameters";
 import type { StoredScenarioParameters } from "@/lib/scenario-parameters-storage";
-import { AiScenarioDialog } from "@/components/scenario/ai-scenario-dialog";
+import { GuidedScenarioDialog } from "./guided-scenario-dialog";
 import {
   ScenarioLibraryControls,
   ScenarioLibraryColumnHeaders,
@@ -93,6 +93,7 @@ export function ScenarioManagementWorkspace({
     Partial<Record<ScenarioParametersModuleId, HTMLInputElement | null>>
   >({});
   const [scenarios, setScenarios] = useState<StoredScenarioParameters[]>([]);
+  const [editing, setEditing] = useState<StoredScenarioParameters | null | undefined>(undefined);
   const [expandedScenarioIds, setExpandedScenarioIds] = useState<string[]>([]);
   const [quickEditDraft, setQuickEditDraft] = useState<QuickEditDraft | null>(
     null,
@@ -359,14 +360,21 @@ export function ScenarioManagementWorkspace({
       {notice ? (
         <div
           role="status"
-          className="mt-5 flex items-start gap-2.5 rounded-[8px] border border-[rgba(34,197,94,0.3)] bg-[rgba(34,197,94,0.1)] px-4 py-3 text-[13px] leading-5 text-[#86efac]"
+          className="mt-5 flex items-start gap-2.5 rounded-[8px] border border-[rgba(34,197,94,0.3)] bg-[rgba(34,197,94,0.1)] px-4 py-3 text-[13px] leading-5 text-emerald-900"
         >
           <CheckCircle aria-hidden size={18} className="mt-0.5 shrink-0" />
           <span>{notice}</span>
         </div>
       ) : null}
 
-      <AiScenarioDialog key={moduleId} moduleId={moduleId} onCompleted={() => loadScenarios()} />
+      <section aria-label="Tạo kịch bản">
+        <Button variant="primary" disabled={busyModuleId !== null} onClick={() => setEditing(null)}>Tạo kịch bản</Button>
+      </section>
+      {editing !== undefined && <GuidedScenarioDialog key={moduleId} moduleId={moduleId} source={editing} onClose={() => setEditing(undefined)} onSaved={(name) => {
+        setEditing(undefined);
+        setNotice(`Đã lưu “${name}”. Thư viện Ôn tập và Kiểm tra không thay đổi.`);
+        void loadScenarios();
+      }} />}
       <ScenarioLibraryControls key={`libraries-${moduleId}`} moduleId={moduleId} scenarios={scenarios} disabled={isLoading || busyModuleId !== null}>
 
       <div className="mt-6 overflow-hidden rounded-[12px] border border-[var(--cns-border-subtle)] bg-[var(--cns-surface-card)] shadow-sm">
@@ -410,6 +418,7 @@ export function ScenarioManagementWorkspace({
                   onImport={(event) => void importScenario(moduleId, event)}
                   expandedScenarioIds={expandedScenarioIds}
                   onToggle={toggleScenario}
+                  onGuidedEdit={setEditing}
                   onDownload={downloadScenario}
                   onDelete={deleteScenario}
                   quickEditDraft={quickEditDraft}
@@ -488,6 +497,7 @@ function DeviceGroup({
   onImport,
   expandedScenarioIds,
   onToggle,
+  onGuidedEdit,
   onDownload,
   onDelete,
   quickEditDraft,
@@ -504,6 +514,7 @@ function DeviceGroup({
   onImport: (event: ChangeEvent<HTMLInputElement>) => void;
   expandedScenarioIds: string[];
   onToggle: (scenarioId: string) => void;
+  onGuidedEdit: (scenario: StoredScenarioParameters) => void;
   onDownload: (scenario: StoredScenarioParameters) => void;
   onDelete: (scenario: StoredScenarioParameters) => Promise<void>;
   quickEditDraft: QuickEditDraft | null;
@@ -573,6 +584,7 @@ function DeviceGroup({
             rowIndex={index}
             expanded={expandedScenarioIds.includes(scenario.id)}
             onToggle={onToggle}
+            onGuidedEdit={onGuidedEdit}
             onDownload={onDownload}
             onDelete={onDelete}
             busy={busy}
@@ -597,6 +609,7 @@ function ScenarioRow({
   rowIndex = 0,
   expanded,
   onToggle,
+  onGuidedEdit,
   onDownload,
   onDelete,
   busy,
@@ -612,6 +625,7 @@ function ScenarioRow({
   rowIndex?: number;
   expanded: boolean;
   onToggle: (scenarioId: string) => void;
+  onGuidedEdit: (scenario: StoredScenarioParameters) => void;
   onDownload: (scenario: StoredScenarioParameters) => void;
   onDelete: (scenario: StoredScenarioParameters) => Promise<void>;
   busy: boolean;
@@ -698,6 +712,7 @@ function ScenarioRow({
           busy={busy}
           quickEditDraft={quickEditDraft}
           onStartEdit={() => onStartEdit(moduleId, scenario)}
+          onGuidedEdit={onGuidedEdit}
           onDownload={() => onDownload(scenario)}
           onCancelEdit={onCancelEdit}
           onSaveEdit={onSaveEdit}
@@ -714,6 +729,7 @@ function ScenarioDetailRow({
   busy,
   quickEditDraft,
   onStartEdit,
+  onGuidedEdit,
   onDownload,
   onCancelEdit,
   onSaveEdit,
@@ -724,6 +740,7 @@ function ScenarioDetailRow({
   busy: boolean;
   quickEditDraft: QuickEditDraft | null;
   onStartEdit: () => void;
+  onGuidedEdit: (scenario: StoredScenarioParameters) => void;
   onDownload: () => void;
   onCancelEdit: () => void;
   onSaveEdit: () => void;
@@ -860,13 +877,12 @@ function ScenarioDetailRow({
             </dl>
           </div>
           <div>
-            <p className="text-[12px] font-semibold uppercase tracking-wider text-[var(--cns-text-secondary)]">
-              Nội dung JSON
-            </p>
+            <details><summary className="cursor-pointer text-sm">Nội dung JSON</summary>
             <pre className="cns-scrollbar mt-2 max-h-64 overflow-auto rounded-[8px] border border-[var(--cns-border-subtle)] bg-[var(--cns-surface-card-subtle)] p-3 font-mono text-[11px] leading-relaxed text-[var(--cns-text-secondary)]">
               {JSON.stringify(scenario.definition, null, 2)}
-            </pre>
+            </pre></details>
             <div className="mt-3 flex flex-wrap gap-2">
+              <Button variant="primary" size="sm" disabled={busy} onClick={() => onGuidedEdit(scenario)}>Sửa từng bước</Button>
               <Button size="sm" disabled={busy} onClick={onStartEdit}><PencilSimple aria-hidden size={15} />Sửa nhanh</Button>
               <Button size="sm" disabled={busy} onClick={onDownload}><DownloadSimple aria-hidden size={15} />Tải JSON</Button>
             </div>

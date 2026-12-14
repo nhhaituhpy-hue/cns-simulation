@@ -256,7 +256,7 @@ describe("server-authoritative scenario edits", () => {
     const pending = store.getState().updateScenario(source.id, {title: "Do not save"});
     await expect(Promise.resolve(pending)).rejects.toThrow("Kịch bản đã thay đổi");
     expect(store.getState().scenarios).toEqual([source]);
-    expect(JSON.parse(String(fetcher.mock.calls[0][1]?.body))).toMatchObject({expectedRevision: 1});
+    expect(JSON.parse(String(fetcher.mock.calls[0][1]?.body))).toMatchObject({expectedRevision: 1,guidedSource:true});
   });
   it("stores the returned canonical revision only after the server accepts", async () => {
     const source = { ...DEFAULT_SCENARIOS[0], revision: 1 };

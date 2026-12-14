@@ -8,7 +8,6 @@ import { Trash } from "@phosphor-icons/react/dist/csr/Trash";
 import { WarningCircle } from "@phosphor-icons/react/dist/csr/WarningCircle";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { AiScenarioDialog } from "@/components/scenario/ai-scenario-dialog";
 import { DeleteScenarioDialog } from "@/components/admin/delete-scenario-dialog";
 import { AdsbScenarioLibraryPanel, AdsbScenarioLibraryCells } from "@/components/scenario/adsb-scenario-library-panel";
 import { ScenarioLibraryColumnHeading, ScenarioLibraryStatus } from "@/components/scenario/scenario-library-controls";
@@ -42,15 +41,6 @@ export function AdsbAdminDashboard() {
   const deleteScenario = useScenarioStore((state) => state.deleteScenario);
   const [scenarioToDelete, setScenarioToDelete] = useState<Scenario | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
-  const [sourceRefreshKey, setSourceRefreshKey] = useState(0);
-
-  function refreshAiScenarioSources() {
-    // hydrate intentionally short-circuits after its first load; invalidate that guard.
-    useScenarioStore.setState({ isHydrated: false });
-    hydrate();
-    setSourceRefreshKey((value) => value + 1);
-  }
-
   useEffect(() => {
     hydrate();
   }, [hydrate]);
@@ -133,8 +123,8 @@ export function AdsbAdminDashboard() {
       ) : null}
 
       {/* Scenario Library Distribution Controls */}
-      <AiScenarioDialog moduleId="ads-b" onCompleted={refreshAiScenarioSources} />
-      <AdsbScenarioLibraryPanel refreshKey={sourceRefreshKey} legacyScenarioIds={scenarios.map(s => s.id)}>
+      <section aria-label="Tạo kịch bản"><ButtonLink href="/authoring/ads-b/create" variant="primary">Tạo kịch bản</ButtonLink></section>
+      <AdsbScenarioLibraryPanel legacyScenarioIds={scenarios.map(s => s.id)}>
 
       {/* Scenarios Table Section */}
       <section aria-labelledby="scenario-list-title" className="space-y-4 pt-2">
@@ -186,7 +176,7 @@ export function AdsbAdminDashboard() {
                     </td>
                     <td className="px-4 py-3.5 align-middle">
                       <h3 className="text-[14px] font-semibold text-[var(--cns-text-primary)] leading-snug">
-                        {scenario.title}
+                        <Link className="text-sky-800 underline-offset-4 hover:underline" href={`/authoring/ads-b/edit?id=${encodeURIComponent(scenario.id)}`}>{scenario.title}</Link>
                       </h3>
                       {scenario.description ? (
                         <p className="mt-0.5 line-clamp-1 text-[12px] leading-relaxed text-[var(--cns-text-secondary)]">

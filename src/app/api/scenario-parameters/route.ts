@@ -225,6 +225,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Không có quyền sửa kịch bản này." }, { status: 403 });
     }
 
+    if (body.expectedRowId !== undefined && (!existing || body.expectedRowId !== existing.id)) {
+      return NextResponse.json({ error: "Kịch bản đã bị xóa hoặc thay thế. Hãy tải lại danh sách." }, { status: 409 });
+    }
     let result = null;
     if (existing) {
       if (!isExpectedRevision(body.expectedRevision)) {

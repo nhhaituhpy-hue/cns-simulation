@@ -11,11 +11,6 @@
 - **Hero trang chủ**: ảnh trôi chậm kiểu điện ảnh, cụm chữ vào theo cascade, vệt quét radar qua lưới; toàn bộ CSS-only, gate `prefers-reduced-motion` và giữ nguyên bố cục tĩnh khi tắt chuyển động.
 - **Chân trang**: `AppFooter` mới trong AppShell — brand ATTECH, nhóm liên kết Điều hướng/Không gian làm việc theo vai trò đăng nhập (khách không thấy liên kết private), theme theo route, ẩn khi in và không render ở `/login`.
 
-## Giao diện tạo kịch bản — tương phản
-
-- Đồng bộ màu chữ, nền và viền của các nút trong bộ tạo kịch bản AI/thủ công với hiệu ứng nút console. Các nút **Mô tả tình huống**, **Tiếp tục** bản nháp và **AI soạn kịch bản** vẫn đọc rõ khi hiển thị; trạng thái chưa thể bấm dùng nền xám và giữ nguyên điều kiện kích hoạt.
-- Tăng độ rõ của viền ô nhập, ô chọn thư viện và chữ trạng thái trong bảng Kịch bản; không thay đổi luồng lưu hay công bố.
-
 ## Rà soát tương phản trên các màn hình chính
 
 - Tăng tương phản nhãn độ khó, bộ đếm, ô tìm kiếm và cảnh báo tải dữ liệu ở Kịch bản/Ôn tập; giữ chữ dễ đọc trên nút tạo kỳ thi, cấp mã và vào phiên thi cả khi chưa thể bấm.
@@ -67,7 +62,6 @@ Trên desktop, nút **Phần mềm khai thác** hiện con trỏ bàn tay khi c�
 
 - Worker Dokploy sử dụng `CNS_AI_BASE_URL=https://gw.cnsvn.com/v1` và `CNS_AI_MODEL=gpt-6.2-sol`. `CNS_AI_API_KEY` là key riêng của worker, không đặt ở web/Git. Các URL cũ vẫn được nhận để tương thích; fallback trong mã khi thiếu ENV không đổi.
 - Giữ kiểm tra URL chính xác, không theo redirect, yêu cầu JSON và `reasoning_effort: low`. Test bao phủ gửi đúng model/URL, chuẩn hóa một dấu `/` cuối và chặn URL giả mạo trước khi gọi mạng.
-- Ghi đúng tên gateway trong kết quả tạo kịch bản. Khi nhận job, worker ghi model đã cấu hình cho lượt xử lý thay cho giá trị dự kiến từ web. Có model trong lượt lỗi không đồng nghĩa provider đã nhận request.
 
 ## Sơ đồ khối — đường tín hiệu và hiển thị trên màn hình nhỏ
 
@@ -166,7 +160,7 @@ Trên desktop, nút **Phần mềm khai thác** hiện con trỏ bàn tay khi c�
 - Monitor General phân loại **Primary/Secondary là mức cảnh báo**, không phải Monitor 1/2. Primary đỏ, Secondary vàng; AND cần hai CCA báo **cùng nguồn**, OR cần một CCA. Timer shutdown/No Ident/Continuous Ident chạy từ clock của PMDT đang mở; bỏ qua thời gian Bypass, reset khi Apply lại, chuyển máy dự phòng hoặc shutdown nếu không có máy khả dụng. Clock dừng trong Ôn tập đang tải, đang nộp hoặc đã nộp; không đổi configuration/evidence sau khi bài bị khóa. Công suất Transmitter Data không còn phụ thuộc calibration MON1.
 - Monitor 1/2 có **12 Integral + 3 Standby + 5 Test Generator/Certification mỗi MON** theo Figure 3-44. Standby đo TX trên Load; hiệu chỉnh TG chỉ đổi đường thử đúng MON, không đổi nguồn phát. Các ô blank của manual giữ blank, không tạo tham số power/frequency TG giả.
 - Keyer được chỉnh thật và có projection số trạng thái/đầu vào/đầu ra trong Transmitter Data. Stimulus external signal/contact/decoded-ident/shutdown-cause là quan sát runtime riêng của giám khảo, không ghi profile và không cho học viên sửa. Bắt đầu/khởi động lại, Apply Scenario hoặc Restore Scenario xóa stimulus của cả hai TX trong cùng cập nhật baseline; ô nhập stimulus đang mở cũng reset theo run mới, không giữ mã ident từ lượt trước. Thiếu tín hiệu quan sát không đồng nghĩa mất tín hiệu; shutdown/restart chỉ hiển thị **request**, không giả lập waveform, thời gian phát hiện hoặc tự khởi động RF chưa được xác minh.
-- Scenario Parameters và trình tạo AI có **Giá trị cấu hình bắt buộc** từ catalog kiểu đúng: Nominal, toàn bộ offsets/scales, monitor limits/timers/routing/antennas, Integral/Standby/TG calibration và TG setup. `successCriteria.configurationValues` tùy chọn giữ schema v1 và snapshot cũ; `change-applied` cần chuỗi Apply đúng field/baseline/running, timestamp/sequence và scope module/kịch bản/run ID được gắn ngay khi thao tác. Technical grading và feedback dùng chung proof; trạng thái cuối đúng hoặc nhãn Apply chung không đủ. Lượt mới/Restore xóa proof cũ và thời gian bảo vệ tích lũy; reload chỉ khôi phục run đã lưu đúng scope. AI replay kiểm cả điều kiện cho phép thao tác native và giữ mọi yêu cầu khi rút gọn DTO review.
+- Scenario Parameters và trình soạn từng bước có **Giá trị cấu hình bắt buộc** từ catalog kiểu đúng: Nominal, toàn bộ offsets/scales, monitor limits/timers/routing/antennas, Integral/Standby/TG calibration và TG setup. `successCriteria.configurationValues` tùy chọn giữ schema v1 và snapshot cũ; `change-applied` cần chuỗi Apply đúng field/baseline/running, timestamp/sequence và scope module/kịch bản/run ID được gắn ngay khi thao tác. Technical grading và feedback dùng chung proof; trạng thái cuối đúng hoặc nhãn Apply chung không đủ. Lượt mới/Restore xóa proof cũ và thời gian bảo vệ tích lũy; reload chỉ khôi phục run đã lưu đúng scope. AI replay kiểm cả điều kiện cho phép thao tác native và giữ mọi yêu cầu khi rút gọn DTO review.
 - **Giới hạn công khai:** 8 calibration offsets (%/dB) và 3 TG setup (Ident Control, Audio Modulation/Frequency) chỉnh/lưu/đọc được nhưng **stored-only** vì chưa có hàm detector/hiệu chỉnh được nguồn xác minh. Không cộng % vào W hoặc dB vào VSWR; không gọi setting readback là khôi phục RF. UI, form và capability AI đều mang notice. Các công thức huấn luyện hiện có không phải chứng nhận đặc tính hãng.
 - Profile cũ và tab còn mở dùng representation legacy; client mới thương lượng `X-CNS-Simulator-Config-DTO`. PUT của tab cũ giữ các extension không nhìn thấy trong transaction có khóa dòng/revision, không xóa ngầm cấu hình mới. Đường POST/PUT/GET được kiểm qua PostgreSQL cô lập, gồm JSONB history, revision cạnh tranh và bảo toàn backup; không dựa riêng vào DB mock. Không migration hoặc sửa publication đã xuất bản.
 - Build/test/Chromium có cửa sổ chạy trên **instabox-ci, box 1, Node 24.22.1**. Kiểm thử theo từng ô gồm handler thật, draft/Apply/discard/reset, TX/MON isolation, guards và desktop/mobile; harness dùng fixture auth/route riêng, không thay thế QA đăng nhập production. Evidence CI/release được lưu riêng, manual không vào Git/image. Xem [hợp đồng cấu hình](docs/simulators/dvor-1150a-configuration-requirements.md).
@@ -218,37 +212,23 @@ Trên desktop, nút **Phần mềm khai thác** hiện con trỏ bàn tay khi c�
 
 - Bỏ bảng “Cài đặt thư viện” riêng; từng dòng bảng Kịch bản có hai cột gọn **Ôn tập** và **Kiểm tra**, checkbox tiêu đề chọn tất cả có tooltip/nhãn hỗ trợ truy cập. Có thể chọn một hoặc cả hai. ADS-B ánh xạ ID legacy sang UUID nguồn canonical, không gửi nhầm ID hiển thị.
 - Tích/bỏ tích hoặc chọn tất cả tự lưu ngay bằng delta `PATCH`, không nút Apply. Chỉ thêm/gỡ các ID vừa chọn; giữ nguyên membership, định nghĩa, rubric và assignment của bài đã xuất bản khác, kể cả nguồn đã lưu trữ. Khóa thao tác khi đang tải/lưu, gửi revision thư viện, đọc lại server sau lưu và phục hồi trạng thái thực khi lỗi/xung đột; không tự retry ghi khi kết quả mạng chưa rõ.
-- Chỉ giữ **Tạo kịch bản bằng AI** ở vùng tạo bài, bỏ nút Thêm/tạo thủ công bên cạnh và nút tạo lặp ở ADS-B trống. Cột **Thao tác** chỉ có hai icon SVG **mở simulator** và **xóa**, không chữ; giữ tooltip, aria-label và xác nhận xóa. Bấm tên bài ở bảng native để mở chi tiết, sửa nhanh hoặc tải JSON; ADS-B mở đúng QCMS của bài đã chọn thay vì lab độc lập. Bảng cuộn ngang trong khung trên mobile.
 
 ## Sửa tương phản ô đăng nhập
 
 - Hai ô tài khoản/mật khẩu dùng nền trắng đục, chữ và con trỏ màu xanh đen; màu ký tự, dấu che mật khẩu và WebKit text fill không còn phụ thuộc theme của trang. Icon và nút hiện/ẩn mật khẩu dùng màu tối, focus viền xanh rõ.
 - Chỉ đổi giao diện input; giữ nguyên autocomplete, che/hiện mật khẩu và luồng xác thực.
 
-## Tạo kịch bản bằng AI — trình hướng dẫn từng bước
+## Tạo và sửa kịch bản theo từng bước
 
-- Từ trang **Kịch bản** của sáu thiết bị, chọn **Tạo kịch bản bằng AI** rồi chọn **Tải tài liệu** hoặc **Mô tả tình huống** trước khi mở modal. Mặc định native chỉ làm nền nội bộ; các editor/đường dẫn tạo thủ công chuyên biệt vẫn giữ nguyên, không đặt nút tạo thứ hai tại danh sách.
-- AI đối chiếu tài liệu đúng thiết bị, dựng **tình huống, triệu chứng, nguyên nhân, đáp án xử lý và rubric có phiên bản**. Các giá trị huấn luyện chưa có trong manual được ghi rõ là giả định mô phỏng, không phải giới hạn của hãng. Nguồn `reference-only` không được trình bày như tài liệu hãng.
-- Native compiler kiểm tra schema, guard, thao tác và kết quả khôi phục; không chấp nhận chỉ đổi tên preset hoặc tắt/bypass cảnh báo thay cho sửa cấu hình. ADS-B/MOPIENS kiểm chứng theo phạm vi native action/config replay; không suy ra đã sửa phần cứng hay GPS khi engine chưa mô phỏng được.
-- **Xem thử** hiển thị triệu chứng, đáp án từng bước, tiêu chí đạt và quote nguyên văn kèm trang/mục, SHA-256. **Chỉnh sửa nâng cao** mở form native khi cần; đổi cấu hình hoặc mục tiêu làm mất hiệu lực bản kiểm chứng cũ, phải yêu cầu soạn lại trước khi lưu.
-- Modal ba cột `1 : 2 : 1` ở desktop, xếp một cột trên mobile; nút chọn tệp tách khỏi khung trạng thái. Hủy hộp chọn tệp không đóng modal. Mở modal không tự tạo thêm nháp.
-- Có **Lưu nháp**, tiếp tục bản nháp và retry dùng lại tài liệu trên server. Phản hồi chỉ giải thích không trở thành proposal chặn thao tác. Khi AI đang xử lý và có chỉnh sửa chưa lưu, người dùng chọn giữ bản chỉnh hoặc bỏ riêng phần chưa lưu để đóng; bản nháp/công việc server không bị xóa âm thầm.
-- **Lưu kịch bản** chỉ ghi nguồn chưa xuất bản sau kiểm chứng và xác nhận; không tự Apply vào simulator, không phân Ôn tập/Kỳ thi. ADS-B ghi canonical/legacy nguyên tử và giữ rubric sau đồng bộ. Sau lưu có **Tải JSON đầy đủ** và **Mở trong simulator**.
-- Native schema của DVOR1150/DVOR1150A/DME1119A, MOPIENS và ADS-B vẫn riêng biệt. Không tạo RF physics, phần cứng, lệnh hoặc bằng chứng thao tác thay học viên. Giám khảo kiểm tra bài trước khi xuất bản.
-- Durable sessions/analysis dùng **0016_ai_authoring_sessions.sql**; rubric/snapshot/nhận xét tự động bổ sung **0017_scenario_blueprints_feedback.sql**. Queue generation cũ và lịch sử nháp giữ tương thích. API kiểm tra admin/ownership/quota/idempotency/revision; worker có lease/fencing và kiểm tra lại quyền khi hoàn tất.
-- File riêng tư tối đa 5 tệp, 10 MiB/tệp, tổng 25 MiB; PDF tối đa 200 trang, scan cần OCR. Parser giữ ZIP/local-central/CRC/overlap checks, XML budgets, tiến trình con credential-free heap192MiB/RSS watchdog256MiB/timeout30s. Không nới guard để nhận Word mẫu.
-- Corpus trích xuất riêng giữ SHA-256, nhãn trang/mục và quote nguyên văn. Chapter chứa credential chỉ được dùng qua excerpt an toàn có ranh giới; vùng credential/lân cận bị loại, key material không xác định ranh giới làm cả segment bị loại. Tài liệu upload cũng được lọc trước blueprint/baseline/guidance: bỏ nguyên đoạn có nhãn credential kể cả giá trị xuống dòng, đồng thời từ chối citation đó ở compiler. Tên/mục/đoạn chỉ rõ model khác không được dùng làm bằng chứng cho thiết bị hiện tại; tài liệu nhiều thiết bị cần đoạn cục bộ đúng model. Không đưa manual riêng tư vào Git/public assets.
-- AI/provider chỉ hỗ trợ trong phạm vi đã kiểm chứng; thiếu manual, mục tiêu mơ hồ hoặc tình huống ngoài engine phải yêu cầu bổ sung/báo rõ. Không tự đổi nguồn cũ, default hệ thống, điểm thi, n8n hoặc keys.
-- Release gate: Node24 lint/typecheck/full suite, PostgreSQL17 cô lập, worker/Next build, native six-module payload probes và review exact candidate; backup/restore/rehearsal trước migration. GitHub CI vẫn **manual-only**. Không coi fixture browser hay health endpoint là bằng chứng toàn luồng production.
-
-### Tái tạo mẫu Word
-
-Dùng `scripts/export-ai-authoring-forms.mts` để xuất projection baseline của các form và `scripts/generate-ai-authoring-templates.py` (python-docx) để tạo sáu tệp. Lệnh ở đầu script export. Intermediate manifest không được publish; giữ nguyên guard của production extractor. Không sửa thủ công bounds/default riêng trong generator.
+- Ở **Kịch bản**, chọn thiết bị → **Tạo kịch bản**. Để sửa, bấm tên bài → **Sửa từng bước**; vẫn có **Sửa nhanh** và tải JSON. Lưu nguồn không tự thay đổi thư viện Ôn tập/Kiểm tra, bài thi đã cấp hay kết quả đã nộp. Bản sửa kiểm tra đúng dòng và phiên bản, không tự tạo lại bài đã bị xoá.
+- DVOR 1150, DVOR 1150A, DME 1119A, DVOR 220 và DME 320 dùng bốn bước **Đề bài → Trạng thái ban đầu → Đáp án & chấm điểm → Xem lại**. Có thể bắt đầu từ cấu hình chuẩn hoặc mẫu của đúng simulator. Trình soạn ưu tiên tham số khác cấu hình gốc, gợi ý giá trị đích ở các thiết bị hỗ trợ, kiểm tra trước khi lưu. Mốc gợi ý thuộc cấu hình mô phỏng, không thay thế tài liệu hãng. Xem trước không chứng minh đã thực hiện được mọi lời giải.
+- Ba thiết bị SELEX hỗ trợ **Chỉ PMDT** (không cần xác nhận phần cứng) và **PMDT + phần cứng** (phải chọn màn hình cần kiểm tra và vị trí lỗi trong danh mục thiết bị). Thí sinh thực hiện các yêu cầu trên PMDT rồi chọn đúng khối trên sơ đồ/tủ khi đề yêu cầu. Giám khảo đối chiếu tiêu chí bắt buộc, minh chứng và vị trí đã chọn; trạng thái khôi phục chỉ để tham khảo nếu phải thay khối. MOPIENS giữ luồng phần mềm. ADS-B có liên kết tạo/sửa vào trình soạn 5 bước với gợi ý theo cảm biến, vai trò, chuỗi thao tác và phần cứng tuỳ chọn.
+- Không sử dụng AI khi soạn. Các API `scenario-jobs` và `scenario-authoring` trước đây trả HTTP 410. Worker không nhận tác vụ tạo/phân tích kịch bản, vẫn xử lý gợi ý Ôn tập và nhận xét bài làm. Không xoá dữ liệu lịch sử. Không cần migration mới.
+- Kiểm thử: `tests/components/guided-*` kiểm tra tạo, sửa, đổi chế độ, quyền chỉnh giá trị dùng chung, lỗi phiên bản, kiểm tra và mở lại các mẫu. Các suite `tests/scenario-exams`, `tests/components/selex-practice-workspace*`, `tests/api/ai-scenario-retirement*` kiểm tra minh chứng, trình bày và đóng API cũ.
 
 ### Kho tài liệu tham chiếu riêng tư cho hướng dẫn từng bước (`CNS_AI_KNOWLEDGE_DIR`)
 
 - Dùng `scripts/build-device-knowledge.mjs /absolute/sources.json /absolute/new-private-directory` để trích text layer theo trang (PDF/DOCX/MD) từ các tài liệu kỹ thuật gốc kèm SHA-256 gốc, SHA-256 từng đoạn và số trang PDF. Không đóng gói các tài liệu bản quyền vào Git hoặc public assets.
-- Worker đọc corpus trong hướng dẫn và dựng blueprint từ mô tả/tài liệu, qua `src/lib/ai/knowledge/retrieve.ts` và `context.ts`; kho này không tự thay baseline hay điểm. Thiếu cấu hình/toàn vẹn sai thì dựng bài mới phải báo thiếu nguồn an toàn, không tự bịa đáp án. Guidance cũ vẫn có thể trả giải thích theo phạm vi native.
 
 ### AI nhận xét bài làm trong Ôn tập và Chấm bài của Giám khảo
 

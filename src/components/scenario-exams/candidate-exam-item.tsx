@@ -6,6 +6,7 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ExamPageFrame, primaryButtonClassName, secondaryButtonClassName, textareaClassName } from "@/components/exams/shared";
+import { selexScenarioTask } from "@/lib/selex-scenario-task";
 import { getScenarioParametersModule } from "@/lib/scenario-parameters";
 import type { CandidateScenarioExamItem, ScenarioExamAnswer } from "@/lib/scenario-exams/types";
 import { CandidateExamTimer, useScenarioExamExpiration, useScenarioExamRemainingTime } from "./candidate-exam-timer";
@@ -97,6 +98,7 @@ export function CandidateExamItem({ item }: { item: CandidateScenarioExamItem })
     setAnswer(next);
     try { cacheCandidateAnswer(item.sessionId, item.id, next); } catch { /* Server save is still available. */ }
   }
+  const task = selexScenarioTask(item.moduleId, "diagnosis" in item.definition && item.definition.diagnosis?.disposition === "replace-module");
   const moduleLabel = getScenarioParametersModule(item.moduleId)?.label ?? item.moduleId;
   return (
     <div className="grid gap-4 pb-6">
@@ -107,6 +109,7 @@ export function CandidateExamItem({ item }: { item: CandidateScenarioExamItem })
             <p className="mt-3 text-xs text-[var(--text-secondary)]">{item.examName} · {item.candidateName} · {item.candidateUnit}</p>
             <h1 className="mt-1 text-xl font-bold text-[var(--text-primary)]">{moduleLabel} · {item.scenarioName}</h1>
             {item.definition.description ? <p className="mt-2 max-w-4xl text-sm text-[var(--text-secondary)]">{item.definition.description}</p> : null}
+            {task ? <p className="mt-2 text-sm font-semibold text-[var(--text-primary)]">{task}</p> : null}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <CandidateExamTimer remaining={remaining} />

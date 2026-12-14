@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useRef, type ReactNode } from "react";
+import { selexScenarioTask } from "@/lib/selex-scenario-task";
 import Link from "next/link";
 import type { ScenarioParametersModuleId } from "@/lib/scenario-parameters";
 import { usePracticeSubmission } from "./attempt-feedback-client";
@@ -40,6 +41,7 @@ export function PracticeWorkspace({ enabled = true, ...props }: PracticeWorkspac
     return () => document.removeEventListener("keydown", stopNativeHotkey, true);
   }, [enabled, locked]);
   const scenario = props.scenario;
+  const task = selexScenarioTask(props.moduleId, Boolean(props.hardware));
   return <LockedContext.Provider value={locked}>
     <div ref={rootRef} className={active ? styles.workspace : styles.inactive} data-practice-workspace={active ? props.moduleId : undefined} data-locked={locked ? "true" : undefined}
       onKeyDownCapture={event => {
@@ -54,7 +56,7 @@ export function PracticeWorkspace({ enabled = true, ...props }: PracticeWorkspac
         {scenario.difficulty ? <span className={styles.badge}>{({ basic: "Cơ bản", intermediate: "Trung bình", advanced: "Nâng cao", easy: "Cơ bản", medium: "Trung bình", hard: "Nâng cao" } as Record<string, string>)[scenario.difficulty] ?? scenario.difficulty}</span> : null}
         <h2>Mô tả tình huống</h2>
         <p className={styles.situation}>{scenario.description || "Thực hiện kiểm tra và xử lý tình huống trên simulator."}</p>
-        <div className={styles.note}>Thao tác trên thiết bị ở giữa. Khi hoàn tất, nộp bài một lần để hệ thống đối chiếu barem và tự hiển thị đánh giá.</div>
+        <div className={styles.note}>{task ?? "Thao tác trên thiết bị ở giữa. Khi hoàn tất, nộp bài một lần để hệ thống đối chiếu barem và tự hiển thị đánh giá."}</div>
       </section> : null}
       <div className={active ? styles.center : styles.inactive} data-practice-center={enabled ? "true" : undefined} role={active ? "region" : undefined} aria-label={active ? "Simulator thao tác" : undefined} inert={locked || undefined}>
         <div className={active ? styles.nativeSurface : styles.inactive}>{props.children}</div>
@@ -62,8 +64,10 @@ export function PracticeWorkspace({ enabled = true, ...props }: PracticeWorkspac
       {active && scenario ? <aside aria-label="Trợ giúp và nộp bài" data-practice-assistant className={styles.assistant}>
         <div className={styles.hints}><PracticeAiHints moduleId={props.moduleId} scenarioId={scenario.id} libraryMembershipId={scenario.membershipId} attemptKey={props.attemptKey} getPayload={props.getPayload} disabled={locked} /></div>
         <div className={styles.actions}>
-          <button type="button" onClick={props.hardware?.onOpen} disabled={locked || !props.hardware?.available || !props.hardware.onOpen} className={styles.hardware}>Bước 2 · Xác định phần cứng</button>
-          {props.hardware?.reason ? <p className={styles.help}>{props.hardware.reason}</p> : !props.hardware ? <p className={styles.help}>Kịch bản này chưa hỗ trợ bước xác định phần cứng.</p> : null}
+          {!task || props.hardware ? <>
+            <button type="button" onClick={props.hardware?.onOpen} disabled={locked || !props.hardware?.available || !props.hardware.onOpen} className={styles.hardware}>Bước 2 · Xác định phần cứng</button>
+            {props.hardware?.reason ? <p className={styles.help}>{props.hardware.reason}</p> : !props.hardware ? <p className={styles.help}>Kịch bản này chưa hỗ trợ bước xác định phần cứng.</p> : null}
+          </> : null}
           <p className={styles.help}>{submission.submissionId ? "Bài đã được lưu. Nhận xét tự cập nhật bên dưới." : "Nộp bài để AI diễn giải kết quả đối chiếu thao tác với barem đã công bố."}</p>
           <PracticeAiFeedbackButton moduleId={props.moduleId} scenarioId={scenario.id} scenarioName={scenario.name} attemptKey={props.attemptKey} getPayload={props.getPayload} onRestart={props.onRestart} submission={submission} buttonClassName={styles.submit} />
         </div>

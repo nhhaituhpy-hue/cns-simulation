@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { expect, it } from "vitest";
-import { createDefaultDvor1150aScenarioDefinition, evaluateDvor1150aScenario, previewDvor1150aScenario } from "@/lib/dvor1150a/scenario";
+import { createMonitor1CalibrationScenario, createDefaultDvor1150aScenarioDefinition, evaluateDvor1150aScenario, previewDvor1150aScenario } from "@/lib/dvor1150a/scenario";
 import { buildDvor1150aSnapshot } from "@/lib/dvor1150a/engine";
 import { createVorPmdtStore } from "@/stores/vor-pmdt-store";
 import { evaluateScenarioExamResult } from "@/lib/scenario-exams/evaluation";
@@ -20,6 +20,27 @@ function payload(store: ReturnType<typeof createVorPmdtStore>) {
   const state = store.getState();
   return { checkpoint: { config: state.config, configDraft: state.configDraft, configDirty: state.configDirty, scenarioId:state.scenario.scenarioId, scenarioRunId:state.scenario.runId, scenarioStartedAt:state.scenario.startedAt }, actionHistory: state.actionHistory, evidenceStats: state.evidenceStats };
 }
+
+it("solves an exact-only PMDT exercise with diagnosis checkpoints and native Apply", () => {
+  const { definition, store } = fixture();
+  definition.diagnosis = createMonitor1CalibrationScenario().diagnosis!;
+  definition.successCriteria.requireActiveTransmitter = false;
+  definition.successCriteria.requireIntegralMonitorNormal = false;
+  definition.successCriteria.requireMonitorBypassCleared = false;
+  definition.successCriteria.requireNoSidebandVswrAlarm = false;
+  expect(store.getState().startReviewScenario(definition)).toBe(true);
+  store.getState().openView("monitor-data", "monitor-integral", ["Monitor"], "Integral");
+  store.getState().openView("monitor-config", "monitor-1-offsets", ["Monitor"], "Offsets");
+  store.getState().openView("diagnostics", "diagnostics-power-up", ["Diagnostics"], "Power Up");
+  store.getState().setConfigValue("monitor.timers.shutdown", 2);
+  expect(store.getState().applyConfigChanges()).toBe(true);
+  const saved = { ...payload(store), attemptEvents: store.getState().attemptEvents };
+  const result = evaluateScenarioExamResult("dvor-1150a", definition, saved);
+  expect(result.checks.length).toBeGreaterThan(0);
+  expect(result.checks.every(check => check.passed)).toBe(true);
+  expect(result.solved).toBe(true);
+  expect(evaluateScenarioExamResult("dvor-1150a", definition, { ...saved, attemptEvents: [] }).solved).toBe(false);
+});
 
 it("does not equate a draft, config-apply label or final configuration with evidence of changing the required field", () => {
   const { definition, store } = fixture();

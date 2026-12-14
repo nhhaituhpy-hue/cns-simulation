@@ -236,6 +236,13 @@ export function ScenarioWizardForm({
             {currentStep === 4 ? "Xây dựng đáp án thao tác" : null}
             {currentStep === 5 ? "Kịch bản sự cố phần cứng" : null}
           </h2>
+          <p className="mt-2 text-sm text-sky-900">Gợi ý: {[
+            "Mô tả triệu chứng đang thấy, không nêu đáp án.",
+            "Chọn cảm biến cần xử lý rồi đặt trạng thái ban đầu.",
+            "Chọn vai trò phù hợp với các lệnh cần thực hiện.",
+            `Ghi lại chuỗi thao tác cho Sensor ${targetSensor?.sensorLabel ?? ""} với vai trò ${draft.targetLoginUser}.`,
+            `Đã ghi ${draft.expectedActions.length} thao tác. ${draft.hardwareFault ? "Kiểm tra lại linh kiện cần xác định." : "Chỉ bật phần cứng nếu thí sinh phải chỉ ra linh kiện lỗi."}`,
+          ][currentStep - 1]}</p>
         </header>
 
         {currentStep === 1 ? (

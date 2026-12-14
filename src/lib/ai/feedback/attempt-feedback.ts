@@ -2,7 +2,7 @@ import { presentPmdtResult } from "@/lib/exams/result-presentation";
 import { gradeActions } from "@/lib/grading";
 import { isScenarioParametersModuleId, parseScenarioParameters, type ScenarioParametersModuleId } from "@/lib/scenario-parameters";
 import { evaluateScenarioExamResult } from "@/lib/scenario-exams/evaluation";
-import { presentExamHardwareEvidence } from "@/lib/scenario-exams/hardware-presentation";
+import { presentExamHardwareEvidence, selexReferenceCriterionIds } from "@/lib/scenario-exams/hardware-presentation";
 import { isRecord, sanitizeScenarioExamPayload } from "@/lib/scenario-exams/results";
 import type { ScenarioExamReviewSubject } from "@/lib/scenario-exams/types";
 import type { RecordedAction } from "@/lib/types";
@@ -83,7 +83,9 @@ export function analyzeAttemptEvidence(
   const redundantOrWrongAdjustments: string[] = [];
   const nextSteps: string[] = [];
 
-  for (const check of technical.checks) {
+  const referenceIds = selexReferenceCriterionIds(moduleId, definition);
+  const requiredChecks = technical.checks.filter(check => !referenceIds.includes(check.id));
+  for (const check of requiredChecks) {
     const detail = check.detail ? ` (${check.detail})` : "";
     if (check.passed) {
       whatToAchieve.push(`[Đã đạt] ${check.label}${detail}`);
@@ -237,7 +239,7 @@ export function analyzeAttemptEvidence(
     ? redundantOrWrongAdjustments.length > 0
       ? `Bài làm đã đạt trạng thái SOLVED cho kịch bản "${definition.name}", tuy nhiên vẫn còn ${redundantOrWrongAdjustments.length} thao tác thừa hoặc lưu ý cần rút kinh nghiệm.`
       : `Bài làm đã hoàn thành chính xác các tiêu chí để SOLVE kịch bản "${definition.name}".`
-    : `Bài làm kịch bản "${definition.name}" hiện ở trạng thái ${technical.status === "IN_PROGRESS" ? "ĐANG THỰC HIỆN (chưa SOLVED)" : "CHƯA ĐỦ DỮ LIỆU"}. Đã đạt ${technical.checks.filter(c => c.passed).length}/${technical.checks.length} tiêu chí kỹ thuật.`;
+    : `Bài làm kịch bản "${definition.name}" hiện ở trạng thái ${technical.status === "IN_PROGRESS" ? "ĐANG THỰC HIỆN (chưa SOLVED)" : "CHƯA ĐỦ DỮ LIỆU"}. Đã đạt ${requiredChecks.filter(c => c.passed).length}/${requiredChecks.length} tiêu chí kỹ thuật.`;
 
   const summary = stepAssessment
     ? `Đã xác minh ${stepAssessment.correct}/${stepAssessment.totalRequiredSteps} bước bắt buộc theo rubric. ${technicalSummary}`

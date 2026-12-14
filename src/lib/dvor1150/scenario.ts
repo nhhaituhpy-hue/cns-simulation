@@ -673,9 +673,6 @@ export function evaluateDvor1150Scenario(
     }] : []),
   ];
   const diagnosis = definition.diagnosis;
-  // Keep direct engine callers and legacy tests compatible. The two-stage
-  // contract becomes active when the PMDT/student workflow supplies evidence.
-  const twoStageEnabled = Boolean(diagnosis && Object.keys(evidence).length > 0);
   const visitedViews = new Set(evidence.visitedViewIds ?? []);
   const acceptedActions = new Set(evidence.acceptedActionControlIds ?? []);
   const pmdtChecks = diagnosis?.pmdtCheckpoints.map((checkpoint) => ({
@@ -703,32 +700,23 @@ export function evaluateDvor1150Scenario(
     missingKeys,
     extraKeys,
   };
-  const hardwareComplete = !twoStageEnabled
-    ? true
-    : diagnosis
-    ? diagnosis.disposition === "software-adjustment"
-      ? selectedKeys.length === 0 && evidence.hardwareDispositionConfirmed === true
-      : hardware.exactMatch
-    : true;
+  const requiresHardware = diagnosis?.disposition === "replace-module";
+  const hardwareComplete = !requiresHardware || (expectedKeys.length > 0 && hardware.exactMatch);
   const baselineComplete = baselineChecks.length > 0 && baselineChecks.every((check) => check.passed);
-  const pmdtComplete = !twoStageEnabled
-    ? baselineComplete
-    : diagnosis
+  const pmdtComplete = diagnosis
     ? pmdtChecks.every((check) => check.passed)
       && actionChecks.every((check) => check.passed)
       && (diagnosis.disposition === "replace-module" || baselineComplete)
     : baselineComplete;
   const checks = [
     ...baselineChecks,
-    ...(twoStageEnabled ? pmdtChecks : []),
-    ...(twoStageEnabled ? actionChecks : []),
-    ...(twoStageEnabled && diagnosis ? [{
+    ...pmdtChecks,
+    ...actionChecks,
+    ...(requiresHardware ? [{
       id: "hardware-selection",
-      label: diagnosis.disposition === "software-adjustment" ? "Hardware replacement" : "Hardware block selection",
+      label: "Hardware block selection",
       passed: hardwareComplete,
-      detail: diagnosis.disposition === "software-adjustment"
-        ? (hardwareComplete ? "No hardware replacement selected" : "Không được chọn phần cứng cho lỗi phần mềm")
-        : (hardwareComplete ? "Đúng occurrence" : "Chưa khớp block/occurrence đáp án"),
+      detail: hardwareComplete ? "Đúng khối/card và vị trí" : "Chưa khớp khối/card hoặc vị trí",
     }] : []),
   ];
   const protectedChanges = currentConfiguration
@@ -736,11 +724,7 @@ export function evaluateDvor1150Scenario(
     : [];
   const blockers = protectedChanges.map((change) => `Protected configuration changed: ${change.label}.`);
   return {
-    solved: !twoStageEnabled
-      ? baselineComplete && blockers.length === 0
-      : diagnosis
-        ? pmdtComplete && hardwareComplete && blockers.length === 0
-        : baselineComplete && blockers.length === 0,
+    solved: pmdtComplete && hardwareComplete && blockers.length === 0,
     correctable: true,
     pmdtComplete,
     hardwareComplete,

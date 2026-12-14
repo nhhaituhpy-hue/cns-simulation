@@ -52,6 +52,7 @@ describe("ScenarioWizardForm", () => {
     expect(
       screen.getByRole("heading", { name: "Xây dựng đáp án thao tác" }),
     ).toBeInTheDocument();
+    expect(screen.getByText(/Gợi ý:.*Sensor A/)).toBeVisible();
     await user.click(screen.getByRole("button", { name: /General Settings/ }));
     await user.click(screen.getByRole("button", { name: "Tiếp tục" }));
 

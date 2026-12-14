@@ -160,7 +160,7 @@ export function PmdtLayout({
   const scenarioEvaluation = scenario.active && scenario.definition
     ? evaluateDme1119aScenario(scenario, config, scenarioEvidence)
     : null;
-  const twoStageScenario = sessionMode === "student" && Boolean(scenario.active && scenario.definition?.diagnosis);
+  const twoStageScenario = sessionMode === "student" && scenario.active && scenario.definition?.diagnosis?.disposition === "replace-module";
   const setScenarioParametersOpen = useDmePmdtStore((state) => state.setScenarioParametersOpen);
   const setScenarioAuthoringEnabled = useDmePmdtStore((state) => state.setScenarioAuthoringEnabled);
   const replaceScenarioDraft = useDmePmdtStore((state) => state.replaceScenarioDraft);
@@ -237,11 +237,11 @@ export function PmdtLayout({
       attemptKey={scenario.startedAt}
       getPayload={getPracticePayload}
       onRestart={() => scenario.definition ? startReviewScenario(scenario.definition) : false}
-      hardware={{
-        available: Boolean(scenario.definition?.diagnosis && scenarioEvaluation?.pmdtComplete),
-        reason: !scenario.definition?.diagnosis ? "Kịch bản này chưa hỗ trợ bước xác định phần cứng." : !scenarioEvaluation?.pmdtComplete ? "Hoàn thành các checkpoint PMDT ở Bước 1 trước." : undefined,
+      hardware={twoStageScenario ? {
+        available: Boolean(scenarioEvaluation?.pmdtComplete),
+        reason: !scenarioEvaluation?.pmdtComplete ? "Hoàn thành các checkpoint PMDT ở Bước 1 trước." : undefined,
         onOpen: () => setScenarioStage("hardware"),
-      }}
+      } : undefined}
     ><div className={`pmdt-classic-viewport dme-pmdt-viewport ${hasExternalPanels ? "pmdt-classic-viewport--with-external-inspector" : ""}`}>
       <Suspense fallback={null}>
         <ScenarioParametersRouteLoader
@@ -287,7 +287,7 @@ export function PmdtLayout({
           ) : null}
           {canAuthorScenario && scenario.active ? <span className="dme1119a-scenario-active-badge">Scenario active: {scenario.definition?.name}</span> : null}
           {!practiceRequested && twoStageScenario && scenarioEvaluation ? <div className="dme1119a-scenario-stagebar" role="status">
-            <span><strong>{scenarioStage === "pmdt" ? "Bước 1/2" : scenarioStage === "hardware" ? "Bước 2/2" : "Hoàn thành"}</strong> · {scenario.definition?.diagnosis?.disposition === "software-adjustment" ? "PMDT configuration" : "PMDT → hardware"}</span>
+            <span><strong>{scenarioStage === "pmdt" ? "Bước 1/2" : scenarioStage === "hardware" ? "Bước 2/2" : "Hoàn thành"}</strong> · PMDT → Phần cứng</span>
             {scenarioStage === "pmdt" ? <button type="button" disabled={!scenarioEvaluation.pmdtComplete} onClick={() => setScenarioStage("hardware")}>Tiếp tục: Xác định phần cứng</button> : null}
           </div> : null}
         </nav> : null}

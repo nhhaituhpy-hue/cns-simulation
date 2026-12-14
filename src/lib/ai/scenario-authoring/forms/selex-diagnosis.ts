@@ -20,9 +20,23 @@ type MenuNode={enabled?:boolean;commandId?:string;children?:readonly MenuNode[]}
 function commands(nodes:readonly MenuNode[]):string[]{return nodes.flatMap(n=>n.enabled===false?[]:[...(n.commandId?[n.commandId]:[]),...commands(n.children??[])]);}
 function hardwareSchema(moduleId:SelexModule):ValueSchema {
  const entries: {value:JsonValue;label:string;assemblies:readonly string[]}[]=[];
- if(moduleId==="dvor-1150") for(const b of DVOR_1150_BLOCKS) for(const o of b.diagramOccurrences){const v=resolveDvor1150HardwareOccurrence(b.id,o.id);if(v)entries.push({value:v as unknown as JsonValue,label:`${b.name} / ${o.id}`,assemblies:b.assemblyIds});}
- if(moduleId==="dvor-1150a") for(const b of DVOR_BLOCKS) for(const o of b.diagramHotspots){const v=resolveDvorHardwareOccurrence(b.id,o.id);if(v)entries.push({value:v as unknown as JsonValue,label:`${b.name} / ${o.id}`,assemblies:b.assemblyIds});}
- if(moduleId==="dme-1119a") for(const b of DME_1119A_BLOCKS) for(const o of b.diagramOccurrences){const v=resolveDme1119aHardwareOccurrence(b.id,o.id);if(v)entries.push({value:v as unknown as JsonValue,label:`${b.name} / ${o.id}`,assemblies:b.assemblyIds});}
+ // Some assemblies are selectable only on the cabinet. Resolve them through
+ // the same function as the trainee; never offer a duplicate occurrence.
+ for(const block of moduleId==="dvor-1150"?DVOR_1150_BLOCKS:moduleId==="dme-1119a"?DME_1119A_BLOCKS:[]){
+  const seen=new Set<string>();
+  for(const o of [...block.diagramOccurrences,...block.cabinetHotspots]){
+   const v=moduleId==="dvor-1150"?resolveDvor1150HardwareOccurrence(block.id as Parameters<typeof resolveDvor1150HardwareOccurrence>[0],o.id):resolveDme1119aHardwareOccurrence(block.id as Parameters<typeof resolveDme1119aHardwareOccurrence>[0],o.id);
+   if(!v||seen.has(v.diagramOccurrenceId))continue;
+   seen.add(v.diagramOccurrenceId);
+   const labels=block.cabinetHotspots.filter(h=>v.cabinetHotspotIds.includes(h.id)).map(h=>h.assemblyId);
+   entries.push({value:v as unknown as JsonValue,label:`${block.name} · ${labels.join(' / ')||o.id}`,assemblies:[...new Set([...block.assemblyIds,...labels])]});
+  }
+ }
+ if(moduleId==="dvor-1150a") for(const b of DVOR_BLOCKS) for(const o of b.diagramHotspots){
+  const v=resolveDvorHardwareOccurrence(b.id,o.id);
+  const cabinet=b.cabinetHotspots.find(h=>h.id===v?.cabinetHotspotId);
+  if(v)entries.push({value:v as unknown as JsonValue,label:`${b.name} · ${o.label}${cabinet?' · '+cabinet.label:''}`,assemblies:b.assemblyIds});
+ }
  const discriminator=moduleId==="dvor-1150a"?"diagramHotspotId":"diagramOccurrenceId";
  return {type:"array",label:"Phần cứng cần thay",help:"Chọn occurrence thật: block và cabinet lấy nguyên từ catalog; không tạo ID phần cứng.",maxItems:50,required:true,discriminator,variants:entries.map(e=>{
   const v=e.value as Record<string,JsonValue>;
@@ -33,6 +47,8 @@ function hardwareSchema(moduleId:SelexModule):ValueSchema {
 }
 export function diagnosisSchema(moduleId:SelexModule,operable:string[]):ValueSchema {
  const actions=["config-apply","diagnostics-run-full","diagnostics-run-on-air"];
+ if(moduleId==="dvor-1150")actions.push("tx-transfer-tx1","tx-transfer-tx2");
+ if(moduleId==="dme-1119a")actions.push("tx-command-transfer");
  if(moduleId!=="dvor-1150"){
   actions.push(...commands(moduleId==="dme-1119a"?dmeMenuStructure.flatMap(g=>g.items):vorMenuStructure.flatMap(g=>g.items)));
   for(const tx of ["tx1","tx2"]) for(const mode of [moduleId==="dme-1119a"?"antenna":"main","load","off"]) actions.push(`transmitter-${tx}-${mode}`);

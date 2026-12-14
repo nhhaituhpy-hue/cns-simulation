@@ -72,7 +72,7 @@ export async function listLegacyScenarios(profile: AuthProfile): Promise<Scenari
 }
 
 /** Only the mutable source and its legacy projection change; never snapshots. */
-export async function saveLegacyScenario(actorId: string, scenario: Scenario, expectedRevision: unknown): Promise<Scenario> {
+export async function saveLegacyScenario(actorId: string, scenario: Scenario, expectedRevision: unknown, guidedSource = false): Promise<Scenario> {
   return withDatabaseTransaction(async client => {
     const actor = await client.query("select id from public.users where id = $1 and role = 'admin' and is_active for share", [actorId]);
     if (!actor.rows.length) throw new ScenarioWriteError(403, "Không có quyền quản lý kịch bản.");
@@ -92,6 +92,17 @@ export async function saveLegacyScenario(actorId: string, scenario: Scenario, ex
       [definition.name, definition.description, definition.difficulty, definition.schemaVersion, JSON.stringify(definition), source.id, expectedRevision]);
       if (!updated.rows.length) throw new ScenarioWriteError(409, "Kịch bản đã thay đổi ở phiên khác.");
       revision = updated.rows[0].revision;
+    } else if (guidedSource) {
+      // Only deliberate wizard saves create a source, never background seed sync.
+      if (expectedRevision !== undefined) throw new ScenarioWriteError(409, "Không còn bản gốc của kịch bản này.");
+      const definition = parseAdsbScenarioDefinition({ ...scenario, name: scenario.title });
+      if (!definition) throw new ScenarioWriteError(400, "Kịch bản ADS-B không hợp lệ.");
+      const created = await client.query(`insert into public.simulator_scenario_parameters
+        (module_id, scenario_id, name, description, difficulty, schema_version, definition_json, created_by, revision)
+        values ('ads-b',$1,$2,$3,$4,$5,$6,$7,1) on conflict (module_id,scenario_id) do nothing returning revision`,
+        [definition.id, definition.name, definition.description, definition.difficulty, definition.schemaVersion, JSON.stringify(definition), actorId]);
+      if (!created.rows.length) throw new ScenarioWriteError(409, "Kịch bản đã được tạo ở phiên khác.");
+      revision = created.rows[0].revision;
     }
     const row = legacyRow({ ...scenario, updatedAt: new Date().toISOString() });
     const keys = Object.keys(row) as (keyof typeof row)[];

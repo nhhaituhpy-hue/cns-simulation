@@ -403,7 +403,11 @@ describe("DVOR 1150 configuration and PMDT engine", () => {
     expect(store.getState().needBackup).toBe(false);
     expect(store.getState().setMonitorBypass("mon1", false)).toBe(true);
     state = store.getState();
-    expect(evaluateDvor1150Scenario(state.scenario, state.derived, state.config).solved).toBe(true);
+    const evidence = {
+      visitedViewIds: scenario.diagnosis!.pmdtCheckpoints.map(check => check.viewId),
+      acceptedActionControlIds: state.scenarioAcceptedActionControlIds,
+    };
+    expect(evaluateDvor1150Scenario(state.scenario, state.derived, state.config, evidence).solved).toBe(true);
 
     state.setConfigValue("transmitters.tx1.nominal.outputPower", 90);
     expect(state.resetConfigDraft()).toBe(true);
@@ -452,7 +456,11 @@ describe("DVOR 1150 configuration and PMDT engine", () => {
     expect(state.applyConfigChanges()).toBe(true);
     expect(store.getState().setMonitorBypass("mon1", false)).toBe(true);
     state = store.getState();
-    expect(evaluateDvor1150Scenario(state.scenario, state.derived, state.config).solved).toBe(true);
+    const evidence = {
+      visitedViewIds: scenario.diagnosis!.pmdtCheckpoints.map(check => check.viewId),
+      acceptedActionControlIds: state.scenarioAcceptedActionControlIds,
+    };
+    expect(evaluateDvor1150Scenario(state.scenario, state.derived, state.config, evidence).solved).toBe(true);
 
     store.getState().setScenarioAuthoringEnabled(true);
     expect(store.getState().endScenario()).toBe(true);

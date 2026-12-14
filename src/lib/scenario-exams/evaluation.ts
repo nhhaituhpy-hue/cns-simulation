@@ -21,9 +21,16 @@ function strings(value: unknown): string[] {
 function evidence(payload: Record<string, unknown>) {
   const events = Array.isArray(payload.attemptEvents) ? payload.attemptEvents.filter(isRecord) : [];
   const actions = Array.isArray(payload.actionHistory) ? payload.actionHistory.filter(isRecord) : [];
-  return { visitedViewIds: [...strings(payload.visitedViewIds), ...events.flatMap((event) => typeof event.viewId === "string" ? [event.viewId] : [])],
-    acceptedActionControlIds: [...strings(payload.acceptedActionControlIds), ...actions.flatMap((event) => event.accepted === true && typeof event.controlId === "string" ? [event.controlId] : [])],
-    selectedHardwareOccurrenceKeys: strings(payload.scenarioHardwareSelection), hardwareDispositionConfirmed: payload.scenarioHardwareDispositionConfirmed === true };
+  // Older snapshots (and DVOR 1150) store just the ID lists. When the
+  // native journal exists, never fill gaps or rejected actions from a list.
+  return {
+    visitedViewIds: payload.attemptEvents === undefined ? strings(payload.visitedViewIds)
+      : events.flatMap(event => typeof event.viewId === "string" ? [event.viewId] : []),
+    acceptedActionControlIds: payload.actionHistory === undefined ? strings(payload.acceptedActionControlIds)
+      : actions.flatMap(event => event.accepted === true && typeof event.controlId === "string" ? [event.controlId] : []),
+    selectedHardwareOccurrenceKeys: strings(payload.scenarioHardwareSelection),
+    hardwareDispositionConfirmed: payload.scenarioHardwareDispositionConfirmed === true,
+  };
 }
 function summary(evaluation: { solved: boolean; checks: ScenarioExamTechnicalSummary["checks"]; blockers: string[]; pmdtComplete?: boolean; hardwareComplete?: boolean }): ScenarioExamTechnicalSummary {
   return { status: evaluation.solved ? "SOLVED" : "IN_PROGRESS", solved: evaluation.solved, checks: evaluation.checks,

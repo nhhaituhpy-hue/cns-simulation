@@ -10,6 +10,9 @@ export function ScenarioExamCriteria({ summary, moduleId, hardwareEvidence }: { 
   const titleId = useId();
   const verified = summary && summary.status !== "UNVERIFIED";
   const checks = summary?.checks ?? [];
+  const hasPmdt = verified && summary.pmdtComplete !== undefined;
+  const combined = hasPmdt && hardwareEvidence?.hasReference && !hardwareEvidence.softwareOnly;
+  const pmdtOnly = hasPmdt && !combined && !checks.some(check => check.id === "hardware-selection");
   const referenceIds = new Set(hardwareEvidence?.referenceCriterionIds ?? []);
   const requiredChecks = checks.filter((check) => !referenceIds.has(check.id));
   const hasRecordedEvidence = (check: ScenarioExamTechnicalSummary["checks"][number]) => !(hardwareEvidence && !hardwareEvidence.hasEvidence && (check.id === "hardware-selection" || check.id === "hardware"));
@@ -19,9 +22,11 @@ export function ScenarioExamCriteria({ summary, moduleId, hardwareEvidence }: { 
     <header className="flex flex-wrap items-start justify-between gap-3">
       <div>
         <h3 id={titleId} className="text-base font-bold text-[var(--text-primary)]">Tiêu chí đạt <span className="ml-1 text-xs font-normal text-[var(--text-secondary)]">Success criteria</span></h3>
-        <p className="mt-1 text-xs leading-5 text-[var(--text-secondary)]">Đối chiếu Scenario đã cấp với trạng thái và minh chứng lúc nộp bài.</p>
+        <p className="mt-1 text-xs leading-5 text-[var(--text-secondary)]">{combined
+          ? `PMDT: ${summary.pmdtComplete && !summary.blockers.length ? "Đạt" : "Chưa đạt"} · Phần cứng: ${!hardwareEvidence.hasEvidence ? "Chưa có minh chứng" : hardwareEvidence.passed ? "Đạt" : "Chưa đạt"}`
+          : "Đối chiếu Scenario đã cấp với trạng thái và minh chứng lúc nộp bài."}</p>
       </div>
-      <span className={`rounded border px-2.5 py-1 text-xs font-bold tabular-nums ${verified && requiredChecks.length && passedCount === requiredChecks.length && !summary.blockers.length ? "border-[var(--color-success-border)] bg-[var(--color-success-muted)] text-[var(--color-success)]" : "border-[var(--border)] bg-[var(--surface)] text-[var(--text-secondary)]"}`}>{verified && requiredChecks.length ? `${passedCount}/${requiredChecks.length} đạt` : "Chưa đủ dữ liệu"}</span>
+      <span className={`rounded border px-2.5 py-1 text-xs font-bold tabular-nums ${verified && requiredChecks.length && passedCount === requiredChecks.length && !summary.blockers.length ? "border-[var(--color-success-border)] bg-[var(--color-success-muted)] text-[var(--color-success)]" : "border-[var(--border)] bg-[var(--surface)] text-[var(--text-secondary)]"}`}>{verified && requiredChecks.length ? `${pmdtOnly ? "Chỉ PMDT · " : ""}${passedCount}/${requiredChecks.length} đạt` : "Chưa đủ dữ liệu"}</span>
     </header>
     {!checks.length ? <p className="mt-4 rounded border border-dashed border-[var(--border-strong)] p-4 text-sm text-[var(--text-secondary)]">Chưa đủ dữ liệu hợp lệ để đối chiếu các tiêu chí kỹ thuật.</p> : <ol className="mt-4 grid gap-2 lg:grid-cols-2">
       {checks.map((check, index) => {

@@ -5,6 +5,24 @@ import { DEFAULT_SCENARIOS } from "@/stores/default-scenarios";
 import { parseScenarioParameters } from "@/lib/scenario-parameters";
 
 describe("AI & deterministic attempt feedback across CNS modules", () => {
+  it("does not ask for RF recovery after the PMDT diagnosis and exact DME card are correct", async () => {
+    const { analyzeAttemptEvidence } = await import("@/lib/ai/feedback/attempt-feedback");
+    const { createHpaChangeoverDme1119aScenario, previewDme1119aScenario } = await import("@/lib/dme1119a/scenario");
+    const { dme1119aHardwareOccurrenceKey } = await import("@/modules/devices/dme-1119a/block-diagram-data");
+    const definition = createHpaChangeoverDme1119aScenario();
+    const diagnosis = definition.diagnosis!;
+    const payload = {
+      checkpoint: { data: previewDme1119aScenario(definition).data },
+      attemptEvents: diagnosis.pmdtCheckpoints.map(({ viewId }) => ({ viewId })),
+      actionHistory: diagnosis.requiredActionControlIds.map(controlId => ({ controlId, accepted: true })),
+      scenarioHardwareSelection: diagnosis.expectedHardware.map(dme1119aHardwareOccurrenceKey),
+    };
+    const report = analyzeAttemptEvidence("dme-1119a", definition, payload);
+    expect(report.solved).toBe(true);
+    expect(report.nextSteps).toEqual([]);
+    expect(report.whatToAchieve.join(" ")).not.toContain("[Cần đạt]");
+  });
+
   it("carries frozen rubric counts and citations independently of native technical results", async () => {
     const { analyzeAttemptEvidence } = await import("@/lib/ai/feedback/attempt-feedback");
     const { fixture } = await import("./step-assessment-fixtures");

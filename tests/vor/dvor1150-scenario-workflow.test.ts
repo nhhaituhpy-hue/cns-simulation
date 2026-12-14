@@ -83,7 +83,7 @@ describe("DVOR 1150 two-stage scenario workflow", () => {
     expect(evaluation.hardwareComplete).toBe(true);
   });
 
-  it("requires Apply and software disposition confirmation for a configuration case", () => {
+  it("requires Apply but not a hardware confirmation for software-only recovery", () => {
     const scenario = createLowCarrierAnd9960Scenario();
     const preview = previewDvor1150Scenario(scenario);
     const recovered = cloneDvor1150Config(preview.config);
@@ -93,13 +93,16 @@ describe("DVOR 1150 two-stage scenario workflow", () => {
     const runtime = { active: true, definition: scenario, startedAt: null } as const;
     const evidence = evidenceFor(scenario as unknown as ReturnType<typeof createTx1FaultScenario>);
 
-    const incomplete = evaluateDvor1150Scenario(runtime, snapshot, recovered, {
+    expect(evaluateDvor1150Scenario(runtime, snapshot, recovered).solved).toBe(false);
+    expect(evaluateDvor1150Scenario(runtime, snapshot, recovered, {}).solved).toBe(false);
+    const withoutConfirmation = evaluateDvor1150Scenario(runtime, snapshot, recovered, {
       ...evidence,
       hardwareDispositionConfirmed: false,
     });
-    expect(incomplete.pmdtComplete).toBe(true);
-    expect(incomplete.hardwareComplete).toBe(false);
-    expect(incomplete.solved).toBe(false);
+    expect(withoutConfirmation.solved).toBe(true);
+    expect(withoutConfirmation.checks.some(check => check.id === "hardware-selection")).toBe(false);
+    expect(evaluateDvor1150Scenario(runtime, snapshot, recovered, { ...evidence, acceptedActionControlIds: [] }).solved).toBe(false);
+    expect(evaluateDvor1150Scenario(runtime, snapshot, recovered, { ...evidence, visitedViewIds: [] }).solved).toBe(false);
 
     const complete = evaluateDvor1150Scenario(runtime, snapshot, recovered, evidence);
     expect(complete.pmdtComplete).toBe(true);

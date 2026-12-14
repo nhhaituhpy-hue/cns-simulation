@@ -55,12 +55,12 @@ afterEach(() => {
 });
 
 describe("AdminDashboard", () => {
-  it("offers AI creation and opens the selected ADS-B scenario in the native simulation", async () => {
+  it("offers guided creation and opens the selected ADS-B scenario in the native simulation", async () => {
     await act(async () => { render(<AdminDashboard activeModule="ads-b" />); });
 
-    expect(screen.queryByRole("link", { name: /Tạo kịch bản/ })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Tạo kịch bản bằng AI" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Tạo kịch bản thủ công" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Tạo kịch bản" })).toHaveAttribute("href", "/authoring/ads-b/create");
+    expect(screen.getByRole("link", { name: "Tạo kịch bản" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Tạo kịch bản bằng AI" })).not.toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Mở simulator: Kiểm tra Sensor A" }),
     ).toHaveAttribute(
@@ -118,7 +118,7 @@ describe("AdminDashboard", () => {
       expect(screen.queryByText("Kiểm tra Sensor A")).not.toBeInTheDocument(),
     );
     expect(screen.getByText("Chưa có kịch bản")).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: /Tạo kịch bản/ })).not.toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: "Tạo kịch bản bằng AI" })).toHaveLength(1);
+    expect(screen.getByRole("link", { name: "Tạo kịch bản" })).toHaveAttribute("href", "/authoring/ads-b/create");
+    expect(screen.getAllByRole("link", { name: "Tạo kịch bản" })).toHaveLength(1);
   });
 });

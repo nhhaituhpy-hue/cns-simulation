@@ -161,7 +161,7 @@ export function PmdtLayout({
         scenarioEvidence,
       )
     : null;
-  const twoStageScenario = storeMode === "student" && Boolean(scenario.active && scenario.definition?.diagnosis);
+  const twoStageScenario = storeMode === "student" && scenario.active && scenario.definition?.diagnosis?.disposition === "replace-module";
   const setScenarioStage = useVorPmdtStore((state) => state.setScenarioStage);
   const setScenarioParametersOpen = useVorPmdtStore((state) => state.setScenarioParametersOpen);
   const setScenarioAuthoringEnabled = useVorPmdtStore((state) => state.setScenarioAuthoringEnabled);
@@ -205,11 +205,11 @@ export function PmdtLayout({
       attemptKey={scenario.runId ?? scenario.startedAt}
       getPayload={getPracticePayload}
       onRestart={() => scenario.definition ? startReviewScenario(scenario.definition) : false}
-      hardware={{
-        available: Boolean(scenario.definition?.diagnosis && scenarioEvaluation?.pmdtComplete),
-        reason: !scenario.definition?.diagnosis ? "Kịch bản này chưa hỗ trợ bước xác định phần cứng." : !scenarioEvaluation?.pmdtComplete ? "Hoàn thành các checkpoint PMDT ở Bước 1 trước." : undefined,
+      hardware={twoStageScenario ? {
+        available: Boolean(scenarioEvaluation?.pmdtComplete),
+        reason: !scenarioEvaluation?.pmdtComplete ? "Hoàn thành các checkpoint PMDT ở Bước 1 trước." : undefined,
         onOpen: () => setScenarioStage("hardware"),
-      }}
+      } : undefined}
     ><div className={`pmdt-classic-viewport ${hasExternalPanels ? "pmdt-classic-viewport--with-external-inspector" : ""}`}>
       <Dvor1150aMonitorClock />
       <Dvor1150aSecurityClock />
@@ -256,7 +256,7 @@ export function PmdtLayout({
           {canAuthorScenario && scenario.active ? <span className="dvor1150a-scenario-active-badge">Scenario active: {scenario.definition?.name}</span> : null}
           {!practiceRequested && twoStageScenario && scenarioEvaluation ? (
             <div className="dvor1150a-scenario-stagebar" role="status">
-              <span><strong>{scenarioStage === "pmdt" ? "Bước 1/2" : scenarioStage === "hardware" ? "Bước 2/2" : "Hoàn thành"}</strong> · {scenario.definition?.diagnosis?.disposition === "software-adjustment" ? "PMDT configuration" : "PMDT → hardware"}</span>
+              <span><strong>{scenarioStage === "pmdt" ? "Bước 1/2" : scenarioStage === "hardware" ? "Bước 2/2" : "Hoàn thành"}</strong> · PMDT → Phần cứng</span>
               {scenarioStage === "pmdt" ? (
                 <button type="button" disabled={!scenarioEvaluation.pmdtComplete} onClick={() => setScenarioStage("hardware")}>
                   Tiếp tục: Xác định phần cứng

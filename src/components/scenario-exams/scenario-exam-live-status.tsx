@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { MutableRefObject } from "react";
+import { selexReferenceCriterionIds } from "@/lib/scenario-exams/hardware-presentation";
 import { evaluateScenarioExamResult } from "@/lib/scenario-exams/evaluation";
 import type { CandidateScenarioExamItem } from "@/lib/scenario-exams/types";
 import type { ScenarioExamResultReader } from "./scenario-exam-snapshot-context";
@@ -15,5 +16,7 @@ export function ScenarioExamLiveStatus({ item, reader }: { item: CandidateScenar
     const timer = window.setInterval(update, 1000);
     return () => window.clearInterval(timer);
   }, [item, reader]);
-  return <div className="flex flex-wrap items-center gap-3 border-b border-[var(--border)] pb-3 text-sm"><span className="text-[var(--text-secondary)]">Trạng thái kỹ thuật:</span><ScenarioExamTechnicalStatus summary={summary} /><span className="text-xs text-[var(--text-muted)]">{summary.checks.filter((check) => check.passed).length}/{summary.checks.length} tiêu chí</span></div>;
+  const referenceIds = selexReferenceCriterionIds(item.moduleId, item.definition);
+  const required = summary.checks.filter(check => !referenceIds.includes(check.id));
+  return <div className="flex flex-wrap items-center gap-3 border-b border-[var(--border)] pb-3 text-sm"><span className="text-[var(--text-secondary)]">Trạng thái kỹ thuật:</span><ScenarioExamTechnicalStatus summary={summary} /><span className="text-xs text-[var(--text-muted)]">{required.filter((check) => check.passed).length}/{required.length} tiêu chí</span></div>;
 }

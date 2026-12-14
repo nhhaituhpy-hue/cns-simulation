@@ -184,7 +184,7 @@ export function createScenarioStore(
       try {
         const response = await fetcher("/api/scenarios", {
           method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ ...scenario, ...(expectedRevision === undefined ? {} : { expectedRevision }) }),
+          body: JSON.stringify({ ...scenario, guidedSource: true, ...(expectedRevision === undefined ? {} : { expectedRevision }) }),
         });
         const body = await response.json();
         if (requestEpoch !== sessionEpoch) throw new Error("Scenario session changed.");

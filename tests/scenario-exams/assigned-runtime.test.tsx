@@ -12,8 +12,8 @@ import { createDvor220Store } from "@/modules/operations/dvor-220/store/dvor220-
 import { createDme320Store } from "@/modules/operations/dme-320/store/dme320-store";
 import { createDefaultDvor220ScenarioDefinition } from "@/modules/operations/dvor-220/domain/scenario";
 import { createDefaultDme320ScenarioDefinition } from "@/modules/operations/dme-320/domain/scenario";
-import { createDefaultDvor1150ScenarioDefinition } from "@/lib/dvor1150/scenario";
-import { createDefaultDvor1150aScenarioDefinition, createLvpsTx1PowerScenario } from "@/lib/dvor1150a/scenario";
+import { createLowCarrierAnd9960Scenario, createDefaultDvor1150ScenarioDefinition } from "@/lib/dvor1150/scenario";
+import { createMonitor1CalibrationScenario, createDefaultDvor1150aScenarioDefinition, createLvpsTx1PowerScenario } from "@/lib/dvor1150a/scenario";
 import { dvorHardwareOccurrenceKey } from "@/modules/devices/dvor-1150a/block-diagram-data";
 import { createDefaultDme1119aScenarioDefinition, createLowOutputDme1119aScenario } from "@/lib/dme1119a/scenario";
 import { parseScenarioParameters, type ScenarioParametersDefinition, type ScenarioParametersModuleId } from "@/lib/scenario-parameters";
@@ -68,6 +68,20 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe("assigned simulator snapshots", () => {
+  it.each([
+    ["dvor-1150", createLowCarrierAnd9960Scenario, useDvor1150PmdtStore],
+    ["dvor-1150a", createMonitor1CalibrationScenario, useVorPmdtStore],
+    ["dme-1119a", createLowOutputDme1119aScenario, useDmePmdtStore],
+  ] as const)("keeps the %s software-adjustment exam on PMDT", async (moduleId, create, store) => {
+    const definition = create();
+    expect(definition.diagnosis?.disposition).toBe("software-adjustment");
+    render(<CandidateExamItem item={runtimeItem(moduleId, definition)} />);
+    await waitFor(() => expect(store.getState().scenario.definition?.id).toBe(definition.id));
+    expect(screen.queryByRole("button", { name: /Xác định phần cứng/ })).not.toBeInTheDocument();
+    expect(screen.getByText(/Chỉ xử lý trên PMDT/)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Nộp môn" })).toBeEnabled();
+  });
+
   it("never requests feedback for an item while the full exam session is still active", async () => {
     vi.mocked(fetch).mockImplementation(async () => new Response(JSON.stringify({ status: "withheld" })));
     render(<CandidateExamItem item={runtimeItem("dvor-1150a", createDefaultDvor1150aScenarioDefinition())} />);
@@ -93,6 +107,7 @@ describe("assigned simulator snapshots", () => {
     const definition = createLvpsTx1PowerScenario();
     render(<CandidateExamItem item={runtimeItem("dvor-1150a", definition)} />);
     await waitFor(() => expect(useVorPmdtStore.getState().scenario.definition?.id).toBe(definition.id));
+    expect(screen.getByText(/Kiểm tra trên PMDT, sau đó chọn đúng khối\/card và vị trí/)).toBeVisible();
     const next = screen.getByRole("button", { name: "Tiếp tục: Xác định phần cứng" });
     expect(next).toBeDisabled();
     act(() => useVorPmdtStore.setState({
@@ -102,6 +117,7 @@ describe("assigned simulator snapshots", () => {
     expect(next).toBeEnabled();
     fireEvent.click(next);
     expect(screen.getByText("Khối/card đã kiểm tra")).toBeInTheDocument();
+    expect(screen.queryByText(definition.diagnosis!.faultSummary)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("tab", { name: "Control & Monitoring" }));
     fireEvent.click(screen.getByRole("button", { name: "Chọn LVPS 1" }));
     const key = dvorHardwareOccurrenceKey(definition.diagnosis!.expectedHardware[0]);
@@ -110,6 +126,8 @@ describe("assigned simulator snapshots", () => {
     fireEvent.change(screen.getByLabelText("Lý do xử lý phần cứng"), { target: { value: "RMS nguồn +5V thấp liên hệ với LVPS 1A3A4" } });
     expect(useVorPmdtStore.getState().scenarioHardwareReasoning).toContain("1A3A4");
     fireEvent.click(screen.getByRole("button", { name: "Quay lại PMDT" }));
+    const required = definition.diagnosis!.pmdtCheckpoints.length + definition.diagnosis!.requiredActionControlIds.length + 1;
+    expect(await screen.findByText(`${required}/${required} tiêu chí`, {}, { timeout: 2200 })).toBeVisible();
     await waitFor(() => expect(screen.getAllByText("SOLVED").length).toBeGreaterThan(0), { timeout: 2500 });
     fireEvent.click(screen.getByRole("button", { name: "Lưu bài làm" }));
     await waitFor(() => expect(actionMocks.save).toHaveBeenCalled());
@@ -125,6 +143,7 @@ describe("assigned simulator snapshots", () => {
       subjects: [{ subjectId: "subject", moduleId: "dvor-1150a", status: "submitted", itemId: result.sessionItemId, scenarioName: definition.name, revision: 7, startedAt: null, submittedAt: result.capturedAt, definition, result, resultInvalid: false, examinerScore: null, examinerComment: "", reviewedAt: null, reviewedByName: null,
         technicalSummary: evaluateScenarioExamResult("dvor-1150a", definition, result.payload) }] };
     render(<ScenarioExamSubmissionReviewView review={submitted} />);
+    expect(screen.getByRole("region", { name: /Tiêu chí đạt/ })).toHaveTextContent("PMDT: Đạt · Phần cứng: Đạt");
     const hardware = screen.getByRole("region", { name: "Lựa chọn khối/card trong bài nộp" });
     expect(within(hardware).getAllByText(/LVPS.*1/).length).toBeGreaterThan(0);
     const selectedHardware = within(hardware).getByRole("heading", { name: "Thí sinh lựa chọn" }).parentElement!;

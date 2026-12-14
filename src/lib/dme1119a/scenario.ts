@@ -815,7 +815,6 @@ export function evaluateDme1119aScenario(
   ));
   const hasUnrecoverableAcFault = runtime.definition.faultInjections.some((fault) => fault.kind === "ac-power" && fault.failed);
   const diagnosis = runtime.definition.diagnosis;
-  const twoStageEnabled = Boolean(diagnosis && Object.keys(evidence).length > 0);
   const correctable = diagnosis?.disposition === "replace-module"
     ? true
     : !hasUnrecoverableAcFault && (hasEditableRecovery || hasOperationalRecovery || hasRouteFault);
@@ -840,41 +839,28 @@ export function evaluateDme1119aScenario(
   const missingKeys = expectedKeys.filter((key) => !selectedSet.has(key));
   const extraKeys = selectedKeys.filter((key) => !expectedSet.has(key));
   const hardware = { exactMatch: missingKeys.length === 0 && extraKeys.length === 0, expectedKeys, selectedKeys, missingKeys, extraKeys };
-  const hardwareComplete = !twoStageEnabled
-    ? true
-    : diagnosis
-    ? diagnosis.disposition === "software-adjustment"
-      ? selectedKeys.length === 0 && evidence.hardwareDispositionConfirmed === true
-      : hardware.exactMatch
-    : true;
+  const requiresHardware = diagnosis?.disposition === "replace-module";
+  const hardwareComplete = !requiresHardware || (expectedKeys.length > 0 && hardware.exactMatch);
   const baselineComplete = baselineChecks.length > 0 && baselineChecks.every((check) => check.passed);
   const exactComplete = runtime.definition.successCriteria.every((criterion, index) => criterion.kind !== "configuration-values" || baselineChecks[index].passed);
-  const pmdtComplete = !twoStageEnabled
-    ? baselineComplete
-    : diagnosis
+  const pmdtComplete = diagnosis
     ? exactComplete && pmdtChecks.every((check) => check.passed)
       && actionChecks.every((check) => check.passed)
       && (diagnosis.disposition === "replace-module" || baselineComplete)
     : baselineComplete;
   const checks = [
     ...baselineChecks,
-    ...(twoStageEnabled ? pmdtChecks : []),
-    ...(twoStageEnabled ? actionChecks : []),
-    ...(twoStageEnabled && diagnosis ? [{
+    ...pmdtChecks,
+    ...actionChecks,
+    ...(requiresHardware ? [{
       id: "hardware-selection",
-      label: diagnosis.disposition === "software-adjustment" ? "Hardware replacement" : "Hardware block selection",
+      label: "Hardware block selection",
       passed: hardwareComplete,
-      detail: diagnosis.disposition === "software-adjustment"
-        ? (hardwareComplete ? "No hardware replacement selected" : "Không được chọn phần cứng cho lỗi phần mềm")
-        : (hardwareComplete ? "Đúng occurrence" : "Chưa khớp block/occurrence đáp án"),
+      detail: hardwareComplete ? "Đúng khối/card và vị trí" : "Chưa khớp khối/card hoặc vị trí",
     }] : []),
   ];
   return {
-    solved: !twoStageEnabled
-      ? baselineComplete && blockers.length === 0
-      : diagnosis
-      ? pmdtComplete && hardwareComplete && blockers.length === 0
-      : baselineComplete && blockers.length === 0,
+    solved: pmdtComplete && hardwareComplete && blockers.length === 0,
     correctable,
     pmdtComplete,
     hardwareComplete,

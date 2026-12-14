@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ScenarioExamDetailManager } from "@/components/scenario-exams/scenario-exam-detail-manager";
 import { ScenarioExamSubmissionReviewView } from "@/components/scenario-exams/scenario-exam-submission-review";
 import type { ScenarioExamDetail, ScenarioExamSubmissionReview } from "@/lib/scenario-exams/types";
-import { createDefaultDvor1150aScenarioDefinition, createLvpsTx1PowerScenario } from "@/lib/dvor1150a/scenario";
+import { createMonitor1CalibrationScenario, createDefaultDvor1150aScenarioDefinition, createLvpsTx1PowerScenario } from "@/lib/dvor1150a/scenario";
 
 const mocks = vi.hoisted(() => ({ save: vi.fn(), refresh: vi.fn() }));
 vi.mock("@/lib/scenario-exams/actions", () => ({ saveScenarioExamReviewAction: mocks.save, issueScenarioExamCodeAction: vi.fn(), setScenarioExamStatusAction: vi.fn() }));
@@ -94,6 +94,31 @@ describe("examiner submission UI", () => {
     expect(within(criteria).getByText("Chưa xác nhận").closest("li")).not.toHaveClass("bg-[var(--color-success-muted)]");
     expect(within(criteria).queryByText("Đạt")).not.toBeInTheDocument();
     expect(screen.getByText("Chưa có thao tác kỹ thuật được ghi nhận trong bài nộp.")).toBeInTheDocument();
+  });
+
+  it.each([createDefaultDvor1150aScenarioDefinition(), createMonitor1CalibrationScenario()])("omits irrelevant hardware evidence for PMDT-only $id", async definition => {
+    const data = review();
+    const subject = data.subjects[0];
+    subject.definition = definition;
+    subject.result!.payload.scenarioHardwareSelection = [];
+    subject.technicalSummary = { status: "SOLVED", solved: true, pmdtComplete: true, hardwareComplete: true, checks: [
+      { id: "integral-monitor", label: "Integral Monitor", passed: true, detail: "Normal" },
+    ], blockers: [] };
+    render(<ScenarioExamSubmissionReviewView review={data} />);
+    await screen.findByText(/Nhận xét chưa được công bố/);
+    expect(screen.queryByRole("region", { name: "Lựa chọn khối/card trong bài nộp" })).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: /Tiêu chí đạt/ })).toHaveTextContent("Chỉ PMDT · 1/1 đạt");
+  });
+
+  it("retains an old software confirmation as history, never a failed hardware task", async () => {
+    const data = review();
+    data.subjects[0].definition = createMonitor1CalibrationScenario();
+    data.subjects[0].result!.payload = { scenarioHardwareSelection: [], scenarioHardwareDispositionConfirmed: true };
+    data.subjects[0].technicalSummary = { status: "SOLVED", solved: true, pmdtComplete: true, checks: [], blockers: [] };
+    render(<ScenarioExamSubmissionReviewView review={data} />);
+    await screen.findByText(/Nhận xét chưa được công bố/);
+    expect(screen.getByText("Đã xác nhận không thay phần cứng.")).toBeVisible();
+    expect(screen.queryByText("Chưa đạt")).not.toBeInTheDocument();
   });
 
   it("shows missing hardware evidence in gray without inventing a selection from the reference answer", async () => {

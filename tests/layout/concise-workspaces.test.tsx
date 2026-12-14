@@ -1,12 +1,11 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SIMULATOR_MODULES } from "@/modules/core/registry";
 import type { SimulatorModuleDefinition } from "@/modules/core/types";
 const devices: readonly SimulatorModuleDefinition[] = SIMULATOR_MODULES;
 import { SimulatorCatalog } from "@/modules/simulator/simulator-catalog";
 import { TrainingWorkspaceCatalog } from "@/modules/training/training-workspace";
-import { AiScenarioDialog } from "@/components/scenario/ai-scenario-dialog";
+import { GuidedScenarioDialog } from "@/components/scenario/guided-scenario-dialog";
 const router = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router, useSearchParams: () => new URLSearchParams() }));
 const showModal = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, "showModal");
@@ -55,20 +54,11 @@ describe("self-explanatory workspace UI", () => {
       else expect(card.getByText("Đang hoàn thiện")).toHaveAttribute("aria-disabled", "true");
     }
   });
-  it.each(["documents", "description"] as const)("shows concise entry actions and preserves %s labels, privacy and no implicit generation", async mode => {
-    const user = userEvent.setup();render(<AiScenarioDialog moduleId="dme-320" />);
-    await user.click(screen.getByRole("button", { name: "Tạo kịch bản bằng AI" }));
-    const chooser = screen.getByRole("region", { name: "Chọn phương thức khởi tạo kịch bản AI" });
-    expect(within(chooser).queryByText("Chọn phương thức khởi tạo kịch bản AI")).not.toBeInTheDocument();
-    expect(within(chooser).queryByText("Từ mô tả của bạn")).not.toBeInTheDocument();
-    await user.click(within(chooser).getByRole("button", { name: mode === "documents" ? "Tải tài liệu" : "Mô tả tình huống" }));
-    const dialog = screen.getByRole("dialog", { name: "Tạo kịch bản bằng AI" });
-    expect(within(dialog).queryByText("Menu tính năng")).not.toBeInTheDocument();
-    expect(within(dialog).getByRole("region", { name: "Menu tính năng tạo kịch bản" })).toBeVisible();
-    expect(within(dialog).getByText(/Không tự đưa vào Ôn tập hoặc Kỳ thi/)).toBeVisible();
-    expect(within(dialog).getByText(/Tài liệu được gửi tới dịch vụ AI bên ngoài/)).toBeVisible();
-    expect(within(dialog).getByLabelText(mode === "description" ? "Mô tả tình huống" : "Mục tiêu huấn luyện (không bắt buộc)")).toBeVisible();
-    expect(within(dialog).getByRole("button", { name: "AI soạn kịch bản" })).toBeDisabled();
-    expect(vi.mocked(fetch).mock.calls.every(([, init]) => !init?.method || init.method === "GET")).toBe(true);
+  it("opens the guided editor without an AI or draft request", async () => {
+    render(<GuidedScenarioDialog moduleId="dme-320" source={null} onSaved={vi.fn()} onClose={vi.fn()} />);
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByLabelText("Mẫu tình huống")).toBeVisible();
+    expect(within(dialog).queryByText(/AI soạn|Tải tài liệu|PMDT \+ phần cứng/)).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
   });
 });

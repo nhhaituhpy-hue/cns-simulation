@@ -4,7 +4,7 @@ import { DME_1119A_BLOCKS, dme1119aHardwareOccurrenceKey } from "@/modules/devic
 import type { Dvor1150aScenarioDefinition } from "@/lib/dvor1150a/scenario";
 import type { Dvor1150ScenarioDefinition } from "@/lib/dvor1150/scenario";
 import type { Dme1119aScenarioDefinition } from "@/lib/dme1119a/scenario";
-import type { ScenarioParametersModuleId } from "@/lib/scenario-parameters";
+import type { ScenarioParametersDefinition, ScenarioParametersModuleId } from "@/lib/scenario-parameters";
 import type { ScenarioExamReviewSubject } from "./types";
 
 export interface ExamHardwareItem { key: string; label: string; position: string; known: boolean; matchesReference?: boolean }
@@ -48,6 +48,17 @@ export function describeExamHardwareSelection(key: string, moduleId: ScenarioPar
 
 function strings(value: unknown): string[] { return Array.isArray(value) ? [...new Set(value.filter((entry): entry is string => typeof entry === "string"))] : []; }
 
+/** A replacement may leave operational alarms active. Exact configuration
+ * targets, PMDT evidence and the selected occurrence remain mandatory. */
+export function selexReferenceCriterionIds(moduleId: ScenarioParametersModuleId, definition?: ScenarioParametersDefinition | null): string[] {
+  if (!definition || !("diagnosis" in definition) || definition.diagnosis?.disposition !== "replace-module") return [];
+  if (moduleId === "dme-1119a" && Array.isArray(definition.successCriteria)) {
+    return definition.successCriteria.filter(criterion => criterion.kind !== "configuration-values").map(criterion => criterion.id);
+  }
+  return moduleId === "dvor-1150" || moduleId === "dvor-1150a"
+    ? ["integral-monitor", "active-transmitter", "sideband-vswr", "vswr-executive", "monitor-bypass"] : [];
+}
+
 export function presentExamHardwareEvidence(subject: ScenarioExamReviewSubject): ExamHardwareEvidence | null {
   const { moduleId, definition } = subject;
   const payload = subject.result?.payload;
@@ -55,7 +66,7 @@ export function presentExamHardwareEvidence(subject: ScenarioExamReviewSubject):
   let expectedKeys: string[] = [];
   let softwareOnly = false;
   let hasReference = false;
-  let referenceCriterionIds: string[] = [];
+  const referenceCriterionIds = selexReferenceCriterionIds(moduleId, definition);
   if (moduleId === "dvor-1150a" && definition) {
     const diagnosis = (definition as Dvor1150aScenarioDefinition).diagnosis;
     if (diagnosis) { expectedKeys = diagnosis.expectedHardware.map(dvorHardwareOccurrenceKey); softwareOnly = diagnosis.disposition === "software-adjustment"; hasReference = true; }
@@ -68,16 +79,11 @@ export function presentExamHardwareEvidence(subject: ScenarioExamReviewSubject):
       expectedKeys = scenario.diagnosis.expectedHardware.map(dme1119aHardwareOccurrenceKey);
       softwareOnly = scenario.diagnosis.disposition === "software-adjustment";
       hasReference = true;
-      if (!softwareOnly) referenceCriterionIds = scenario.successCriteria.map((criterion) => criterion.id);
     }
   } else if (moduleId === "ads-b" && definition && "hardwareFault" in definition && definition.hardwareFault) {
     expectedKeys = [...definition.hardwareFault.faultyComponentIds];
     hasReference = true;
   }
-  // Selex replacement workflows use the saved PMDT diagnosis and exact card
-  // selection; operating alarms are reference readings until hardware is repaired.
-  if (hasReference && !softwareOnly && moduleId.startsWith("dvor-1150")) referenceCriterionIds = ["integral-monitor", "active-transmitter", "sideband-vswr", "vswr-executive", "monitor-bypass"];
-
   const verified = Boolean(subject.technicalSummary && subject.technicalSummary.status !== "UNVERIFIED");
   function describe(key: string): ExamHardwareItem {
     if (moduleId === "ads-b" && definition && "hardwareFault" in definition) {
@@ -90,6 +96,11 @@ export function presentExamHardwareEvidence(subject: ScenarioExamReviewSubject):
   const expectedSet = new Set(expectedKeys);
   const selected = selectedKeys.map((key) => ({ ...describe(key), ...(hasReference && verified ? { matchesReference: expectedSet.has(key) && !softwareOnly } : {}) }));
   const dispositionConfirmed = payload.scenarioHardwareDispositionConfirmed === true;
+  // A PMDT-only snapshot has no missing card evidence. Keep historical
+  // selections/confirmations accessible when they were actually recorded.
+  if (definition && moduleId !== "ads-b" && (!hasReference || softwareOnly)
+    && !selected.length && !dispositionConfirmed && !strings(payload.scenarioHardwareInspected).length
+    && !(typeof payload.scenarioHardwareReasoning === "string" && payload.scenarioHardwareReasoning.trim())) return null;
   const hasEvidence = selected.length > 0 || (softwareOnly && dispositionConfirmed);
   const hardwareCheck = subject.technicalSummary?.checks.find((check) => check.id === "hardware-selection" || check.id === "hardware");
   return { selected, inspected: strings(payload.scenarioHardwareInspected ?? payload.inspectedComponentIds).map(describe), expected: expectedKeys.map(describe),

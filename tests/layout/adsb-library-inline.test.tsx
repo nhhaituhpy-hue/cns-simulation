@@ -32,11 +32,11 @@ it("puts ADS-B library auto-save in the same row and writes the canonical ID, no
   expect(screen.getAllByRole("columnheader")).toHaveLength(7);
   expect(screen.getByRole("columnheader", { name: /^Ôn tập/ })).toBeInTheDocument();
   expect(screen.getByRole("columnheader", { name: /^Kiểm tra/ })).toBeInTheDocument();
-  expect(screen.queryByRole("link", { name: /Tạo kịch bản/ })).not.toBeInTheDocument();
-  const createRegion = screen.getByRole("region", { name: "Tạo kịch bản AI" });
-  expect(within(createRegion).getByRole("button", { name: "Tạo kịch bản bằng AI" })).toBeInTheDocument();
-  expect(within(createRegion).getByRole("button", { name: "Tạo kịch bản thủ công" })).toBeInTheDocument();
-  expect(createRegion.querySelectorAll("button")).toHaveLength(2);
+  expect(screen.getByRole("link", { name: "Tạo kịch bản" })).toHaveAttribute("href", "/authoring/ads-b/create");
+  const createRegion = screen.getByRole("region", { name: "Tạo kịch bản" });
+  expect(within(createRegion).getByRole("link", { name: "Tạo kịch bản" })).toBeInTheDocument();
+  expect(within(createRegion).queryByRole("button", { name: "Tạo kịch bản bằng AI" })).not.toBeInTheDocument();
+  expect(within(row).getByRole("link", {name:scenario.title})).toHaveAttribute("href", `/authoring/ads-b/edit?id=${encodeURIComponent(scenario.id)}`);
   const actions = row.lastElementChild as HTMLElement;
   expect(actions.querySelectorAll("a, button")).toHaveLength(2);
   const open = within(actions).getByRole("link", { name: `Mở simulator: ${scenario.title}` });

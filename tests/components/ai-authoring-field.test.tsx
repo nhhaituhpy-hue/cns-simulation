@@ -1,6 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { AiAuthoringWizard } from "@/components/scenario/ai-authoring-wizard";
 import { AiAuthoringField, initialValue } from "@/components/scenario/ai-authoring-field";
 import { useState } from "react";
 import { renderToString } from "react-dom/server";
@@ -8,38 +7,21 @@ import { hydrateRoot } from "react-dom/client";
 import type { JsonValue, ValueSchema } from "@/lib/ai/scenario-authoring/types";
 import { authoringAdapterFor } from "@/lib/ai/scenario-authoring/forms/registry";
 import { readPath } from "@/lib/ai/scenario-authoring/forms/helpers";
-import { AuthoringError } from "@/lib/ai/scenario-authoring/errors";
-import { authoringStateDto, createAuthoringState, mutateAuthoringState } from "@/lib/ai/scenario-authoring/state";
 import type { ScenarioParametersModuleId } from "@/lib/scenario-parameters";
 import type { AdsbScenarioDefinition } from "@/modules/devices/adsb/scenario-parameters";
 import { compileAdsbActions } from "@/lib/ai/scenario-authoring/forms/adsb-actions";
-import type { AuthoringMutation, AuthoringSession } from "@/lib/ai/scenario-authoring/types";
 
-// Only transport/storage are doubled: native forms, wizard, state and adapters run unchanged.
-function nativeServer(moduleId: ScenarioParametersModuleId, sectionId: string) {
-  let session: AuthoringSession = {
-    id: "native-field-session", actorId: "test-admin", moduleId, revision: 1,
-    state: createAuthoringState(moduleId, "native-field-scenario"), documents: [], status: "editing",
-    scenarioRowId: null, scenarioId: null, createdAt: "2026-10-21T00:00:00Z", updatedAt: "2026-10-21T00:00:00Z",
-  };
-  session.state = mutateAuthoringState(session.state, { action: "navigate", sectionId });
-  const reply = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status });
-  const fetcher = vi.fn(async (url: string, init?: RequestInit) => {
-    if (url.includes("?moduleId=")) return reply({ sessions: [{ id: session.id, name: "Bản nháp native", status: "editing" }] });
-    if (init?.method === "PATCH") {
-      const { mutation, expectedRevision } = JSON.parse(init.body as string) as { mutation: AuthoringMutation; expectedRevision: number };
-      expect(expectedRevision).toBe(session.revision);
-      try {
-        session = { ...session, state: mutateAuthoringState(session.state, mutation), revision: session.revision + 1 };
-      } catch (error) {
-        if (!(error instanceof AuthoringError)) throw error;
-        return reply({ code: error.code, error: error.message, issues: error.issues }, 422);
-      }
-    }
-    return reply({ session: authoringStateDto(session, null) });
-  });
-  vi.stubGlobal("fetch", fetcher);
-  return { fetcher, get: () => session };
+// Exercise the shared editor independently of the retired generation service.
+function localEditor(moduleId: ScenarioParametersModuleId, fieldId: string) {
+  const adapter = authoringAdapterFor(moduleId);
+  let definition = adapter.createDefault();
+  const field = adapter.form(definition).fields.find(f=>f.id===fieldId)!;
+  function Editor(){
+    const [value,set]=useState(field.value);
+    return <><AiAuthoringField schema={field.schema} value={value} onChange={set}/><button onClick={()=>{definition=adapter.apply(definition,[{fieldId,value}])}}>Lưu nháp</button></>;
+  }
+  render(<Editor/>);
+  return {get:()=>({state:{definition}})};
 }
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -161,7 +143,7 @@ it.each(["unsupported", "constructor", 1, null])("does not render a fallback obj
 });
 
 it("connects all ADS-B menu suggestions to native inputs without restricting free-typed workflow values", async () => {
-  const api = nativeServer("ads-b", "actions");
+  const api = localEditor("ads-b", "actionPlan");
   const adapter = authoringAdapterFor("ads-b");
   const action = adapter.form(api.get().state.definition).fields.find(field => field.id === "actionPlan")!;
   const options = action.schema.item!.properties!.inputs.item!.options!;
@@ -171,8 +153,6 @@ it("connects all ADS-B menu suggestions to native inputs without restricting fre
     { loginUser: "maintenance", inputs: ["1", "1", "2", "71", "0", "3", "209", "0"] },
   ];
   expect(options.some(option => option.value === "183")).toBe(false);
-  render(<AiAuthoringWizard moduleId="ads-b" />);
-  fireEvent.click(await screen.findByRole("button", { name: "Tiếp tục: Bản nháp native" }));
   const addSession = await screen.findByRole("button", { name: "Thêm Phiên terminal / chuỗi input" });
   for (const [index, segment] of plan.entries()) {
     fireEvent.click(addSession);
@@ -198,11 +178,9 @@ it("connects all ADS-B menu suggestions to native inputs without restricting fre
   expect(compiled.state?.sensorDataProfile).toMatchObject({ endToEnd: { alertPower: 183, failurePower: 127 }, asterix: { sac: 71, sic: 209 } });
 }, 30000);
 
-it("saves DVOR220 temperature 50 and boolean variants through native form → wizard → state → native validation", async () => {
-  const api = nativeServer("dvor-220", "faults");
+it("saves DVOR220 temperature 50 and boolean variants through native form → adapter → native validation", async () => {
+  const api = localEditor("dvor-220", "runtime.faults");
   const adapter = authoringAdapterFor("dvor-220");
-  render(<AiAuthoringWizard moduleId="dvor-220" />);
-  fireEvent.click(await screen.findByRole("button", { name: "Tiếp tục: Bản nháp native" }));
   fireEvent.click(await screen.findByRole("button", { name: "Thêm Typed Faults" }));
   fireEvent.change(screen.getByLabelText("Loại Typed Faults 1"), { target: { value: "environment" } });
   expect(screen.getByLabelText("Sensor state")).toBeChecked();

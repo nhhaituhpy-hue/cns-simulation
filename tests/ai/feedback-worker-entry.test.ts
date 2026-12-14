@@ -10,14 +10,15 @@ vi.mock("@/lib/ai/scenario-generation/worker", () => ({ processNextGeneration: m
 vi.mock("@/lib/ai/scenario-generation/generator", () => ({ generateScenario: vi.fn() }));
 vi.mock("@/lib/ai/documents/isolated", () => ({ extractIsolatedDocuments: vi.fn() }));
 afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
-it("the executable worker visits feedback while authoring and generation are busy", async () => {
+it("the configured worker dispatches feedback and hints without touching retired scenario queues", async () => {
   vi.stubEnv("CNS_AI_WORKER_ENABLED", "true"); vi.stubEnv("DATABASE_URL", "postgresql://fixture.invalid/unused"); vi.stubEnv("CNS_AI_API_KEY", "test-only");
   const argv = process.argv; process.argv = [...argv, "--once"];
   const signals = { SIGINT: process.listeners("SIGINT"), SIGTERM: process.listeners("SIGTERM") };
   try {
     await import("@/ai-worker/entry");
     await vi.waitFor(() => expect(mocks.end).toHaveBeenCalled());
-    expect(mocks.authoring).toHaveBeenCalledOnce(); expect(mocks.generation).toHaveBeenCalledOnce();
+    expect.soft(mocks.authoring).not.toHaveBeenCalled();
+    expect.soft(mocks.generation).not.toHaveBeenCalled();
     expect(mocks.feedback).toHaveBeenCalledWith(expect.any(Object), expect.stringMatching(/^cns-ai-/), expect.any(AbortSignal));
     expect(mocks.hint).toHaveBeenCalledOnce();
   } finally {

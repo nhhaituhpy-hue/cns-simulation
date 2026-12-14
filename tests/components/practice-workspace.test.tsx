@@ -11,6 +11,13 @@ const json = (data: unknown) => new Response(JSON.stringify(data));
 beforeEach(() => { useScenarioStore.setState({ sessionIdentity: "workspace-student", sessionScope: "practice" }); sessionStorage.clear(); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 describe("practice three column workspace", () => {
+  it.each(["dvor-1150", "dvor-1150a", "dme-1119a"] as const)("presents a PMDT-only %s task without an unavailable hardware step", moduleId => {
+    render(<workspace.PracticeWorkspace {...base} moduleId={moduleId}><button>PMDT</button></workspace.PracticeWorkspace>);
+    expect(screen.queryByRole("button", { name: /Bước 2/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/chưa hỗ trợ/)).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Mô tả tình huống" })).toHaveTextContent("Chỉ xử lý trên PMDT");
+    expect(screen.getByRole("button", { name: "Nộp bài ôn tập" })).toBeEnabled();
+  });
   it("keeps the native center inert until the requested published scenario is loaded", () => {
     render(<workspace.PracticeWorkspace {...base} scenario={null}><button>Old native control</button></workspace.PracticeWorkspace>);
     expect(screen.getByRole("button", { name: "Old native control", hidden: true }).closest("[data-practice-center]")).toHaveAttribute("inert");

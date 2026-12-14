@@ -11,8 +11,8 @@ import { DEFAULT_SCENARIOS } from "@/stores/default-scenarios";
 import { parseScenarioParameters } from "@/lib/scenario-parameters";
 import { mapRowToScenario } from "@/lib/supabase/scenarios";
 import { isScenario } from "@/lib/storage";
-import { POST, GET } from "@/app/api/ai/scenario-jobs/route";
-import { GET as pollJob } from "@/app/api/ai/scenario-jobs/[jobId]/route";
+// Preserve coverage of the legacy service; public routes are tested in ai-scenario-retirement.test.ts.
+import { createGenerationResponse, listGenerationResponse, getGenerationResponse } from "@/lib/ai/scenario-generation/api-service";
 import { hashSessionToken, sessionCookieName } from "@/lib/auth/session";
 const cookieJar = vi.hoisted(() => new Map<string,string>());
 vi.mock("next/headers", () => ({ cookies: async () => ({get:(key:string) => cookieJar.has(key) ? {value:cookieJar.get(key)} : undefined}) }));
@@ -102,7 +102,7 @@ describe.skipIf(!testUrl)("durable AI queue in isolated PostgreSQL", () => {
     const parameters={version:2,initial:[{fieldId:"configuration.transmitters.tx1.nominal.outputPower",label:"TX1 output power",value:12,unit:"W",citation:0}],recovery:[{fieldId:"configuration.transmitters.tx1.nominal.outputPower",value:70,unit:"W",citation:1}],verification:{mode:"engine-recovery",initial:[{id:"fault",passed:true,detail:"Initial fault"}],recovered:[{id:"normal",passed:true,detail:"Recovered"}],recoveryVerified:true,notes:[]},configuredFieldCount:15};
     await completeGenerationJob(pool,job.id,claim.attemptToken!,{definition:createDefaultDvor1150aScenarioDefinition(),provenance:{...provenance,parameters,privateStorageKey:"/private/path",providerSecret:"must-not-leak"}});
     const token=randomUUID();await pool.query("insert into public.user_sessions(user_id,token_hash,expires_at) values($1,$2,now()+interval '1 hour')",[actorId,hashSessionToken(token)]);cookieJar.set(sessionCookieName(),token);
-    const response=await pollJob(new Request("http://localhost"),{params:Promise.resolve({jobId:job.id})});expect(response.status).toBe(200);const body=await response.json();
+    const response=await getGenerationResponse(job.id);expect(response.status).toBe(200);const body=await response.json();
     expect(body.job.parameterReview).toMatchObject({version:2,initial:[{fieldId:"configuration.transmitters.tx1.nominal.outputPower",value:12,unit:"W"}],verification:{recoveryVerified:true}});
     expect(JSON.stringify(body)).not.toMatch(/must-not-leak|privateStorageKey|providerSecret|configuredFieldCount|citation/);
   });
@@ -141,18 +141,18 @@ describe.skipIf(!testUrl)("durable AI queue in isolated PostgreSQL", () => {
   it("uses a real session and multipart upload; duplicate/polling never leaks or publishes", async () => {
     const token=randomUUID();await pool.query("insert into public.user_sessions(user_id,token_hash,expires_at) values($1,$2,now()+interval '1 hour')",[actorId,hashSessionToken(token)]);cookieJar.set(sessionCookieName(),token);
     const form=new FormData();for(const [key,value]of Object.entries(input))form.set(key,value);form.append("files",new File(["Approved training evidence for examiner review."],"manual.txt",{type:"text/plain"}));
-    const send=()=>POST(new Request("http://localhost/api/ai/scenario-jobs",{method:"POST",headers:{origin:"http://localhost","idempotency-key":"multipart-session-test"},body:form}));
+    const send=()=>createGenerationResponse(new Request("http://localhost/api/ai/scenario-jobs",{method:"POST",headers:{origin:"http://localhost","idempotency-key":"multipart-session-test"},body:form}));
     const response=await send();expect(response.status).toBe(202);const body=await response.json();expect(body.job.documents).toHaveLength(1);expect(body.job.documents[0]).toMatchObject({name:"manual.txt",mimeType:"text/plain"});
     expect(JSON.stringify(body)).not.toMatch(/storageKey|attemptToken|private|promptVersion|input_json|actorId|provenance/);
     expect((await (await send()).json()).job.id).toBe(body.job.id);
     const dirs=await readdir(storageDir);expect(dirs).toEqual([body.job.id]);
     const document=(await getGenerationJob(pool,body.job.id,actorId))!.documents[0];expect(await readFile(resolve(storageDir,document.storageKey),"utf8")).toBe("Approved training evidence for examiner review.");
     const before=(await getGenerationJob(pool,body.job.id,actorId))!.updatedAt;process.env.CNS_AI_ENABLED="false";
-    expect((await GET(new Request("http://localhost/api/ai/scenario-jobs?moduleId=dvor-1150a&status=queued"))).status).toBe(200);
-    expect((await pollJob(new Request("http://localhost"),{params:Promise.resolve({jobId:body.job.id})})).status).toBe(200);
+    expect((await listGenerationResponse(new Request("http://localhost/api/ai/scenario-jobs?moduleId=dvor-1150a&status=queued"))).status).toBe(200);
+    expect((await getGenerationResponse(body.job.id)).status).toBe(200);
     expect((await getGenerationJob(pool,body.job.id,actorId))!.updatedAt).toBe(before);process.env.CNS_AI_ENABLED="true";
     await pool.query("update public.users set role='admin' where id=$1",[otherId]);const otherToken=randomUUID();await pool.query("insert into public.user_sessions(user_id,token_hash,expires_at) values($1,$2,now()+interval '1 hour')",[otherId,hashSessionToken(otherToken)]);cookieJar.set(sessionCookieName(),otherToken);
-    expect((await pollJob(new Request("http://localhost"),{params:Promise.resolve({jobId:body.job.id})})).status).toBe(404);
+    expect((await getGenerationResponse(body.job.id)).status).toBe(404);
     await pool.query("update public.users set role='student' where id=$1",[otherId]);
   });
   it("uses an explicitly configured public origin behind the trusted reverse proxy", async () => {
@@ -160,9 +160,9 @@ describe.skipIf(!testUrl)("durable AI queue in isolated PostgreSQL", () => {
     const previous=process.env.CNS_PUBLIC_ORIGIN;process.env.CNS_PUBLIC_ORIGIN="https://labs.cnsvn.com";
     const form=new FormData();for(const [key,value]of Object.entries(input))form.set(key,value);
     try {
-      const response=await POST(new Request("http://localhost:3000/api/ai/scenario-jobs",{method:"POST",headers:{origin:"https://labs.cnsvn.com","idempotency-key":"trusted-public-origin"},body:form}));
+      const response=await createGenerationResponse(new Request("http://localhost:3000/api/ai/scenario-jobs",{method:"POST",headers:{origin:"https://labs.cnsvn.com","idempotency-key":"trusted-public-origin"},body:form}));
       expect(response.status).toBe(202);
-      const hostile=await POST(new Request("http://localhost:3000/api/ai/scenario-jobs",{method:"POST",headers:{origin:"https://attacker.invalid","x-forwarded-host":"attacker.invalid","idempotency-key":"hostile-origin"},body:form}));
+      const hostile=await createGenerationResponse(new Request("http://localhost:3000/api/ai/scenario-jobs",{method:"POST",headers:{origin:"https://attacker.invalid","x-forwarded-host":"attacker.invalid","idempotency-key":"hostile-origin"},body:form}));
       expect(hostile.status).toBe(403);
     } finally {if(previous===undefined)delete process.env.CNS_PUBLIC_ORIGIN;else process.env.CNS_PUBLIC_ORIGIN=previous;}
   });

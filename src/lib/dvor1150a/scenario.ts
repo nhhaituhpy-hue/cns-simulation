@@ -867,30 +867,23 @@ export function evaluateDvor1150aScenario(
     missingKeys,
     extraKeys,
   };
-  const hardwareComplete = diagnosis
-    ? diagnosis.disposition === "software-adjustment"
-      ? selectedKeys.length === 0 && evidence.hardwareDispositionConfirmed === true
-      : hardware.exactMatch
-    : true;
-  const baselineComplete = baselineChecks.length > 0 && baselineChecks.every((check) => check.passed);
-  const pmdtComplete = diagnosis
-    ? pmdtChecks.every((check) => check.passed)
-      && actionChecks.every((check) => check.passed)
-      && (diagnosis.disposition === "replace-module" || baselineComplete) && configurationComplete && taskComplete
-    : (baselineChecks.length > 0 || configurationChecks.length > 0) && baselineChecks.every(check => check.passed) && configurationComplete && taskComplete;
+  const requiresHardware = diagnosis?.disposition === "replace-module";
+  const hardwareComplete = !requiresHardware || (expectedKeys.length > 0 && hardware.exactMatch);
+  const baselineComplete = (baselineChecks.length > 0 || configurationChecks.length > 0)
+    && baselineChecks.every(check => check.passed);
+  const pmdtComplete = (requiresHardware || baselineComplete) && configurationComplete && taskComplete
+    && pmdtChecks.every(check => check.passed) && actionChecks.every(check => check.passed);
   const checks = [
     ...baselineChecks,
     ...configurationChecks,
     ...taskChecks,
     ...pmdtChecks,
     ...actionChecks,
-    ...(diagnosis ? [{
+    ...(requiresHardware ? [{
       id: "hardware-selection",
-      label: diagnosis.disposition === "software-adjustment" ? "Hardware replacement" : "Hardware block selection",
+      label: "Hardware block selection",
       passed: hardwareComplete,
-      detail: diagnosis.disposition === "software-adjustment"
-        ? (hardwareComplete ? "No hardware replacement selected" : "Không được chọn phần cứng cho lỗi phần mềm")
-        : (hardwareComplete ? "Đúng occurrence" : "Chưa khớp block/occurrence đáp án"),
+      detail: hardwareComplete ? "Đúng khối/card và vị trí" : "Chưa khớp khối/card hoặc vị trí",
     }] : []),
   ];
   const protectedChanges = currentConfiguration
@@ -903,9 +896,7 @@ export function evaluateDvor1150aScenario(
     || !runtime.runId?.trim() || evidence.runId !== runtime.runId || !runtime.startedAt || !Number.isFinite(Date.parse(runtime.startedAt)))) blockers.push("Missing or mismatched native scenario run scope.");
 
   return {
-    solved: diagnosis
-      ? pmdtComplete && hardwareComplete && blockers.length === 0
-      : pmdtComplete && blockers.length === 0,
+    solved: pmdtComplete && hardwareComplete && blockers.length === 0,
     correctable: true,
     pmdtComplete,
     hardwareComplete,

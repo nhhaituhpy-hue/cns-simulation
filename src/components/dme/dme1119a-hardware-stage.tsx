@@ -21,7 +21,6 @@ function evidence(state: ReturnType<typeof useDmePmdtStore.getState>) {
     visitedViewIds: state.attemptEvents.map((event) => event.viewId),
     acceptedActionControlIds: state.actionHistory.filter((event) => event.accepted && event.controlId).map((event) => event.controlId as string),
     selectedHardwareOccurrenceKeys: state.scenarioHardwareSelection,
-    hardwareDispositionConfirmed: state.scenarioHardwareDispositionConfirmed,
   };
 }
 
@@ -31,19 +30,15 @@ export function Dme1119aHardwareStage() {
   const selected = useDmePmdtStore((state) => state.scenarioHardwareSelection);
   const inspected = useDmePmdtStore((state) => state.scenarioHardwareInspected);
   const reasoning = useDmePmdtStore((state) => state.scenarioHardwareReasoning);
-  const dispositionConfirmed = useDmePmdtStore((state) => state.scenarioHardwareDispositionConfirmed);
   const toggle = useDmePmdtStore((state) => state.toggleScenarioHardware);
   const inspect = useDmePmdtStore((state) => state.inspectScenarioHardware);
   const setReasoning = useDmePmdtStore((state) => state.setScenarioHardwareReasoning);
-  const confirmSoftware = useDmePmdtStore((state) => state.confirmScenarioSoftwareResolution);
   const setStage = useDmePmdtStore((state) => state.setScenarioStage);
   const [selectedOccurrenceId, setSelectedOccurrenceId] = useState<string | null>(null);
   const [surface, setSurface] = useState<"front" | "rear">("front");
   const [error, setError] = useState<string | null>(null);
 
-  if (!scenario.active || !scenario.definition?.diagnosis) return null;
-  const diagnosis = scenario.definition.diagnosis;
-  const isSoftware = diagnosis.disposition === "software-adjustment";
+  if (!scenario.active || scenario.definition?.diagnosis?.disposition !== "replace-module") return null;
   const evaluation = evaluateDme1119aScenario(scenario, data, evidence(useDmePmdtStore.getState()));
 
   function selectDiagram(blockId: Dme1119aBlockId, occurrence: { id: string; componentId: string; targetCabinetHotspotIds: readonly string[] }) {
@@ -54,7 +49,7 @@ export function Dme1119aHardwareStage() {
     if (target) setSurface(target.surface);
     const key = dme1119aHardwareOccurrenceKey(resolved);
     inspect(key);
-    if (!isSoftware) toggle(key);
+    toggle(key);
     setError(null);
   }
 
@@ -65,14 +60,14 @@ export function Dme1119aHardwareStage() {
     setSurface(hotspot.surface);
     inspect(dme1119aHardwareOccurrenceKey(resolved));
     if (occurrence) setSelectedOccurrenceId(occurrence.id);
-    if (!isSoftware) toggle(dme1119aHardwareOccurrenceKey(resolved));
+    toggle(dme1119aHardwareOccurrenceKey(resolved));
     setError(null);
   }
 
   function complete() {
-    if (isSoftware && !dispositionConfirmed) return setError("Hãy xác nhận không thay phần cứng.");
-    if (!evaluation.hardwareComplete) return setError("Lựa chọn hardware occurrence chưa khớp đáp án.");
-    if (!reasoning.trim()) return setError("Hãy nhập căn cứ liên hệ PMDT và sơ đồ khối.");
+    if (!evaluation.hardwareComplete) return setError("Kiểm tra lại khối/card và vị trí đã chọn.");
+    if (!evaluation.solved) return setError("Quay lại PMDT để hoàn thành các yêu cầu của kịch bản.");
+    if (!reasoning.trim()) return setError("Hãy nhập căn cứ liên hệ giữa PMDT và sơ đồ khối.");
     setError(null);
     setStage("complete");
   }
@@ -94,8 +89,12 @@ export function Dme1119aHardwareStage() {
           </div>
         </section>
         <aside className="h-fit rounded border border-[#aebbc5] bg-white p-4 shadow-sm xl:sticky xl:top-20" aria-label="Kết luận phần cứng">
-          <h2 className="text-sm font-bold">Kết luận Bước 2</h2><p className="mt-2 text-xs leading-5 text-[#53616d]">{diagnosis.faultSummary}</p><p className="mt-3 rounded border border-[#c5d3dd] bg-[#f2f6f8] p-3 text-xs leading-5"><strong>PMDT:</strong> {diagnosis.diagnosticResult}</p>
-          {isSoftware ? <label className="mt-4 flex items-start gap-2 rounded border border-[#c5d3dd] bg-[#f8fafb] p-3 text-xs font-semibold leading-5"><input type="checkbox" checked={dispositionConfirmed} onChange={(event) => { if (event.currentTarget.checked) confirmSoftware(); }} className="mt-1 size-4 accent-[#1d5f91]" />Xác nhận lỗi được xử lý bằng PMDT, không thay phần cứng.</label> : <p className="mt-4 rounded border border-[#c5d3dd] bg-[#f8fafb] p-3 text-xs">Đã chọn <strong>{selected.length}</strong> occurrence; đã xem <strong>{inspected.length}</strong>.</p>}
+          <h2 className="text-sm font-bold">Kết luận Bước 2</h2>
+          <p className="mt-2 text-xs leading-5 text-[#53616d]">Chọn khối/card và vị trí trên sơ đồ dựa trên kết quả kiểm tra PMDT. Nêu lý do lựa chọn.</p>
+          <p className="mt-4 rounded border border-[#c5d3dd] bg-[#f8fafb] p-3 text-xs leading-5 text-[#364754]">
+            Đã chọn: <strong>{selected.length}</strong> · Đã kiểm tra: <strong>{inspected.length}</strong>
+          </p>
+
           <div className="mt-4 grid gap-3 text-xs"><div><h3 className="font-bold">Khối/card đã kiểm tra</h3><p className="mt-1 break-words">{inspected.length ? inspected.map((key) => key.split("::").slice(0, 2).join(" · ")).join(", ") : "Chưa kiểm tra khối/card."}</p></div><div><h3 className="font-bold">Khối/card được chọn</h3><p className="mt-1 break-words">{selected.length ? selected.map((key) => key.split("::").slice(0, 2).join(" · ")).join(", ") : "Chưa chọn khối/card."}</p></div></div>
           <label className="mt-4 grid gap-2 text-xs font-bold" htmlFor="dme-hardware-reasoning">Lý do xử lý phần cứng<textarea id="dme-hardware-reasoning" rows={7} value={reasoning} onChange={(event) => { setReasoning(event.target.value); setError(null); }} placeholder="Liên hệ kết quả Fault Isolation, màn hình PMDT và đường tín hiệu trên sơ đồ…" className="resize-y rounded border border-[#9aa8b3] p-3 text-sm font-normal leading-6 outline-none focus:border-[#1d5f91] focus:ring-2 focus:ring-[#9ed0ff]" /></label>
           {error ? <p role="alert" className="mt-3 flex gap-2 text-xs font-semibold leading-5 text-[#a22b2b]"><WarningCircle aria-hidden size={17} />{error}</p> : null}

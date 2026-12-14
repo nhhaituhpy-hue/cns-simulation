@@ -1,6 +1,11 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { evaluateScenarioExamResult } from "@/lib/scenario-exams/evaluation";
+import { dvor1150HardwareOccurrenceKey } from "@/modules/devices/dvor-1150/block-diagram-data";
+import { dvorHardwareOccurrenceKey } from "@/modules/devices/dvor-1150a/block-diagram-data";
+import { dme1119aHardwareOccurrenceKey } from "@/modules/devices/dme-1119a/block-diagram-data";
 import type { PracticeWorkspaceProps } from "@/components/scenario/practice-workspace";
+import { Dvor1150StudentSession } from "@/components/dvor1150/student/dvor1150-student-session";
 import { Dvor1150PmdtLayout } from "@/components/dvor1150/pmdt-layout";
 import { PmdtLayout as VorLayout } from "@/components/vor/pmdt-layout";
 import { PmdtLayout as DmeLayout } from "@/components/dme/pmdt-layout";
@@ -24,6 +29,45 @@ const variants = [
 beforeEach(() => { harness.query = "review=1&scenarioId=published-row"; harness.props = null; harness.snapshot = null; useDvor1150PmdtStore.getState().reset(); useVorPmdtStore.getState().reset(); useDmePmdtStore.getState().reset(); });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
 describe("SELEX native practice registration", () => {
+  it("lets a standalone DVOR 1150 student finish software recovery directly from PMDT", async () => {
+    harness.query = "";
+    render(<Dvor1150StudentSession scenarioId="carrier-9960" identity={{ studentName: "Học viên", workUnit: "Trạm" }} />);
+    await screen.findByText("Nhật ký học viên");
+    act(() => {
+      const state = useDvor1150PmdtStore.getState();
+      expect(state.login("SEC3", "THREE")).toBe(true);
+      state.openView("tx-data", "tx-data-tx1", ["Transmitters"]);
+      state.openView("monitor-data", "monitor-integrity", ["Monitors"]);
+      state.openView("diagnostics", "diagnostics-power-up", ["Diagnostics"]);
+      state.setConfigValue("transmitters.tx1.nominal.outputPower", 100);
+      expect(state.applyConfigChanges()).toBe(true);
+      expect(state.setMonitorBypass("mon1", false)).toBe(true);
+    });
+    expect(screen.getByText("SOLVED")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Xác định phần cứng/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Hoàn thành kịch bản" }));
+    expect(screen.getByText("Đã hoàn thành kịch bản DVOR 1150")).toBeVisible();
+    expect(screen.queryByText(/xác định phần cứng/i)).not.toBeInTheDocument();
+  });
+
+  it.each(variants)("keeps software-adjustment $id in PMDT without a second step", async variant => {
+    const definition = createTemplateDefinition(variant.id, variant.id === "dme-1119a" ? "tx1-delay-drift" : variant.id === "dvor-1150a" ? "monitor-1-calibration" : "carrier-9960");
+    expect(definition).toMatchObject({ diagnosis: { disposition: "software-adjustment" } });
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ id: "published-row", moduleId: variant.id, revision: 2, definition })));
+    render(variant.render());
+    await screen.findByLabelText("Practice shell");
+    expect(harness.props?.hardware).toBeUndefined();
+  });
+
+  it.each(variants)("registers no hardware action for PMDT-only $id", async variant => {
+    const definition = createTemplateDefinition(variant.id, variant.id === "dme-1119a" ? "tx1-delay-drift" : "carrier-9960");
+    if ("diagnosis" in definition) delete definition.diagnosis;
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ id: "published-row", moduleId: variant.id, revision: 2, definition })));
+    render(variant.render());
+    await screen.findByLabelText("Practice shell");
+    expect(harness.props?.hardware).toBeUndefined();
+  });
+
   it.each(variants)("registers $id metadata, native evidence and one shell submit only after published load", async variant => {
     const definition = createTemplateDefinition(variant.id, variant.id === "dme-1119a" ? "tx1-delay-drift" : "carrier-9960");
     vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ id: "published-row", moduleId: variant.id, revision: 2, definition })));
@@ -90,10 +134,36 @@ describe("SELEX native practice registration", () => {
     expect(screen.getByRole("button", { name: /Bước 2/ })).toBeEnabled();
     fireEvent.click(screen.getByRole("button", { name: /Bước 2/ }));
     expect(await screen.findByRole("heading", { name: `Sơ đồ khối ${variant.id === "dvor-1150" ? "DVOR 1150" : variant.id === "dvor-1150a" ? "DVOR 1150A" : "DME 1119A"}` })).toBeInTheDocument();
+    if (!("diagnosis" in definition) || !definition.diagnosis) throw new Error("Missing native diagnosis");
+    const stage = screen.getByRole("heading", { name: "Kết luận Bước 2" }).parentElement!;
+    expect(stage).not.toHaveTextContent(definition.diagnosis.faultSummary);
+    expect(stage).not.toHaveTextContent(definition.diagnosis.diagnosticResult);
+    expect(stage).toHaveTextContent("Chọn khối/card và vị trí trên sơ đồ");
     expect(variant.store.getState().scenarioStage).toBe("hardware");
     act(() => { variant.store.getState().setScenarioHardwareReasoning("Native hardware reasoning"); });
     expect(harness.props?.getPayload()).toMatchObject({ scenarioHardwareReasoning: "Native hardware reasoning", checkpoint: { scenarioStage: "hardware" } });
     expect(harness.props?.scenario).toMatchObject({ membershipId: "published-membership" });
+    const score = () => evaluateScenarioExamResult(variant.id, definition, harness.props!.getPayload());
+    const target = variant.id === "dvor-1150"
+      ? dvor1150HardwareOccurrenceKey(useDvor1150PmdtStore.getState().scenario.definition!.diagnosis!.expectedHardware[0])
+      : variant.id === "dvor-1150a"
+        ? dvorHardwareOccurrenceKey(useVorPmdtStore.getState().scenario.definition!.diagnosis!.expectedHardware[0])
+        : dme1119aHardwareOccurrenceKey(useDmePmdtStore.getState().scenario.definition!.diagnosis!.expectedHardware[0]);
+    act(() => variant.store.getState().inspectScenarioHardware(target));
+    expect(score()).toMatchObject({ pmdtComplete: true, hardwareComplete: false, solved: false });
+    act(() => variant.store.getState().toggleScenarioHardware(target));
+    expect(score()).toMatchObject({ pmdtComplete: true, hardwareComplete: true, solved: true });
+    act(() => variant.store.getState().toggleScenarioHardware("extra-card"));
+    expect(score().solved).toBe(false);
+    act(() => {
+      variant.store.getState().toggleScenarioHardware("extra-card");
+      if (variant.id === "dvor-1150") useDvor1150PmdtStore.setState({ scenarioVisitedViewIds: [] });
+      else if (variant.id === "dvor-1150a") useVorPmdtStore.setState({ attemptEvents: [] });
+      else useDmePmdtStore.setState({ attemptEvents: [] });
+    });
+    expect(score()).toMatchObject({ pmdtComplete: false, hardwareComplete: true, solved: false });
+    fireEvent.click(screen.getByRole("button", { name: "Hoàn thành kịch bản" }));
+    expect(variant.store.getState().scenarioStage).not.toBe("complete");
     harness.query = "review=1&scenarioId=failed-next-row";
     vi.mocked(fetch).mockResolvedValue(new Response("{}", { status: 404 }));
     view.rerender(variant.render());

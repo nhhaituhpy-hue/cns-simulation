@@ -110,15 +110,16 @@ export function Dvor1150StudentSession({ scenarioId, identity }: Dvor1150Student
     hardwareDispositionConfirmed: scenarioHardwareDispositionConfirmed,
   });
 
-  if (scenarioStage === "hardware") return <Dvor1150HardwareStage />;
+  const requiresHardware = scenario.diagnosis?.disposition === "replace-module";
+  if (requiresHardware && scenarioStage === "hardware") return <Dvor1150HardwareStage />;
 
-  if (scenarioStage === "complete") {
+  if (scenarioStage === "complete" && evaluation.solved) {
     return (
       <main className="grid min-h-[calc(100dvh-4.5rem)] place-items-center bg-[var(--surface-muted)] px-4">
         <div className="max-w-lg rounded border border-[#aebbc5] bg-white p-8 text-center shadow-[var(--shadow-card)]">
           <CheckCircle aria-hidden size={44} weight="fill" className="mx-auto text-[#16a34a]" />
           <h1 className="mt-4 text-2xl font-bold text-[var(--text-primary)]">Đã hoàn thành kịch bản DVOR 1150</h1>
-          <p className="mt-3 text-sm leading-6 text-[var(--text-secondary)]">Đã ghi nhận đủ bước PMDT và xác định phần cứng/biện pháp xử lý. Giám khảo có thể xem lại nhật ký thao tác và căn cứ chẩn đoán.</p>
+          <p className="mt-3 text-sm leading-6 text-[var(--text-secondary)]">{requiresHardware ? "Đã ghi nhận thao tác PMDT và lựa chọn khối/card." : "Đã hoàn thành các yêu cầu trên PMDT."}</p>
           <Link href="/student/dvor-1150" className="mt-6 inline-flex h-10 items-center rounded bg-[var(--accent)] px-4 text-sm font-semibold text-white">Về danh sách kịch bản</Link>
         </div>
       </main>
@@ -135,7 +136,7 @@ export function Dvor1150StudentSession({ scenarioId, identity }: Dvor1150Student
       <Dvor1150PmdtLayout
         mode="student"
         leadingPanel={<Dvor1150StudentJournal scenario={scenario} answer={answer} onAnswerChange={(changes) => setAnswer((current) => ({ ...current, ...changes }))} />}
-        sidePanel={<Dvor1150StudentActivity events={events} evaluation={evaluation} onContinue={scenario.diagnosis && evaluation.pmdtComplete ? () => setScenarioStage("hardware") : undefined} onUpdateEvent={(eventId, annotation) => setEvents((current) => current.map((event) => event.id === eventId ? { ...event, annotation } : event))} onRemoveEvent={(eventId) => setEvents((current) => current.filter((event) => event.id !== eventId).map((event, index) => ({ ...event, sequence: index + 1 })))} />}
+        sidePanel={<Dvor1150StudentActivity events={events} evaluation={evaluation} onContinue={requiresHardware && evaluation.pmdtComplete ? () => setScenarioStage("hardware") : !requiresHardware && evaluation.solved ? () => setScenarioStage("complete") : undefined} onUpdateEvent={(eventId, annotation) => setEvents((current) => current.map((event) => event.id === eventId ? { ...event, annotation } : event))} onRemoveEvent={(eventId) => setEvents((current) => current.filter((event) => event.id !== eventId).map((event, index) => ({ ...event, sequence: index + 1 })))} />}
       />
     </div>
   );

@@ -34,6 +34,8 @@ describe("DME 1119A two-stage scenario workflow", () => {
       acceptedActionControlIds: ["diagnostics-run-full", "tx-command-transfer"],
     };
 
+    expect(evaluateDme1119aScenario(runtime(definition), recovered).solved).toBe(false);
+    expect(evaluateDme1119aScenario(runtime(definition), recovered, {}).solved).toBe(false);
     expect(evaluateDme1119aScenario(runtime(definition), recovered, baseEvidence).solved).toBe(false);
     expect(evaluateDme1119aScenario(runtime(definition), recovered, {
       ...baseEvidence,
@@ -41,7 +43,7 @@ describe("DME 1119A two-stage scenario workflow", () => {
     }).solved).toBe(true);
   });
 
-  it("requires explicit no-replacement confirmation for software-only recovery", () => {
+  it("requires PMDT evidence but not a hardware confirmation for software-only recovery", () => {
     const definition = createCalibrationErrorDme1119aScenario();
     const preview = previewDme1119aScenario(definition);
     const restored = setDmeParameterValue(preview.data, "monitorOffsets.monitor1.0.integral", 0);
@@ -51,7 +53,11 @@ describe("DME 1119A two-stage scenario workflow", () => {
       acceptedActionControlIds: ["config-apply"],
       selectedHardwareOccurrenceKeys: [],
     };
-    expect(evaluateDme1119aScenario(runtime(definition), recovered, evidence).solved).toBe(false);
+    const result = evaluateDme1119aScenario(runtime(definition), recovered, evidence);
+    expect(result.solved).toBe(true);
+    expect(result.checks.some(check => check.id === "hardware-selection")).toBe(false);
+    expect(evaluateDme1119aScenario(runtime(definition), recovered, { ...evidence, visitedViewIds: [] }).solved).toBe(false);
+    expect(evaluateDme1119aScenario(runtime(definition), recovered, { ...evidence, acceptedActionControlIds: [] }).solved).toBe(false);
     expect(evaluateDme1119aScenario(runtime(definition), recovered, { ...evidence, hardwareDispositionConfirmed: true }).solved).toBe(true);
   });
 });

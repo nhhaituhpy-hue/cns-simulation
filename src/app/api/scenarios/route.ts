@@ -30,7 +30,7 @@ export async function POST(request: Request) {
     const scenario = validateLegacyScenario(body);
     if (isE2eTestMode()) return NextResponse.json({ success: true, scenario, testMode: true });
     const expectedRevision = (body as Record<string, unknown>).expectedRevision;
-    return NextResponse.json({ success: true, scenario: await saveLegacyScenario(profile.id, scenario, expectedRevision) });
+    return NextResponse.json({ success: true, scenario: await saveLegacyScenario(profile.id, scenario, expectedRevision, (body as Record<string, unknown>).guidedSource === true) });
   } catch (error) {
     if (error instanceof ScenarioWriteError) return NextResponse.json({ error: error.message }, { status: error.status });
     if (error instanceof SyntaxError) return NextResponse.json({ error: "JSON không hợp lệ." }, { status: 400 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { evaluateScenarioExamResult } from "@/lib/scenario-exams/evaluation";
-import { createLvpsTx1PowerScenario, createDefaultDvor1150aScenarioDefinition } from "@/lib/dvor1150a/scenario";
+import { createMonitor1CalibrationScenario, createLvpsTx1PowerScenario, createDefaultDvor1150aScenarioDefinition } from "@/lib/dvor1150a/scenario";
 import { dvorHardwareOccurrenceKey } from "@/modules/devices/dvor-1150a/block-diagram-data";
 import { createHpaChangeoverDme1119aScenario, previewDme1119aScenario } from "@/lib/dme1119a/scenario";
 import { dme1119aHardwareOccurrenceKey } from "@/modules/devices/dme-1119a/block-diagram-data";
@@ -11,6 +11,23 @@ import { createReferenceModulationScenario, createTx1FaultScenario, previewDvor1
 import { dvor1150HardwareOccurrenceKey } from "@/modules/devices/dvor-1150/block-diagram-data";
 
 describe("snapshot-based exam technical evaluation", () => {
+  it("scores DVOR 1150A software-only recovery from PMDT checkpoints and actions without confirmation", () => {
+    const definition = createMonitor1CalibrationScenario();
+    const config = structuredClone(definition.configuration);
+    config.monitor.calibration.mon1.rfLevelOffset = 0;
+    config.simulation.integralMonitorBypass = false;
+    const payload = { checkpoint: { config },
+      attemptEvents: definition.diagnosis!.pmdtCheckpoints.map(({ viewId }) => ({ viewId })),
+      actionHistory: definition.diagnosis!.requiredActionControlIds.map(controlId => ({ controlId, accepted: true })),
+    };
+    const result = evaluateScenarioExamResult("dvor-1150a", definition, payload);
+    expect(result.pmdtComplete).toBe(true);
+    expect(result.solved).toBe(true);
+    expect(result.checks.some(check => check.id === "hardware-selection")).toBe(false);
+    expect(evaluateScenarioExamResult("dvor-1150a", definition, { ...payload, attemptEvents: [] }).solved).toBe(false);
+    expect(evaluateScenarioExamResult("dvor-1150a", definition, { ...payload, actionHistory: [] }).solved).toBe(false);
+  });
+
   it("requires PMDT evidence and the exact LVPS TX1 card for SOLVED", () => {
     const definition = createLvpsTx1PowerScenario();
     const payload = { checkpoint: { config: definition.configuration },
@@ -20,6 +37,23 @@ describe("snapshot-based exam technical evaluation", () => {
     expect(evaluateScenarioExamResult("dvor-1150a", definition, { ...payload, scenarioHardwareSelection: [] })).toMatchObject({ status: "IN_PROGRESS", pmdtComplete: true, hardwareComplete: false });
     expect(evaluateScenarioExamResult("dvor-1150a", definition, payload)).toMatchObject({ status: "SOLVED", solved: true, pmdtComplete: true, hardwareComplete: true });
     expect(evaluateScenarioExamResult("dvor-1150a", definition, { ...payload, attemptEvents: [] })).toMatchObject({ status: "IN_PROGRESS", solved: false });
+  });
+
+  it.each(["dvor-1150a", "dme-1119a"] as const)("never lets fallback arrays override missing or rejected native %s PMDT events", moduleId => {
+    const vor = createLvpsTx1PowerScenario();
+    const dme = createHpaChangeoverDme1119aScenario();
+    const definition = moduleId === "dvor-1150a" ? vor : dme;
+    const diagnosis = definition.diagnosis!;
+    const legacy = {
+      checkpoint: moduleId === "dvor-1150a" ? { config: vor.configuration } : { data: previewDme1119aScenario(dme).data },
+      visitedViewIds: diagnosis.pmdtCheckpoints.map(check => check.viewId),
+      acceptedActionControlIds: diagnosis.requiredActionControlIds,
+      scenarioHardwareSelection: moduleId === "dvor-1150a" ? vor.diagnosis!.expectedHardware.map(dvorHardwareOccurrenceKey) : dme.diagnosis!.expectedHardware.map(dme1119aHardwareOccurrenceKey),
+    };
+    expect(evaluateScenarioExamResult(moduleId, definition, legacy).solved).toBe(true);
+    expect(evaluateScenarioExamResult(moduleId, definition, { ...legacy, attemptEvents: [] }).solved).toBe(false);
+    const rejected = diagnosis.requiredActionControlIds.map(controlId => ({ controlId, accepted: false }));
+    expect(evaluateScenarioExamResult(moduleId, definition, { ...legacy, actionHistory: rejected }).solved).toBe(false);
   });
 
   it("does not trust a client solved claim or a modified protection field", () => {

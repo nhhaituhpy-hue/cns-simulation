@@ -55,6 +55,15 @@ describe("DME 320 shared scenario library integration (mock database)", () => {
     vi.unstubAllEnvs();
   });
 
+  it("never recreates an archived source or updates its replacement from an old editor",async()=>{
+    const body=request(createLowPowerDme320Scenario(),"dme-320",{expectedRevision:1,expectedRowId:"row-old"});
+    expect((await POST(body.clone())).status).toBe(409);
+    expect(insertDatabaseRow).not.toHaveBeenCalled();
+    vi.mocked(queryDatabase).mockResolvedValueOnce({rows:[{id:"row-new",revision:1,created_by:profile.id}]} as never);
+    expect((await POST(body)).status).toBe(409);
+    expect(queryDatabase).toHaveBeenCalledTimes(2);
+  });
+
   it("registers DME 320 and rejects a different module schema", () => {
     expect(SCENARIO_PARAMETERS_MODULES.some((module) => module.moduleId === "dme-320")).toBe(true);
     expect(parseScenarioParameters("dme-320", createDefaultDvor220ScenarioDefinition())).toBeNull();

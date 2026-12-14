@@ -19,41 +19,23 @@ export function Dvor1150HardwareStage() {
   const visitedViewIds = useDvor1150PmdtStore((state) => state.scenarioVisitedViewIds);
   const acceptedActionControlIds = useDvor1150PmdtStore((state) => state.scenarioAcceptedActionControlIds);
   const reasoning = useDvor1150PmdtStore((state) => state.scenarioHardwareReasoning);
-  const dispositionConfirmed = useDvor1150PmdtStore((state) => state.scenarioHardwareDispositionConfirmed);
   const toggle = useDvor1150PmdtStore((state) => state.toggleScenarioHardware);
   const inspect = useDvor1150PmdtStore((state) => state.inspectScenarioHardware);
   const setReasoning = useDvor1150PmdtStore((state) => state.setScenarioHardwareReasoning);
-  const confirmSoftware = useDvor1150PmdtStore((state) => state.confirmScenarioSoftwareResolution);
   const setStage = useDvor1150PmdtStore((state) => state.setScenarioStage);
   const [error, setError] = useState<string | null>(null);
 
-  if (!scenario.active || !scenario.definition?.diagnosis) return null;
-  const diagnosis = scenario.definition.diagnosis;
+  if (!scenario.active || scenario.definition?.diagnosis?.disposition !== "replace-module") return null;
   const evaluation = evaluateDvor1150Scenario(scenario, derived, config, {
     visitedViewIds,
     acceptedActionControlIds,
     selectedHardwareOccurrenceKeys: selection,
-    hardwareDispositionConfirmed: dispositionConfirmed,
   });
-  const isSoftwareAdjustment = diagnosis.disposition === "software-adjustment";
 
   function complete() {
-    if (!evaluation.pmdtComplete) {
-      setError("Hãy hoàn thành các checkpoint và thao tác PMDT ở Bước 1 trước.");
-      return;
-    }
-    if (isSoftwareAdjustment && !dispositionConfirmed) {
-      setError("Hãy xác nhận kết luận không thay thế phần cứng.");
-      return;
-    }
-    if (!evaluation.hardwareComplete) {
-      setError("Lựa chọn phần cứng chưa khớp với đáp án của kịch bản.");
-      return;
-    }
-    if (!reasoning.trim()) {
-      setError("Hãy nhập căn cứ liên hệ giữa PMDT và sơ đồ khối.");
-      return;
-    }
+    if (!evaluation.hardwareComplete) return setError("Kiểm tra lại khối/card và vị trí đã chọn.");
+    if (!evaluation.solved) return setError("Quay lại PMDT để hoàn thành các yêu cầu của kịch bản.");
+    if (!reasoning.trim()) return setError("Hãy nhập căn cứ liên hệ giữa PMDT và sơ đồ khối.");
     setError(null);
     setStage("complete");
   }
@@ -89,7 +71,6 @@ export function Dvor1150HardwareStage() {
           <Dvor1150BlockDiagram
             selectedOccurrenceKeys={new Set(selection)}
             inspectedOccurrenceKeys={new Set(inspected)}
-            selectionDisabled={isSoftwareAdjustment}
             onInspectOccurrence={(occurrence) => inspect(dvor1150HardwareOccurrenceKey(occurrence))}
             onSelectOccurrence={(occurrence) => {
               toggle(dvor1150HardwareOccurrenceKey(occurrence));
@@ -100,17 +81,10 @@ export function Dvor1150HardwareStage() {
 
         <aside aria-label="Kết luận phần cứng" className="h-fit rounded border border-[#aebbc5] bg-white p-4 shadow-sm xl:sticky xl:top-20">
           <h2 className="text-sm font-bold text-[#17202a]">Kết luận Bước 2</h2>
-          <p className="mt-2 text-xs leading-5 text-[#53616d]">{diagnosis.faultSummary}</p>
-          <div className="mt-4 rounded border border-[#c5d3dd] bg-[#f2f6f8] p-3 text-xs leading-5 text-[#364754]"><strong>PMDT:</strong> {diagnosis.diagnosticResult}</div>
-
-          {isSoftwareAdjustment ? (
-            <label className="mt-4 flex items-start gap-2 rounded border border-[#c5d3dd] bg-[#f8fafb] p-3 text-xs font-semibold leading-5">
-              <input type="checkbox" checked={dispositionConfirmed} onChange={(event) => { if (event.currentTarget.checked) confirmSoftware(); }} className="mt-1 size-4 accent-[#1d5f91]" />
-              Xác nhận: lỗi được khắc phục bằng PMDT, không thay phần cứng.
-            </label>
-          ) : (
-            <p className="mt-4 rounded border border-[#c5d3dd] bg-[#f8fafb] p-3 text-xs leading-5 text-[#364754]">Đã chọn <strong>{selection.length}</strong> occurrence; đã kiểm tra <strong>{inspected.length}</strong> occurrence.</p>
-          )}
+          <p className="mt-2 text-xs leading-5 text-[#53616d]">Chọn khối/card và vị trí trên sơ đồ dựa trên kết quả kiểm tra PMDT. Nêu lý do lựa chọn.</p>
+          <p className="mt-4 rounded border border-[#c5d3dd] bg-[#f8fafb] p-3 text-xs leading-5 text-[#364754]">
+            Đã chọn: <strong>{selection.length}</strong> · Đã kiểm tra: <strong>{inspected.length}</strong>
+          </p>
 
           <label className="mt-4 grid gap-2 text-xs font-bold text-[#364754]" htmlFor="dvor1150-hardware-reasoning">
             Lý do xử lý phần cứng

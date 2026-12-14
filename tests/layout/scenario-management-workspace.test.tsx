@@ -46,7 +46,7 @@ describe("ScenarioManagementWorkspace", () => {
     expect(within(row).queryByRole("button", { name: "Sửa nhanh" })).not.toBeInTheDocument();
   });
 
-  it.each(["dvor-1150", "dvor-1150a", "dme-1119a", "dvor-220", "dme-320"] as const)("keeps only AI creation and two SVG-only row actions for %s", async moduleId => {
+  it.each(["dvor-1150", "dvor-1150a", "dme-1119a", "dvor-220", "dme-320"] as const)("keeps only guided creation and two SVG-only row actions for %s", async moduleId => {
     const fetcher = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(url => Promise.resolve(new Response(JSON.stringify(
       url.startsWith("/api/ai/") ? { jobs: [] }
         : url.startsWith("/api/scenario-libraries") ? { practice: [], exam: [], libraryRevisions: { practice: 0, exam: 0 } }
@@ -58,10 +58,10 @@ describe("ScenarioManagementWorkspace", () => {
     expect(screen.queryByText(/JSON đúng schema/)).not.toBeInTheDocument();
     expect(screen.getByText(/Import cùng mã sẽ cập nhật kịch bản hiện có/)).toBeVisible();
     const scenarioButton = await screen.findByRole("button", { name: /QA DVOR 220 - Carrier/ });
-    const create = screen.getByRole("region", { name: "Tạo kịch bản AI" });
-    expect(within(create).getAllByRole("button")).toHaveLength(2);
-    expect(within(create).getByRole("button", { name: "Tạo kịch bản bằng AI" })).toBeInTheDocument();
-    expect(within(create).getByRole("button", { name: "Tạo kịch bản thủ công" })).toBeInTheDocument();
+    const create = screen.getByRole("region", { name: "Tạo kịch bản" });
+    expect(within(create).getAllByRole("button")).toHaveLength(1);
+    expect(within(create).getByRole("button", { name: "Tạo kịch bản" })).toBeInTheDocument();
+    expect(within(create).queryByRole("button", { name: "Tạo kịch bản bằng AI" })).not.toBeInTheDocument();
     const cell = scenarioButton.closest("tr")!.lastElementChild as HTMLElement;
     const actions = cell.querySelectorAll("a, button");
     expect(actions).toHaveLength(2);
@@ -75,6 +75,7 @@ describe("ScenarioManagementWorkspace", () => {
       expect(action.children).toHaveLength(1);
     }
     fireEvent.click(scenarioButton);
+    expect(screen.getByRole("button", {name: "Sửa từng bước"})).toBeEnabled();
     const edit = await screen.findByRole("button", { name: "Sửa nhanh" });
     expect(screen.getByRole("button", { name: "Tải JSON" })).toBeInTheDocument();
     fireEvent.click(edit);
