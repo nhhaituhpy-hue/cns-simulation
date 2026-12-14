@@ -57,7 +57,12 @@ describe("MOPIENS DVOR 220 training scenarios", () => {
     expect(snapshot.pdc.carrierPowerW).toBe(100);
     expect(snapshot.monitors.mon1.channels.cha.readings.am9960Hz.value).toBe(30);
     expect(snapshot.serviceStatus).toBe("normal");
-    expect(evaluateDvor220Scenario(state, snapshot).solved).toBe(true);
+    expect(evaluateDvor220Scenario(state, snapshot).solved).toBe(false);
+    state = reduceDvor220Command(state, { type: "set-monitor-bypass", bypass: false }).state;
+    expect(evaluateDvor220Scenario(state).solved).toBe(true);
+    state = reduceDvor220Command(state, { type: "restart-scenario" }).state;
+    expect(state.monitors.mon1.bypassRequested).toBe(true);
+    expect(evaluateDvor220Scenario(advanceDvor220Time(state, 200)).solved).toBe(false);
   });
 
   it("blocks every non-volatile transmitter save while a scenario is active", () => {

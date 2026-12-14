@@ -213,7 +213,7 @@ function unitFactors<T extends string>(ids: readonly T[]): Record<T, number> {
   return Object.fromEntries(ids.map((id) => [id, 1])) as Record<T, number>;
 }
 
-function createCalibrationState(): Dvor220CalibrationState {
+export function createDvor220CalibrationState(): Dvor220CalibrationState {
   const factorParameters = DVOR220_MONITOR_PARAMETERS.filter(
     (parameter): parameter is Exclude<Dvor220MonitorParameter, "rfLevel"> => parameter !== "rfLevel",
   );
@@ -353,7 +353,7 @@ export function createInitialDvor220State(
     },
     faults: [],
     measurementOverrides: [],
-    calibration: createCalibrationState(),
+    calibration: createDvor220CalibrationState(),
     monitorAveraging: {
       nextSampleAtMs: nowMs + 100,
       buffers: createMonitorSampleBuffers(),

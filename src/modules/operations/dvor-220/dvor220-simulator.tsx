@@ -19,6 +19,7 @@ import {
   type MopiensStatusItem,
   type MopiensTabDefinition,
 } from "@/modules/operations/mopiens-pmdt";
+import { evaluateDvor220Scenario } from "./domain/scenario";
 import { getDvor220PermissionDecision } from "./domain/permissions";
 import { formatDvor220DateTime, formatDvor220Time } from "./domain/time";
 import {
@@ -373,6 +374,14 @@ export function Dvor220Simulator({ store: providedStore, initialView = "pmdt" }:
     />
   ) : null;
 
+  const evaluation = readAllowed && viewMode === "pmdt" && device.scenario.active
+    ? evaluateDvor220Scenario(device, snapshot) : null;
+  const pending = evaluation?.checks.filter((check) => !check.passed);
+  const guidance = evaluation?.blockers[0] ?? pending?.find((check) => check.id === "monitor-coverage")?.detail
+    ?? pending?.find((check) => check.id === "assigned-rf")?.detail
+    ?? pending?.find((check) => check.id === "monitor-samples")?.detail
+    ?? pending?.find((check) => check.id === "monitors")?.detail
+    ?? pending?.[0]?.detail;
   const practiceDefinition = practiceRequested && loadedPracticeKey === practiceRequestKey && device.scenario.active ? device.scenario.definition : null;
   return (
     <PracticeWorkspace enabled={practiceRequested} moduleId="dvor-220"
@@ -456,6 +465,11 @@ export function Dvor220Simulator({ store: providedStore, initialView = "pmdt" }:
           </div>
           {simulatorToolScreen}
         </aside>
+      ) : null}
+      {evaluation ? (
+        <p role="status" aria-label="DVOR 220 scenario result" className={styles.inlineNotice}>
+          {evaluation.solved ? "SOLVED" : `IN PROGRESS · ${guidance ?? "No success criteria selected."}`}
+        </p>
       ) : null}
       {viewMode === "pmdt" ? (
         <MopiensPmdtShell

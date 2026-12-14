@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Dvor220Simulator } from "@/modules/operations/dvor-220/dvor220-simulator";
+import { createDefaultDvor220ScenarioDefinition } from "@/modules/operations/dvor-220/domain/scenario";
 import { createDefaultDvor220Configuration } from "@/modules/operations/dvor-220/domain/defaults";
 import { createDvor220Store, type Dvor220StoreApi } from "@/modules/operations/dvor-220/store/dvor220-store";
 
@@ -309,6 +310,34 @@ describe("MOPIENS DVOR 220 simulator UI", () => {
     fireEvent.click(screen.getByRole("button", { name: "Guest Logout" }));
     expect(store.getState().device.session.username).toBeNull();
     expect(screen.getByRole("dialog", { name: "Login" })).toBeInTheDocument();
+  });
+
+  it("shows live recovery guidance through Apply, averaging, Auto and restart", () => {
+    const store = createUiStore();
+    const scenario = createDefaultDvor220ScenarioDefinition();
+    scenario.configuration.station.azimuthOffsetDeg = 5;
+    connectAndLogin(store);
+    const result = () => screen.getByRole("status", { name: "DVOR 220 scenario result" });
+    act(() => {
+      store.getState().dispatch({ type: "apply-scenario", scenario });
+      store.getState().advanceTime(1000);
+    });
+    expect(result()).toHaveTextContent(/MON1\/CHA.*assigned limits/);
+    act(() => {
+      store.getState().dispatch({ type: "patch-draft", patch: { station: { azimuthOffsetDeg: 0 } } });
+    });
+    expect(result()).toHaveTextContent(/assigned limits/);
+    act(() => { store.getState().dispatch({ type: "apply-draft" }); });
+    expect(result()).toHaveTextContent(/averaging/i);
+    act(() => { store.getState().advanceTime(1000); });
+    expect(result()).toHaveTextContent(/Set Both Auto/);
+    fireEvent.click(screen.getAllByRole("button", { name: "Bypass" })[0]);
+    const dialog = within(screen.getByRole("dialog", { name: "Monitor Bypass" }));
+    fireEvent.click(dialog.getByRole("button", { name: "Set Both Auto" }));
+    fireEvent.click(dialog.getByRole("button", { name: "Close" }));
+    expect(result()).toHaveTextContent("SOLVED");
+    act(() => { store.getState().dispatch({ type: "restart-scenario" }); });
+    expect(result()).toHaveTextContent("IN PROGRESS");
   });
 
   it("operates changeover and monitor bypass controls", () => {

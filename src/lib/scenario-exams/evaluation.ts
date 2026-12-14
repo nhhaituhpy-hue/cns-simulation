@@ -1,8 +1,7 @@
 import { parseScenarioParameters, type ScenarioParametersModuleId } from "@/lib/scenario-parameters";
 import { buildDvor1150aSnapshot, evaluateDvor1150aScenario, validateDvorConfig, type Dvor1150aConfig } from "@/lib/dvor1150a";
 import { buildDvor1150Snapshot, evaluateDvor1150Scenario, validateDvor1150Config, type Dvor1150Config } from "@/lib/dvor1150";
-import { evaluateDme1119aScenario } from "@/lib/dme1119a/scenario";
-import { recomputeDmeDerivedData } from "@/lib/dme1119a/derived-data";
+import { dmeAcceptedActionControlIds, evaluateDme1119aScenario, recoverDme1119aScenarioData } from "@/lib/dme1119a/scenario";
 import { extractDme1119aConfig, parseDme1119aConfig } from "@/lib/simulator-config/dme-1119a";
 import type { DmePmdtData } from "@/lib/dme-types";
 import { evaluateDvor220Scenario } from "@/modules/operations/dvor-220/domain/scenario";
@@ -18,7 +17,7 @@ import type { Dvor1150aScenarioEvidence } from "@/lib/dvor1150a/scenario";
 function strings(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string") : [];
 }
-function evidence(payload: Record<string, unknown>) {
+function evidence(moduleId: ScenarioParametersModuleId, payload: Record<string, unknown>) {
   const events = Array.isArray(payload.attemptEvents) ? payload.attemptEvents.filter(isRecord) : [];
   const actions = Array.isArray(payload.actionHistory) ? payload.actionHistory.filter(isRecord) : [];
   // Older snapshots (and DVOR 1150) store just the ID lists. When the
@@ -26,7 +25,9 @@ function evidence(payload: Record<string, unknown>) {
   return {
     visitedViewIds: payload.attemptEvents === undefined ? strings(payload.visitedViewIds)
       : events.flatMap(event => typeof event.viewId === "string" ? [event.viewId] : []),
-    acceptedActionControlIds: payload.actionHistory === undefined ? strings(payload.acceptedActionControlIds)
+    acceptedActionControlIds: moduleId === "dme-1119a"
+      ? dmeAcceptedActionControlIds(payload.actionHistory === undefined ? undefined : actions, strings(payload.acceptedActionControlIds))
+      : payload.actionHistory === undefined ? strings(payload.acceptedActionControlIds)
       : actions.flatMap(event => event.accepted === true && typeof event.controlId === "string" ? [event.controlId] : []),
     selectedHardwareOccurrenceKeys: strings(payload.scenarioHardwareSelection),
     hardwareDispositionConfirmed: payload.scenarioHardwareDispositionConfirmed === true,
@@ -44,7 +45,7 @@ export function evaluateScenarioExamResult(moduleId: ScenarioParametersModuleId,
   if (!payload) return unverified;
   try {
     const checkpoint = isRecord(payload.checkpoint) ? payload.checkpoint : {};
-    const observed = evidence(payload);
+    const observed = evidence(moduleId, payload);
     if (moduleId === "dvor-1150a") {
       const definition = parseScenarioParameters(moduleId, definitionValue);
       if (!definition || !isRecord(checkpoint.config)) return unverified;
@@ -71,7 +72,7 @@ export function evaluateScenarioExamResult(moduleId: ScenarioParametersModuleId,
       if (!definition || !isRecord(checkpoint.data)) return unverified;
       const data = checkpoint.data as unknown as DmePmdtData;
       if (!parseDme1119aConfig(extractDme1119aConfig(data))) return unverified;
-      return summary(evaluateDme1119aScenario({ active: true, definition, startedAt: null }, recomputeDmeDerivedData(data), observed));
+      return summary(evaluateDme1119aScenario({ active: true, definition, startedAt: null }, recoverDme1119aScenarioData(definition, data), observed));
     }
     if (moduleId === "dvor-220") {
       const definition = parseScenarioParameters(moduleId, definitionValue);

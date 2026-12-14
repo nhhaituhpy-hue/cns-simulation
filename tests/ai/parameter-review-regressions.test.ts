@@ -75,6 +75,7 @@ it("preserves all24 distinct accepted recovery rows through public projection",(
  const input={...p.input,moduleId:"dvor-220" as const};
  const result=validateParameterProposal(input,[doc],base,"carrier-9960",value);
  const review=readParameterReview(result.provenance.parameters);
+ expect(review?.verification.initial[0].detail.length).toBeLessThan(300);
  expect(review?.recovery).toHaveLength(24);
  expect(review?.verification.recovered.length).toBeLessThanOrEqual(32);
  expect(review?.verification.recoveryVerified).toBe(true);

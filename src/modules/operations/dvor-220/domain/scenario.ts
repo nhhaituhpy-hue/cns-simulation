@@ -3,7 +3,9 @@ import { createNativeParameterEvidence } from "@/lib/simulator-config/native-par
 import {
   advanceDvor220Time,
   appendDvor220Log,
+  deriveDvor220AssignedSignal,
   deriveDvor220Snapshot,
+  isDvor220MonitorChannelEnabled,
   reconcileDvor220State,
 } from "./engine";
 import {
@@ -213,38 +215,102 @@ export function evaluateDvor220Scenario(
   const blockers = definition.runtime.measurementOverrides.length > 0
     ? ["Forced Monitor overrides are active and can hide PMDT corrections."]
     : [];
+  const assigned = definition.configuration;
+  const running = state.configuration.running;
+  const changedChannels = DVOR220_MONITOR_CHANNEL_IDS.filter((id) => {
+    const required = isDvor220MonitorChannelEnabled(assigned, id);
+    const original = assigned.monitor.channels[id];
+    const current = running.monitor.channels[id];
+    return required !== isDvor220MonitorChannelEnabled(running, id)
+      || (required && (current.type !== original.type || current.executiveAction !== original.executiveAction));
+  });
+  const signal = deriveDvor220AssignedSignal(state, assigned);
   const enabledChannels = DVOR220_MONITOR_IDS.flatMap((monitorId) =>
-    DVOR220_MONITOR_CHANNEL_IDS
-      .map((channelId) => snapshot.monitors[monitorId].channels[channelId])
-      .filter((channel) => channel.enabled),
+    DVOR220_MONITOR_CHANNEL_IDS.filter((id) => signal.monitors[monitorId].channels[id].enabled)
+      .map((id) => ({
+        name: `${monitorId}/${id}`.toUpperCase(),
+        live: snapshot.monitors[monitorId].channels[id],
+        reference: signal.monitors[monitorId].channels[id],
+      })),
   );
-  const primaryAlarmActive = enabledChannels.some((channel) => channel.primaryAlarm);
-  const allEnabledChannelsNormal = enabledChannels.every(
-    (channel) => !channel.stabilizing && channel.status === "normal",
-  );
+  const primaryAlarmActive = enabledChannels.some(({ live, reference }) => live.primaryAlarm || reference.primaryAlarm);
+  const abnormal = enabledChannels.find(({ live, reference }) => live.status !== "normal" || reference.status !== "normal");
+  const allEnabledChannelsNormal = enabledChannels.length > 0 && !abnormal;
+  const signalDetail = abnormal?.live.stabilizing ? `${abnormal.name}: wait for averaging.`
+    : abnormal ? `${abnormal.name}: check signal and calibration against assigned limits.` : "No active channels.";
+  const serviceNormal = snapshot.serviceStatus === "normal" && signal.serviceStatus === "normal";
   const checks = [
     ...(definition.successCriteria.requireServiceNormal ? [{
       id: "service",
       label: "Service status",
-      passed: snapshot.serviceStatus === "normal",
-      detail: snapshot.serviceStatus.toUpperCase(),
+      passed: serviceNormal,
+      detail: snapshot.serviceStatus !== "normal" || serviceNormal ? snapshot.serviceStatus.toUpperCase()
+        : `${signal.serviceStatus.toUpperCase()} under assigned limits. Check RF, calibration and alarms.`,
     }] : []),
     ...(definition.successCriteria.requireEnabledMonitorChannelsNormal ? [{
       id: "monitors",
       label: "Enabled monitor channels",
       passed: allEnabledChannelsNormal,
-      detail: allEnabledChannelsNormal ? "All Normal" : "Warning, Alarm or Stabilizing remains",
+      detail: allEnabledChannelsNormal ? "All Normal" : signalDetail,
     }] : []),
     ...(definition.successCriteria.requireNoPrimaryAlarm ? [{
       id: "primary",
       label: "Primary alarms",
       passed: !primaryAlarmActive,
-      detail: primaryAlarmActive ? "Active" : "Clear",
+      detail: primaryAlarmActive ? "Check primary alarms against assigned limits." : "Clear",
     }] : []),
   ];
+  if (!checks.length) return { solved: false, correctable: false, checks, blockers: [...blockers, "Select a success criterion."] };
+  const coverage = enabledChannels.length > 0 && changedChannels.length === 0;
+  checks.push({
+    id: "monitor-coverage",
+    label: "Monitor channels",
+    passed: coverage,
+    detail: coverage ? "Assigned channels active" : changedChannels.length
+      ? `Monitor Setup: restore Type and Executive Action for ${changedChannels.join(", ").toUpperCase()}.`
+      : "Monitor Setup: no active channels in the assignment. Contact the instructor.",
+  });
+  const mainId = definition.runtime.mainTransmitterId;
+  const requiredSamples = assigned.monitor.measurementAverageCount;
+  const faultyMonitor = DVOR220_MONITOR_IDS.find((id) => snapshot.monitors[id].hardwareStatus !== "normal");
+  const forced = state.faults.some((fault) => fault.kind === "monitor-parameter"
+    && isDvor220MonitorChannelEnabled(assigned, fault.channelId)) || state.measurementOverrides.length > 0;
+  const averaged = enabledChannels.length > 0 && enabledChannels.every(({ live }) =>
+    !live.stabilizing && live.sampleCount >= requiredSamples);
+  checks.push({
+    id: "monitor-samples",
+    label: "Monitor averaging",
+    passed: !faultyMonitor && !forced && averaged,
+    detail: faultyMonitor ? `Check ${faultyMonitor.toUpperCase()} hardware.`
+      : forced ? "Clear forced Monitor readings before verifying the RF signal."
+      : averaged ? "Stable" : running.monitor.measurementAverageCount < requiredSamples
+      ? "Monitor Setup: restore the assigned sample count."
+      : "Wait for averaging on all assigned channels.",
+  });
+  const hotStandby = assigned.station.equipmentVersion === "dual" && assigned.station.standbyMode === "hot";
+  const muted = DVOR220_TRANSMITTER_IDS.find((id) => (id === mainId || hotStandby)
+    && (!state.transmitters[id].powerOn || DVOR220_RF_OUTPUT_IDS.some((output) => state.transmitters[id].rfOutputs[output] !== true)));
+  const onAir = snapshot.activeTransmitterId === mainId && !muted;
+  checks.push({
+    id: "assigned-rf",
+    label: "Assigned RF path",
+    passed: onAir,
+    detail: onAir ? "On air" : muted ? `Restore ${muted.toUpperCase()} power and RF outputs.`
+      : `Restore ${mainId.toUpperCase()} on the antenna.`,
+  });
+  const auto = (state.keylock === "LOCAL" || state.keylock === "REM")
+    && DVOR220_MONITOR_IDS.every((id) => state.monitors[id].bypassRequested === false);
+  checks.push({
+    id: "monitor-auto",
+    label: "MON1/MON2 Auto",
+    passed: auto,
+    detail: auto ? "Auto" : state.keylock === "MAINT"
+      ? "Leave MAINT, then check both monitors are in Auto."
+      : "After recovery: Monitor Bypass → Set Both Auto.",
+  });
   const correctable = blockers.length === 0;
   return {
-    solved: correctable && checks.length > 0 && checks.every((check) => check.passed),
+    solved: correctable && checks.every((check) => check.passed),
     correctable,
     checks,
     blockers,

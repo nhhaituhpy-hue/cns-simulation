@@ -19,9 +19,12 @@ import {
   cloneDme1119aScenarioDefinition,
   configurationForDme1119aScenario,
   createDefaultDme1119aScenarioDefinition,
+  dmeAcceptedActionControlIds,
   evaluateDme1119aScenario,
+  hasRequiredDmeDiagnostics,
   getDme1119aScenarioProtectedFieldChanges,
   previewDme1119aScenario,
+  recoverDme1119aScenarioData,
   validateDme1119aScenarioDefinition,
   accumulateDmeOperationalSummary,
   capDmeFaultHistory,
@@ -132,6 +135,7 @@ export interface DmeReviewSessionContext {
 
 export type DmeScenarioStage = "pmdt" | "hardware" | "complete";
 export interface DmeScenarioDiagnosticState {
+  faultedSubsystems?: string[];
   run: "full" | "on-air" | null;
   completed: boolean;
   subsystem: string | null;
@@ -174,7 +178,7 @@ export interface DmePmdtStoreState {
   specialTestSelection: "monitor1" | "monitor2" | "both";
   specialTestRun: { targets: readonly (1 | 2)[]; elapsedSeconds: number } | null;
   measuredDecoderResults: { monitor1: DmeMeasuredDecoderResults; monitor2: DmeMeasuredDecoderResults };
-  diagnosticsRunState: { mode: "full" | "on-air"; elapsedSeconds: number } | null;
+  diagnosticsRunState: { mode: "full" | "on-air"; elapsedSeconds: number; startedAtMs: number } | null;
   diagnosticsOutcome: { mode: "full" | "on-air"; result: string; faultedSubsystems: string[]; completedAt: string } | null;
   identShutdownLatched: boolean;
   /** Stage 4 G19: epoch ms of the last flash write (Apply/Save/Load/Backup/Restore). */
@@ -1013,19 +1017,24 @@ export function createDmePmdtStore(
         }
       }
 
-      // G05: free-run diagnostics. A Full run aborts if Local mode or the
-      // level-3 requirement is lost mid-run (manual §3.6.11).
+      // G05: one timed lifecycle for both practice and free operation (§3.6.11).
       if (state.diagnosticsRunState) {
         const run = state.diagnosticsRunState;
-        if (run.mode === "full" && (!state.data.local || state.securityLevel < 3)) {
+        if (state.securityLevel < 2 || (run.mode === "full" && (!state.data.local || state.securityLevel < 3))) {
           partial.diagnosticsRunState = null;
           partial.diagnosticsRunning = false;
           partial.diagnosticsMode = null;
-          partial.lastCommand = "Full Diagnostics Aborted";
+          partial.lastCommand = run.mode === "full" ? "Full Diagnostics Aborted" : "On Air Diagnostics Aborted";
         } else {
-          const elapsed = run.elapsedSeconds + deltaSeconds;
+          const elapsed = Math.max(0, (now().getTime() - run.startedAtMs) / 1000);
           if (elapsed >= DME_DIAGNOSTIC_DURATIONS_SECONDS[run.mode]) {
             const outcome = deriveDmeDiagnosticOutcome(data ?? state.data);
+            if (state.scenario.active) {
+              partial.scenarioDiagnosticState = {
+                run: run.mode, completed: true, subsystem: outcome.faultedSubsystems.join(", ") || null,
+                result: outcome.result, faultedSubsystems: outcome.faultedSubsystems,
+              };
+            }
             partial.diagnosticsOutcome = {
               mode: run.mode,
               result: outcome.result,
@@ -1090,14 +1099,30 @@ export function createDmePmdtStore(
         return false;
       }
       const baseline = configurationForDme1119aScenario(definition, state.data);
-      const data = applyDme1119aScenarioFaults(baseline, definition.faultInjections);
+      const data = applyDme1119aScenarioFaults(baseline, definition.faultInjections, definition.diagnosis?.disposition);
       data.connected = state.data.connected;
       data.timestamp = state.data.timestamp;
       data.rmsStatus.logonLevel = state.securityLevel;
       data.rmsStatus.localControlMode = data.local;
-      const startedAt = now().toISOString();
+      // Starting over creates a new grading boundary. A checkpoint is resumed
+      // separately by restoreScenarioEvidence after the session identity check.
+      const startedAt = new Date(Math.max(now().getTime(), state.scenario.startedAt
+        ? Date.parse(state.scenario.startedAt) + 1 : 0)).toISOString();
+      identTrippedTxs.clear();
+      latchedAlarms.clear();
+      lcuAlarmStarts.clear();
       set({
         ...(mode ? { mode } : {}),
+        activeScreen: "home", activeView: "home", activeMenuPath: ["Home"],
+        studentFieldStates: [], attemptEvents: [], actionHistory: [],
+        evidenceStats: createScenarioEvidenceStats(), answer: { ...emptyAnswer },
+        diagnosticsRunning: false, diagnosticsMode: null,
+        specialTestRunning: false, specialTestRun: null,
+        selfCalibrationRuns: {
+          monitor1: { running: false, elapsedSeconds: 0 },
+          monitor2: { running: false, elapsedSeconds: 0 },
+        },
+        identShutdownLatched: false,
         data,
         configDraft: structuredClone(data),
         configDirty: false, draftPowerIntent: {},
@@ -1237,6 +1262,7 @@ export function createDmePmdtStore(
       setScenarioStage: (stage) => {
         const state = get();
         if (!state.scenario.active || !state.scenario.definition?.diagnosis) return;
+        if (stage !== "pmdt" && !hasRequiredDmeDiagnostics(state.scenario.definition.diagnosis, dmeAcceptedActionControlIds(state.actionHistory))) return;
         const before = dmeEvidenceSnapshot(state);
         set({ scenarioStage: stage });
         recordAction({ kind: "control", controlId: `scenario-stage-${stage}`, label: stage === "hardware" ? "Continue to hardware identification" : `Scenario stage: ${stage}`, accepted: true, before });
@@ -1270,22 +1296,8 @@ export function createDmePmdtStore(
       restoreScenario: () => {
         const state = get();
         if (!state.scenario.active || !state.scenario.definition) return false;
-        const baseline = configurationForDme1119aScenario(state.scenario.definition, state.data);
-        const data = applyDme1119aScenarioFaults(baseline, state.scenario.definition.faultInjections);
-        data.connected = state.data.connected;
-        data.timestamp = state.data.timestamp;
-        data.rmsStatus.logonLevel = state.securityLevel;
-        data.rmsStatus.localControlMode = data.local;
-        set({
-          data,
-          configDraft: structuredClone(data),
-          configDirty: false, draftPowerIntent: {},
-          needBackup: false,
-          measuredDecoderResults: baselineMeasuredDecoderResults(data, formatDmeTimestamp(now())),
-          diagnosticsRunState: null,
-          diagnosticsOutcome: null,
-          lastCommand: `Scenario Restore: ${state.scenario.definition.name}`,
-        });
+        if (!applyScenarioDefinition(state.scenario.definition)) return false;
+        set({ lastCommand: `Scenario Restore: ${state.scenario.definition.name}` });
         return true;
       },
 
@@ -1299,6 +1311,7 @@ export function createDmePmdtStore(
           configDraft: structuredClone(data),
           configDirty: false, draftPowerIntent: {},
           needBackup: false,
+          diagnosticsRunning: false, diagnosticsMode: null, diagnosticsRunState: null,
           scenario: { active: false, definition: null, startedAt: null },
           scenarioDraft: createDefaultDme1119aScenarioDefinition(),
           scenarioStage: "pmdt",
@@ -1309,7 +1322,6 @@ export function createDmePmdtStore(
           scenarioDiagnosticState: { run: null, completed: false, subsystem: null, result: null },
           scenarioParametersOpen: false,
           measuredDecoderResults: baselineMeasuredDecoderResults(data, formatDmeTimestamp(now())),
-          diagnosticsRunState: null,
           diagnosticsOutcome: null,
           lastCommand: "Scenario End - Restore TST",
         });
@@ -1399,6 +1411,7 @@ export function createDmePmdtStore(
           scenarioParametersOpen: false,
           scenarioAuthoringEnabled: false,
           scenarioDraft: createDefaultDme1119aScenarioDefinition(),
+          diagnosticsRunning: false, diagnosticsMode: null, diagnosticsRunState: null,
           scenario: { active: false, definition: null, startedAt: null },
           aboutDialogOpen: false,
           data,
@@ -1710,6 +1723,15 @@ export function createDmePmdtStore(
         const baseData = lifecycle?.data ?? state.data;
         const baseDraft = lifecycle?.configDraft ?? state.configDraft;
         const partial = lifecycle?.partial ?? {};
+        const recordCompletion = () => {
+          const outcome = partial.diagnosticsOutcome;
+          if (outcome && state.scenario.active) {
+            recordAction({ kind: "control", controlId: `diagnostics-run-${outcome.mode}`,
+              label: `Completed ${outcome.mode} diagnostics`, accepted: true,
+              input: { mode: outcome.mode, timedCompletion: true, durationSeconds: DME_DIAGNOSTIC_DURATIONS_SECONDS[outcome.mode] },
+              before: dmeEvidenceSnapshot(state) });
+          }
+        };
         if (baseData.timestamp === timestamp && baseDraft.timestamp === timestamp) {
           if (operationalSummary !== state.operationalSummary) partial.operationalSummary = operationalSummary;
           if (lifecycle || operationalSummary !== state.operationalSummary) {
@@ -1717,6 +1739,7 @@ export function createDmePmdtStore(
               ...partial,
               ...(lifecycle?.data ? { data: lifecycle.data, configDraft: lifecycle.configDraft } : {}),
             });
+            recordCompletion();
           }
           return;
         }
@@ -1725,6 +1748,7 @@ export function createDmePmdtStore(
         data.timestamp = timestamp;
         configDraft.timestamp = timestamp;
         set({ data, configDraft, operationalSummary, ...partial });
+        recordCompletion();
       },
 
       setParameterValue: (fieldId, value) => {
@@ -2209,6 +2233,8 @@ export function createDmePmdtStore(
             specialTestRunning: false,
             diagnosticsRunning: false,
             diagnosticsMode: null,
+            diagnosticsRunState: null,
+            diagnosticsOutcome: null,
             lastCommand: commandId === "rms-command-reset-rms-cpu"
               ? "Reset RMS CPU"
               : commandId === "rms-command-reset-station-hardware"
@@ -2391,35 +2417,24 @@ export function createDmePmdtStore(
       runDiagnostics: (mode) => {
         const state = get();
         if (state.loginDialogOpen || (mode === "full" ? state.securityLevel < 3 || !state.data.local : state.securityLevel < 2)) return false;
-        const diagnosis = state.scenario.definition?.diagnosis;
-        const before = dmeEvidenceSnapshot(state);
-        if (state.scenario.active && diagnosis && diagnosis.diagnosticRun !== mode) {
-          recordAction({ kind: "control", controlId: `diagnostics-run-${mode}`, label: `Run ${mode} diagnostics`, accepted: false, reason: "This diagnostic mode is not part of the scenario contract.", before });
-          return false;
-        }
-        if (state.scenario.active && diagnosis) {
-          set({
-            diagnosticsRunning: false,
-            diagnosticsMode: mode,
-            scenarioDiagnosticState: { run: mode, completed: true, subsystem: diagnosis.diagnosticSubsystem, result: diagnosis.diagnosticResult },
-            lastCommand: mode === "full" ? "Run Full Diagnostics" : "Run On Air Diagnostics",
-          });
-          recordAction({ kind: "control", controlId: `diagnostics-run-${mode}`, label: `Run ${mode} diagnostics`, accepted: true, input: { mode }, before });
-          return true;
-        }
-        // Free run (G05): a timed lifecycle on the simulated clock; the
-        // outcome is derived when the run completes in refreshClock.
+        if (state.diagnosticsRunning) return false;
+        const startedAtMs = now().getTime();
+        lastClockMs ??= startedAtMs;
         set({
           diagnosticsRunning: true,
           diagnosticsMode: mode,
-          diagnosticsRunState: { mode, elapsedSeconds: 0 },
+          diagnosticsRunState: { mode, elapsedSeconds: 0, startedAtMs },
+          scenarioDiagnosticState: { run: null, completed: false, subsystem: null, result: null },
           diagnosticsOutcome: null,
           lastCommand: mode === "full" ? "Run Full Diagnostics" : "Run On Air Diagnostics",
         });
         return true;
       },
 
-      cancelDiagnostics: () => set({ diagnosticsRunning: false, diagnosticsMode: null, diagnosticsRunState: null, scenarioDiagnosticState: { run: null, completed: false, subsystem: null, result: null }, lastCommand: "Cancel Diagnostics" }),
+      cancelDiagnostics: () => {
+        if (!get().diagnosticsRunState) return;
+        set({ diagnosticsRunning: false, diagnosticsMode: null, diagnosticsRunState: null, lastCommand: "Cancel Diagnostics" });
+      },
 
       nextView: () => {
         const state = get();
@@ -2571,13 +2586,13 @@ export function createDmePmdtStore(
 
       restoreScenarioEvidence: (evidence) => {
         const state = get();
-        if (!state.scenario.active) return;
+        if (!state.scenario.active || !state.scenario.definition) return;
         const checkpoint = evidence.checkpoint;
         const restoreData = checkpoint
-          ? structuredClone(checkpoint.data)
+          ? recoverDme1119aScenarioData(state.scenario.definition, checkpoint.data)
           : null;
         const restoreDraft = checkpoint
-          ? structuredClone(checkpoint.configDraft)
+          ? recoverDme1119aScenarioData(state.scenario.definition, checkpoint.configDraft)
           : null;
         const restoreBackup = checkpoint?.configurationBackup
           ? structuredClone(checkpoint.configurationBackup)
@@ -2585,12 +2600,22 @@ export function createDmePmdtStore(
         const restoreSaved = checkpoint?.savedConfiguration
           ? structuredClone(checkpoint.savedConfiguration)
           : checkpoint?.savedConfiguration ?? null;
+        const actionHistory = evidence.actionHistory.slice(0, 500);
+        const acceptedIds = dmeAcceptedActionControlIds(actionHistory);
+        const diagnostic = checkpoint?.scenarioDiagnosticState;
+        const validDiagnostic = diagnostic?.completed === true && diagnostic.run
+          && acceptedIds.includes(`diagnostics-run-${diagnostic.run}`);
+        const diagnosticsReady = hasRequiredDmeDiagnostics(state.scenario.definition.diagnosis, acceptedIds);
         if (restoreData) restoreData.securityAccounts = structuredClone(state.data.securityAccounts);
         if (restoreDraft) restoreDraft.securityAccounts = structuredClone(state.configDraft.securityAccounts);
         if (restoreBackup) restoreBackup.securityAccounts = structuredClone(state.configurationBackup?.securityAccounts ?? state.data.securityAccounts);
         if (restoreSaved) restoreSaved.securityAccounts = structuredClone(state.savedConfiguration?.securityAccounts ?? state.data.securityAccounts);
         set({
-          actionHistory: [...evidence.actionHistory].slice(0, 500),
+          actionHistory,
+          scenarioStage: diagnosticsReady ? checkpoint?.scenarioStage ?? "pmdt" : "pmdt",
+          diagnosticsRunning: false, diagnosticsMode: null, diagnosticsRunState: null, diagnosticsOutcome: null,
+          scenarioDiagnosticState: validDiagnostic ? structuredClone(diagnostic)
+            : { run: null, completed: false, subsystem: null, result: null },
           evidenceStats: evidence.evidenceStats ?? createScenarioEvidenceStats(evidence.actionHistory),
           attemptEvents: [...evidence.attemptEvents],
           ...(evidence.answer ? { answer: { ...state.answer, ...evidence.answer } } : {}),
@@ -2607,8 +2632,6 @@ export function createDmePmdtStore(
             savedConfiguration: restoreSaved,
             configDirty: checkpoint.configDirty,
             needBackup: checkpoint.needBackup,
-            scenarioStage: checkpoint.scenarioStage,
-            scenarioDiagnosticState: structuredClone(checkpoint.scenarioDiagnosticState),
           } : {}),
         });
       },

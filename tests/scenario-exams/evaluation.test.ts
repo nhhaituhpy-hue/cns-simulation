@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { createDmePmdtStore } from "@/stores/dme-pmdt-store";
 import { evaluateScenarioExamResult } from "@/lib/scenario-exams/evaluation";
 import { createMonitor1CalibrationScenario, createLvpsTx1PowerScenario, createDefaultDvor1150aScenarioDefinition } from "@/lib/dvor1150a/scenario";
 import { dvorHardwareOccurrenceKey } from "@/modules/devices/dvor-1150a/block-diagram-data";
@@ -50,6 +51,12 @@ describe("snapshot-based exam technical evaluation", () => {
       acceptedActionControlIds: diagnosis.requiredActionControlIds,
       scenarioHardwareSelection: moduleId === "dvor-1150a" ? vor.diagnosis!.expectedHardware.map(dvorHardwareOccurrenceKey) : dme.diagnosis!.expectedHardware.map(dme1119aHardwareOccurrenceKey),
     };
+    // Non-diagnostic actions may still use the ID-only fallback, including on DME.
+    if (moduleId === "dme-1119a") {
+      expect(evaluateScenarioExamResult(moduleId, definition, legacy).solved).toBe(false);
+      diagnosis.requiredActionControlIds = ["tx-command-transfer"];
+      diagnosis.diagnosticRun = "not-required";
+    }
     expect(evaluateScenarioExamResult(moduleId, definition, legacy).solved).toBe(true);
     expect(evaluateScenarioExamResult(moduleId, definition, { ...legacy, attemptEvents: [] }).solved).toBe(false);
     const rejected = diagnosis.requiredActionControlIds.map(controlId => ({ controlId, accepted: false }));
@@ -70,8 +77,17 @@ describe("snapshot-based exam technical evaluation", () => {
 
   it("evaluates DME hardware diagnosis from saved PMDT data and exact card selection", () => {
     const definition = createHpaChangeoverDme1119aScenario();
-    const payload = { checkpoint: { data: previewDme1119aScenario(definition).data },
-      visitedViewIds: definition.diagnosis!.pmdtCheckpoints.map((entry) => entry.viewId), acceptedActionControlIds: definition.diagnosis!.requiredActionControlIds,
+    let now = Date.now();
+    const read = createDmePmdtStore({ now: () => new Date(now) }).getState;
+    expect(read().startReviewScenario(definition)).toBe(true);
+    const user = read().data.securityAccounts.find(account => account.securityLevel === 3)!;
+    expect(read().login(user.userId, user.password)).toBe(true);
+    expect(read().runDiagnostics("full")).toBe(true);
+    expect(read().executeRmsCommand("tx-command-transfer")).toBe(true);
+    now += 60_000;
+    read().refreshClock();
+    const payload = { checkpoint: { data: read().data }, actionHistory: read().actionHistory,
+      visitedViewIds: definition.diagnosis!.pmdtCheckpoints.map((entry) => entry.viewId),
       scenarioHardwareSelection: [dme1119aHardwareOccurrenceKey(definition.diagnosis!.expectedHardware[0])] };
     expect(evaluateScenarioExamResult("dme-1119a", definition, payload)).toMatchObject({ status: "SOLVED", solved: true });
     expect(evaluateScenarioExamResult("dme-1119a", definition, { ...payload, scenarioHardwareSelection: ["wrong-card"] }).status).toBe("IN_PROGRESS");
@@ -80,7 +96,20 @@ describe("snapshot-based exam technical evaluation", () => {
   it("uses existing MOPIENS evaluators and the assigned definition", () => {
     const dvor = createDefaultDvor220ScenarioDefinition();
     const dme = createDefaultDme320ScenarioDefinition();
-    expect(evaluateScenarioExamResult("dvor-220", dvor, { device: previewDvor220Scenario(dvor).device }).status).toBe("SOLVED");
+    const { device } = previewDvor220Scenario(dvor);
+    expect(device.keylock).toBe("LOCAL");
+    const grade = () => evaluateScenarioExamResult("dvor-220", dvor, { device });
+    expect(grade()).toMatchObject({ status: "IN_PROGRESS", checks: expect.arrayContaining([
+      expect.objectContaining({ id: "monitor-auto", passed: false, detail: expect.stringContaining("Set Both Auto") }),
+    ]) });
+    device.monitors.mon1.bypassRequested = false;
+    expect(grade().status).toBe("IN_PROGRESS");
+    device.monitors.mon2.bypassRequested = false;
+    expect(grade().status).toBe("SOLVED");
+    device.keylock = "MAINT";
+    expect(grade()).toMatchObject({ status: "IN_PROGRESS", checks: expect.arrayContaining([
+      expect.objectContaining({ id: "monitor-auto", passed: false, detail: expect.stringContaining("MAINT") }),
+    ]) });
     expect(evaluateScenarioExamResult("dme-320", dme, { simulation: previewDme320Scenario(dme) }).status).toBe("SOLVED");
   });
 

@@ -215,6 +215,9 @@ export function DiagnosisEditor({
           </div>
           <details>
             <summary>Ghi chú chẩn đoán và tài liệu</summary>
+            {g.moduleId === "dme-1119a" && (
+              <p className={css.hint}>Phần này dành cho giám khảo. Diagnostics trên PMDT suy ra kết quả từ thiết bị, không hiển thị đáp án đã nhập.</p>
+            )}
             {(
               [
                 "diagnosticSubsystem",

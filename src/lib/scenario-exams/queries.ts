@@ -22,6 +22,7 @@ import type {
 import { getScenarioExamSessionToken, hashScenarioExamSessionToken } from "./session";
 import { validateScenarioExamUuid } from "./validation";
 import { parseCandidateScenarioExamResult } from "./results";
+import { readFrozenTechnicalSummary } from "./frozen-technical-summary";
 import { evaluateScenarioExamResult } from "./evaluation";
 
 type Row = Record<string, unknown>;
@@ -189,7 +190,7 @@ export async function getScenarioExamSubmissionReview(examIdValue: string, codeI
     `select cs.id as subject_id, cs.module_id, cs.status, item.id as item_id,
             item.scenario_id, item.scenario_name, item.library_revision_number,
             item.started_at, item.submitted_at, item.definition_snapshot_json,
-            item.result_json, item.examiner_score, item.examiner_comment,
+            item.result_json, item.result_summary_json, item.examiner_score, item.examiner_comment,
             item.reviewed_at, reviewer.full_name as reviewed_by_name
        from public.scenario_exam_code_subjects cs
        left join public.scenario_exam_session_items item
@@ -204,6 +205,9 @@ export async function getScenarioExamSubmissionReview(examIdValue: string, codeI
     const parsed = parseCandidateScenarioExamResult(row.result_json);
     const result = parsed && parsed.sessionItemId === row.item_id && parsed.moduleId === moduleId
       && parsed.scenarioId === row.scenario_id && parsed.revision === number(row.library_revision_number) ? parsed : null;
+    const frozen = result && (moduleId === "dme-1119a" || moduleId === "dvor-220")
+      && row.submitted_at && (row.status === "submitted" || row.status === "timed_out")
+      ? readFrozenTechnicalSummary(row.result_summary_json) : null;
     return { subjectId: string(row.subject_id), moduleId, status: string(row.status) as ScenarioExamReviewSubject["status"],
       itemId: nullableString(row.item_id), scenarioName: nullableString(row.scenario_name),
       revision: row.library_revision_number == null ? null : number(row.library_revision_number),
@@ -212,7 +216,7 @@ export async function getScenarioExamSubmissionReview(examIdValue: string, codeI
       result, resultInvalid: row.result_json != null && result === null,
       examinerScore: row.examiner_score == null ? null : number(row.examiner_score), examinerComment: string(row.examiner_comment),
       reviewedAt: nullableString(row.reviewed_at), reviewedByName: nullableString(row.reviewed_by_name),
-      technicalSummary: evaluateScenarioExamResult(moduleId, row.definition_snapshot_json, result?.payload ?? null) };
+      technicalSummary: frozen ?? evaluateScenarioExamResult(moduleId, row.definition_snapshot_json, result?.payload ?? null) };
   });
   return { examId, examName: string(code.exam_name), codeId, codeHint: string(code.code_hint),
     candidateName: string(code.candidate_name), candidateUnit: string(code.candidate_unit),

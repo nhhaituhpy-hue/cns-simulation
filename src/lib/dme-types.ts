@@ -42,6 +42,8 @@ export type DmeSubmissionStatus = "draft" | "submitted" | "reviewed";
  * configuration so an injected fault cannot leak into the operator profile.
  */
 export interface Dme1119aSimulationFaults {
+  // Session-only sensor bias, never an editable or persisted calibration value.
+  monitorBias?: Partial<Record<1 | 2, Partial<Record<"integral" | "standby", Record<string, number>>>>>;
   transmitters: Record<DmeTransmitterId, {
     powerLossDb: number;
     replyDelayDriftUs: number;

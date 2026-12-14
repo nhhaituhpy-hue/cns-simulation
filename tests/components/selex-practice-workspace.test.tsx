@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { evaluateScenarioExamResult } from "@/lib/scenario-exams/evaluation";
 import { dvor1150HardwareOccurrenceKey } from "@/modules/devices/dvor-1150/block-diagram-data";
 import { dvorHardwareOccurrenceKey } from "@/modules/devices/dvor-1150a/block-diagram-data";
@@ -92,13 +92,22 @@ describe("SELEX native practice registration", () => {
   });
 
   it.each(variants)("opens $id real native hardware only after native PMDT evidence and preserves the hardware payload", async variant => {
+    if (variant.id === "dme-1119a") {
+      const proto = HTMLDialogElement.prototype;
+      const old = Object.getOwnPropertyDescriptor(proto, "showModal");
+      Object.defineProperty(proto, "showModal", { configurable: true, value(this: HTMLDialogElement) { this.open = true; } });
+      onTestFinished(() => {
+        if (old) Object.defineProperty(proto, "showModal", old);
+        else Reflect.deleteProperty(proto, "showModal");
+      });
+    }
     const template = variant.id === "dme-1119a" ? "tx1-hpa-changeover" : variant.id === "dvor-1150a" ? "audio-generator-tx1" : "transmitter-1-fault";
     const definition = createTemplateDefinition(variant.id, template);
     vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ id: "published-row", membershipId: "published-membership", moduleId: variant.id, revision: 2, definition })));
     const view = render(variant.render());
     await screen.findByLabelText("Practice shell");
     expect(screen.getByRole("button", { name: /Bước 2/ })).toBeDisabled();
-    if (variant.id === "dvor-1150") vi.useFakeTimers({ toFake: ["Date"] });
+    if (variant.id !== "dvor-1150a") vi.useFakeTimers({ toFake: ["Date"] });
     act(() => {
       if (variant.id === "dvor-1150") {
         const state = useDvor1150PmdtStore.getState();
@@ -125,6 +134,12 @@ describe("SELEX native practice registration", () => {
         expect(state.executeRmsCommand("tx-command-transfer")).toBe(true);
       }
     });
+    if (variant.id === "dme-1119a") {
+      expect(screen.getByRole("button", { name: /Bước 2/ })).toBeDisabled();
+      vi.setSystemTime(Date.now() + 60_000);
+      act(() => useDmePmdtStore.getState().refreshClock());
+      vi.useRealTimers();
+    }
     if (variant.id === "dvor-1150") {
       expect(screen.getByRole("button", { name: /Bước 2/ })).toBeDisabled();
       vi.setSystemTime(Date.now() + 8000);
@@ -136,6 +151,10 @@ describe("SELEX native practice registration", () => {
     expect(await screen.findByRole("heading", { name: `Sơ đồ khối ${variant.id === "dvor-1150" ? "DVOR 1150" : variant.id === "dvor-1150a" ? "DVOR 1150A" : "DME 1119A"}` })).toBeInTheDocument();
     if (!("diagnosis" in definition) || !definition.diagnosis) throw new Error("Missing native diagnosis");
     const stage = screen.getByRole("heading", { name: "Kết luận Bước 2" }).parentElement!;
+    if (variant.id === "dme-1119a") {
+      expect(stage.closest("dialog")).toHaveAttribute("aria-label", "Xác định phần cứng DME 1119A");
+      expect(screen.getByText("Periodic Fault Isolation Results").parentElement).not.toHaveTextContent("No Fault Found");
+    }
     expect(stage).not.toHaveTextContent(definition.diagnosis.faultSummary);
     expect(stage).not.toHaveTextContent(definition.diagnosis.diagnosticResult);
     expect(stage).toHaveTextContent("Chọn khối/card và vị trí trên sơ đồ");

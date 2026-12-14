@@ -149,3 +149,25 @@ describe("HC Transmitter Setup shared table", () => {
     expect(within(footer).getByRole("button", { name: "Profile Save" })).toBeInTheDocument();
   });
 });
+
+it("shows effective station values in inherited TX rows and restores local drafts independently", () => {
+  const initial = createAuthorizedDvor220State();
+  const draft = initial.configuration.draft;
+  Object.assign(draft.station, { azimuthOffsetDeg: 4, voiceModulationPercent: 12, identCode: "ABC" });
+  const local = structuredClone(draft.transmitters.tx1);
+  const state = mount(initial);
+  const azimuth = screen.getByLabelText("TX1 Azimuth Offset Azimuth");
+  expect(azimuth).toBeDisabled();
+  expect(azimuth).toHaveValue(4);
+  expect(screen.getByLabelText("TX1 Voice")).toHaveValue(12);
+  expect(screen.getByLabelText("TX1 IDENT code")).toHaveValue("ABC");
+  for (const option of ["Azimuth", "Modulation Depth", "IDENT"]) {
+    fireEvent.change(screen.getByLabelText(`TX1 Setup Option ${option}`), { target: { value: "individual" } });
+  }
+  expect(azimuth).toBeEnabled();
+  expect(azimuth).toHaveValue(local.azimuthOffsetDeg);
+  expect(screen.getByLabelText("TX1 Voice")).toHaveValue(local.voiceModulationPercent);
+  expect(screen.getByLabelText("TX1 IDENT code")).toHaveValue(local.identCode);
+  expect(screen.getByLabelText("TX2 Azimuth Offset Azimuth")).toHaveValue(4);
+  expect(state.device().configuration.running.transmitters.tx1.useStationAzimuth).toBe(true);
+});

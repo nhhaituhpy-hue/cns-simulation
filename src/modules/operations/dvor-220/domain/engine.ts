@@ -1,4 +1,4 @@
-import { cloneDvor220, createDvor220AdvancedControls } from "./defaults";
+import { cloneDvor220, createDvor220AdvancedControls, createDvor220CalibrationState } from "./defaults";
 import { hasDvor220ControlOwnership, isDvor220MonitorEffectivelyBypassed } from "./permissions";
 import {
   DVOR220_MONITOR_CHANNEL_IDS,
@@ -333,15 +333,15 @@ function baseMonitorValues(
   };
 }
 
-function monitorChannelIsEnabled(
-  state: Dvor220DeviceState,
+export function isDvor220MonitorChannelEnabled(
+  configuration: Dvor220Configuration,
   channelId: Dvor220MonitorChannelId,
 ): boolean {
-  const channel = state.configuration.running.monitor.channels[channelId];
+  const channel = configuration.monitor.channels[channelId];
   return channel.type !== "disabled" && (
     channelId !== "standby" || (
-      state.configuration.running.optionalUnits.standbyMonitor
-      && state.configuration.running.station.equipmentVersion === "dual"
+      configuration.optionalUnits.standbyMonitor
+      && configuration.station.equipmentVersion === "dual"
     )
   );
 }
@@ -392,7 +392,7 @@ function monitorAveragesNeedSampling(state: Dvor220DeviceState): boolean {
   for (const monitorId of DVOR220_MONITOR_IDS) {
     const unplugged = monitorHardwareIsUnplugged(state, monitorId);
     for (const channelId of DVOR220_MONITOR_CHANNEL_IDS) {
-      const valid = monitorChannelIsEnabled(state, channelId) && !unplugged;
+      const valid = isDvor220MonitorChannelEnabled(state.configuration.running, channelId) && !unplugged;
       for (const parameter of DVOR220_MONITOR_PARAMETERS) {
         const buffer = state.monitorAveraging.buffers[monitorId][channelId][parameter];
         if (!valid) {
@@ -413,7 +413,7 @@ function sampleMonitorMeasurementsMutating(state: Dvor220DeviceState) {
   for (const monitorId of DVOR220_MONITOR_IDS) {
     const unplugged = monitorHardwareIsUnplugged(state, monitorId);
     for (const channelId of DVOR220_MONITOR_CHANNEL_IDS) {
-      const valid = monitorChannelIsEnabled(state, channelId) && !unplugged;
+      const valid = isDvor220MonitorChannelEnabled(state.configuration.running, channelId) && !unplugged;
       for (const parameter of DVOR220_MONITOR_PARAMETERS) {
         const buffer = state.monitorAveraging.buffers[monitorId][channelId][parameter];
         if (!valid) {
@@ -444,18 +444,19 @@ function buildMonitorChannelSnapshot(
   monitorId: Dvor220MonitorId,
   channelId: Dvor220MonitorChannelId,
   hardwareStatus: Dvor220Status,
+  freshSignal: boolean,
 ): Dvor220MonitorChannelSnapshot {
   const channel = state.configuration.running.monitor.channels[channelId];
-  const enabled = monitorChannelIsEnabled(state, channelId);
+  const enabled = isDvor220MonitorChannelEnabled(state.configuration.running, channelId);
   const requiredSamples = state.configuration.running.monitor.measurementAverageCount;
   const channelBuffers = state.monitorAveraging.buffers[monitorId][channelId];
   const sampleCount = Math.min(...DVOR220_MONITOR_PARAMETERS.map(
     (parameter) => channelBuffers[parameter].length,
   ));
-  const stabilizing = enabled && hardwareStatus !== "unplugged" && sampleCount < requiredSamples;
+  const stabilizing = !freshSignal && enabled && hardwareStatus !== "unplugged" && sampleCount < requiredSamples;
   const readings = Object.fromEntries(DVOR220_MONITOR_PARAMETERS.map((parameter) => {
     const buffer = channelBuffers[parameter];
-    const value = buffer.length > 0
+    const value = !freshSignal && buffer.length > 0
       ? average(buffer)
       : rawMonitorValue(state, monitorId, channelId, parameter);
     const configuredBand = channel.limits[parameter];
@@ -519,12 +520,13 @@ function buildMonitorChannelSnapshot(
 function buildMonitorSnapshot(
   state: Dvor220DeviceState,
   monitorId: Dvor220MonitorId,
+  freshSignal: boolean,
 ): Dvor220MonitorSnapshot {
   const hardwareFault = getFault(state, "monitor-hardware", (fault) => fault.monitorId === monitorId);
   const hardwareStatus: Dvor220Status = hardwareFault?.condition ?? "normal";
   const channels = Object.fromEntries(DVOR220_MONITOR_CHANNEL_IDS.map((channelId) => [
     channelId,
-    buildMonitorChannelSnapshot(state, monitorId, channelId, hardwareStatus),
+    buildMonitorChannelSnapshot(state, monitorId, channelId, hardwareStatus, freshSignal),
   ])) as Record<Dvor220MonitorChannelId, Dvor220MonitorChannelSnapshot>;
   const effectiveBypass = state.keylock === "MAINT" || state.monitors[monitorId].bypassRequested;
   const channelStatuses = Object.values(channels).map((channel) => channel.status);
@@ -652,13 +654,39 @@ function activeHardwareFaultIsExecutive(
 }
 
 export function deriveDvor220Snapshot(state: Dvor220DeviceState): Dvor220Snapshot {
+  return buildSnapshot(state, false);
+}
+
+// Grading only: check the actual running signal as well as the live, averaged PMDT
+// readings. Scenarios start with neutral calibration; saved calibration and sample
+// buffers can both reflect learner adjustments. Never advance or reset the device.
+export function deriveDvor220AssignedSignal(state: Dvor220DeviceState, assigned: Dvor220Configuration) {
+  const { station, transmitters } = state.configuration.running;
+  return buildSnapshot({
+    ...state,
+    configuration: {
+      ...state.configuration,
+      running: { ...assigned, station, transmitters },
+    },
+    // Evaluate service with protection active even during diagnosis in Bypass.
+    keylock: "LOCAL",
+    monitors: { mon1: { bypassRequested: false }, mon2: { bypassRequested: false } },
+    calibration: createDvor220CalibrationState(),
+    // Read the underlying signal, not a forced indication. The live checks still
+    // consider injected conditions and the averaging interval after a fault clears.
+    faults: state.faults.filter((fault) => fault.kind !== "monitor-parameter"),
+    measurementOverrides: [],
+  }, true);
+}
+
+function buildSnapshot(state: Dvor220DeviceState, freshSignal: boolean): Dvor220Snapshot {
   const transmitters = Object.fromEntries(DVOR220_TRANSMITTER_IDS.map((id) => [
     id,
     buildTransmitterSnapshot(state, id),
   ])) as Record<Dvor220TransmitterId, Dvor220TransmitterSnapshot>;
   const monitors = Object.fromEntries(DVOR220_MONITOR_IDS.map((id) => [
     id,
-    buildMonitorSnapshot(state, id),
+    buildMonitorSnapshot(state, id, freshSignal),
   ])) as Record<Dvor220MonitorId, Dvor220MonitorSnapshot>;
   const pdc = pdcSnapshot(state);
   const power = powerSnapshot(state);

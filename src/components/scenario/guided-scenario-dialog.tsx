@@ -9,6 +9,7 @@ import type {
 import { Button } from "@/components/ui/button";
 import { AiAuthoringField as Field, valueLabel } from "./ai-authoring-field";
 import { selexReferenceCriterionIds } from "@/lib/scenario-exams/hardware-presentation";
+import { dvor220SearchTerms, dvor220Source, isDvor220SourceFlag } from "./dvor220-source";
 import { DiagnosisEditor } from "./guided-diagnosis";
 import {
   suggestions,
@@ -136,6 +137,33 @@ function Editor({
     return Object.hasOwn(g.changes, f.id) ? g.changes[f.id] : f.value;
   }
   function control(f: AuthoringField) {
+    const source = moduleId === "dvor-220" ? dvor220Source(f, fields) : undefined;
+    if (source) {
+      const { flag, station, tx, title, label } = source;
+      const inherited = value(flag) === true;
+      const help = inherited
+        ? `Đang dùng giá trị trạm. Chọn “Riêng ${tx}” để chỉnh tại đây.`
+        : `Chỉ áp dụng cho ${tx}. Giá trị trạm: ${valueLabel(value(station), station.schema)}.`;
+      return (
+        <div key={f.id} className={css.control} role="group" aria-label={`Thiết lập ${label} · ${tx}`}>
+          <label className="mb-3 text-sm">
+            Nguồn {title} {tx}
+            <select
+              aria-label={`Nguồn ${title} ${tx} · ${label}`}
+              value={inherited ? "station" : "individual"}
+              disabled={flag.schema.readOnly}
+              onChange={e => update({ [flag.id]: e.target.value === "station" })}
+            >
+              <option value="station">Theo trạm</option>
+              <option value="individual">Riêng {tx}</option>
+            </select>
+          </label>
+          <Field schema={{ ...f.schema, label: `${label} · ${tx}`, help }}
+            value={value(inherited ? station : f)} disabled={inherited}
+            onChange={v => update({ [f.id]: v })} />
+        </div>
+      );
+    }
     return (
       <div className={css.control} key={f.id}>
         {f.id.startsWith("configuration.") && <small>{f.group}</small>}
@@ -237,6 +265,7 @@ function Editor({
   const inputs = fields.filter(
     (f) =>
       !f.schema.readOnly &&
+      !(moduleId === "dvor-220" && isDvor220SourceFlag(f)) &&
       ![
         "metadata",
         "diagnosis",
@@ -499,6 +528,9 @@ function Editor({
                 Các giá trị cấu hình bắt buộc vẫn được kiểm tra.
               </p>
             )}
+            {moduleId === "dvor-220" && (
+              <p className={css.hint}>Chấm theo giới hạn và các kênh của đề. Sau khi xử lý, đưa cả hai Monitor về Auto và chờ số đo ổn định.</p>
+            )}
             <h3>Kiểm tra trạng thái ban đầu</h3>
             {review.preview.checks.map((c, i) => (
               <div key={i} className={css.check}>
@@ -575,7 +607,7 @@ function Inputs({
   );
   const list = q.trim()
     ? fields.filter((f) =>
-        `${f.group} ${f.schema.label} ${f.id}`
+        `${f.group} ${f.schema.label} ${f.id} ${g.moduleId === "dvor-220" ? dvor220SearchTerms(f) : ""}`
           .toLowerCase()
           .includes(q.trim().toLowerCase()),
       )
@@ -583,6 +615,11 @@ function Inputs({
   return (
     <>
       <h3>Sự cố và thông số ban đầu</h3>
+      {g.moduleId === "dme-1119a" && (
+        <p className={css.hint}>{g.combined
+          ? "Monitor Offset tạo sai lệch trên đường đo, không sửa giá trị hiệu chuẩn của trạm."
+          : "Monitor Offset đặt giá trị hiệu chuẩn ban đầu. Nhớ cấp quyền chỉnh thông số cần khôi phục."}</p>
+      )}
       <p className={css.hint}>
         {primary.length
           ? `Ưu tiên ${primary.length} mục liên quan đến tình huống. Kiểm tra đúng TX, MON và đơn vị trước khi đổi.`

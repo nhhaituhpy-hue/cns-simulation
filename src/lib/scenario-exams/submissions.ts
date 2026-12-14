@@ -1,5 +1,6 @@
 import "server-only";
 
+import { freezeActivePmdtDrafts } from "./frozen-technical-summary";
 import type { PoolClient } from "pg";
 import { getCurrentProfile } from "@/lib/auth/profile";
 import { withDatabaseTransaction } from "@/lib/db";
@@ -128,6 +129,7 @@ export async function submitCandidateScenarioExamSession() {
       validItemResult(item, item.result_json);
     }
     if (await finalizeExpiredScenarioExamSession(client, session, identity.userId)) return null;
+    await freezeActivePmdtDrafts(client, session.id);
     for (const item of items.rows) if (item.status !== "submitted") await recordItemSubmission(client, session, item, identity.userId);
     await client.query("update public.scenario_exam_sessions set status = 'submitted', submitted_at = now(), terminal_reason = 'submitted', last_seen_at = now(), updated_at = now() where id = $1", [session.id]);
     await client.query("update public.scenario_exam_codes set status = 'submitted', terminal_at = now(), updated_at = now() where id = $1", [session.code_id]);

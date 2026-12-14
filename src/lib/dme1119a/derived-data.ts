@@ -116,7 +116,8 @@ function monitorOffset(
 ): number {
   const row = monitorOffsetsFor(data, monitorNumber).find((item) => item.parameter === parameter);
   const value = row?.[kind];
-  return typeof value === "number" && Number.isFinite(value) ? value : 0;
+  const adjustment = typeof value === "number" && Number.isFinite(value) ? value : 0;
+  return adjustment + (data.simulationFaults?.monitorBias?.[monitorNumber]?.[kind]?.[parameter] ?? 0);
 }
 
 /**
@@ -139,7 +140,9 @@ function monitorOffsetDelta(
 function monitorPowerScale(data: DmePmdtData, monitorNumber: 1 | 2, kind: MeasurementKind): number {
   const row = monitorOffsetsFor(data, monitorNumber).find((item) => item.parameter === "Tx Power Scale");
   const value = row?.[kind];
-  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : referenceMonitorPowerScale[kind];
+  if (typeof value !== "number" || !Number.isFinite(value)) return referenceMonitorPowerScale[kind];
+  const effective = monitorOffset(data, monitorNumber, "Tx Power Scale", kind);
+  return effective >= 0 ? effective : referenceMonitorPowerScale[kind];
 }
 
 function transmitterOffset(data: DmePmdtData, parameter: string, transmitterId: TransmitterId): number {

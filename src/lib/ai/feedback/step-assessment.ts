@@ -8,6 +8,7 @@ import type { EvidenceMatcher, ScenarioRubric } from "@/lib/ai/scenario-blueprin
 import { validateScenarioRubric } from "@/lib/ai/scenario-blueprint/validation";
 import { evaluateScenarioExamResult } from "@/lib/scenario-exams/evaluation";
 import { isScenarioActionEvent } from "@/lib/scenario-evidence";
+import { dmeAcceptedActionControlIds } from "@/lib/dme1119a/scenario";
 import { dmeParameterFieldCatalog } from "@/lib/dme1119a/config";
 import { dvor1150aNativeFieldEvidence, parseDvor1150aScenarioDefinition, type Dvor1150aScenarioEvidence } from "@/lib/dvor1150a/scenario";
 import type { Dvor1150aConfig } from "@/lib/dvor1150a/config-types";
@@ -268,6 +269,10 @@ export function assessAttemptSteps(
     if (matcher.kind === "action" && exactDvorConfiguration && ["config-apply", "simulation.local", "simulation.integralMonitorBypass"].includes(matcher.controlId)) {
       const proof = matcher.controlId === "config-apply" ? dvorApplyProof : dvorFieldProof(matcher.controlId);
       return proof.filter(action => action.accepted && action.controlId === matcher.controlId
+        && (matcher.input === undefined || equalJson(action.input, matcher.input))).map(action => action.id);
+    }
+    if (moduleId === "dme-1119a" && matcher.kind === "action" && matcher.controlId.startsWith("diagnostics-run-")) {
+      return actions.filter(action => dmeAcceptedActionControlIds([action]).includes(matcher.controlId)
         && (matcher.input === undefined || equalJson(action.input, matcher.input))).map(action => action.id);
     }
     if (matcher.kind === "action") return [...actions.filter(action => action.accepted && action.controlId === matcher.controlId

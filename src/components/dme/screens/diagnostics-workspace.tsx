@@ -25,21 +25,13 @@ function DiagnosticMark({ good }: { good: boolean }) {
 function PowerUpResults() {
   const timestamp = useDmePmdtStore((state) => state.data.timestamp);
   const connected = useDmePmdtStore((state) => state.data.connected);
-  const scenario = useDmePmdtStore((state) => state.scenario);
   const diagnosticState = useDmePmdtStore((state) => state.scenarioDiagnosticState);
   const diagnosticsOutcome = useDmePmdtStore((state) => state.diagnosticsOutcome);
-  const failedSubsystem = scenario.definition?.diagnosis?.diagnosticSubsystem ?? null;
-  const columnHealthy = (column: (typeof powerUpColumns)[number]) => {
-    if (!diagnosticState.completed || !failedSubsystem) return connected;
-    if (failedSubsystem === "Monitor") return !column.startsWith("Monitor");
-    if (failedSubsystem === "Receiver / Transmitter Controller") return !column.startsWith("RTC");
-    if (failedSubsystem === "RMS / Control") return column !== "RMS";
-    return connected;
-  };
+  // Power-up checks are not the results of a subsequent Fault Isolation run.
   return (
     <div className="pmdt-diagnostics-power-up">
       <time className="pmdt-monitor-date">{timestamp}</time>
-      {diagnosticState.completed && diagnosticState.result ? <p className="pmdt-diagnostics-result-summary" role="status"><strong>{diagnosticState.subsystem}:</strong> {diagnosticState.result}</p> : null}
+      {diagnosticState.completed && diagnosticState.result ? <p className="pmdt-diagnostics-result-summary" role="status"><strong>Diagnostics:</strong> {diagnosticState.result}</p> : null}
       {!diagnosticState.completed && diagnosticsOutcome ? <p className="pmdt-diagnostics-result-summary" role="status"><strong>{diagnosticsOutcome.mode === "full" ? "Full Diagnostics" : "On Air Diagnostics"}:</strong> {diagnosticsOutcome.result}</p> : null}
       <table className="pmdt-diagnostics-power-table">
         <thead><tr><th scope="col" />{powerUpColumns.map((column) => <th key={column} scope="col">{column}</th>)}</tr></thead>
@@ -47,7 +39,7 @@ function PowerUpResults() {
           {powerUpRows.map((row) => (
             <tr key={row}>
               <th scope="row">{row}</th>
-              {powerUpColumns.map((column) => <td key={column}><DiagnosticMark good={columnHealthy(column)} /></td>)}
+              {powerUpColumns.map((column) => <td key={column}><DiagnosticMark good={connected} /></td>)}
             </tr>
           ))}
         </tbody>
@@ -63,37 +55,14 @@ function FaultIsolation() {
   const diagnosticsRunning = useDmePmdtStore((state) => state.diagnosticsRunning);
   const runDiagnostics = useDmePmdtStore((state) => state.runDiagnostics);
   const cancelDiagnostics = useDmePmdtStore((state) => state.cancelDiagnostics);
-  const scenario = useDmePmdtStore((state) => state.scenario);
   const diagnosticState = useDmePmdtStore((state) => state.scenarioDiagnosticState);
   const diagnosticsRunState = useDmePmdtStore((state) => state.diagnosticsRunState);
   const diagnosticsOutcome = useDmePmdtStore((state) => state.diagnosticsOutcome);
-  const diagnosis = scenario.definition?.diagnosis;
-  // Free-run (Stage 2 G05): subsystem rows complete in sequence on the
-  // simulated clock; the outcome is derived from the live equipment state
-  // when the run finishes.
-  const freeRunCompletedRows = diagnosticState.completed
-    ? faultIsolationRows.length
-    : diagnosticsOutcome
-      ? faultIsolationRows.length
-      : diagnosticsRunState
-        ? Math.min(faultIsolationRows.length, Math.floor((diagnosticsRunState.elapsedSeconds / DME_DIAGNOSTIC_DURATIONS_SECONDS[diagnosticsRunState.mode]) * faultIsolationRows.length))
-        : 0;
-  const rowComplete = (index: number) => diagnosticState.completed || index < freeRunCompletedRows;
-  const rowGood = (row: string) => (diagnosticState.completed ? row !== faultRow : diagnosticsOutcome ? !diagnosticsOutcome.faultedSubsystems.includes(row) : true);
-  const rowDecided = diagnosticState.completed || diagnosticsOutcome !== null;
-  const faultRow = diagnosis?.diagnosticSubsystem === "Power Supplies"
-    ? "Power Supplies"
-    : diagnosis?.diagnosticSubsystem === "Monitor"
-      ? "Monitor"
-      : diagnosis?.diagnosticSubsystem === "Receiver / Transmitter Controller"
-        ? "Rx/Tx Controller"
-        : diagnosis?.diagnosticSubsystem === "Power Amplifier"
-          ? "Power Amplifiers"
-          : diagnosis?.diagnosticSubsystem === "RMS / Control"
-            ? "Control"
-            : diagnosis?.diagnosticSubsystem === "RF Distribution"
-              ? "Transponder"
-              : null;
+  const failed = diagnosticsOutcome?.faultedSubsystems ?? diagnosticState.faultedSubsystems;
+  const rowComplete = (index: number) => Boolean(failed) || Boolean(diagnosticsRunState &&
+    index < Math.floor(diagnosticsRunState.elapsedSeconds / DME_DIAGNOSTIC_DURATIONS_SECONDS[diagnosticsRunState.mode] * faultIsolationRows.length));
+  const rowGood = (row: string) => !failed?.includes(row);
+  const rowDecided = Boolean(failed);
   const canFull = securityLevel >= 3 && !loginDialogOpen && local;
   const canOnAir = securityLevel >= 2 && !loginDialogOpen;
   return (
@@ -108,10 +77,10 @@ function FaultIsolation() {
       </table>
       <div className="pmdt-diagnostics-fault-results">
         <span>Fault Isolation Results</span>
-        <div className="pmdt-diagnostics-results-box" role="status">{diagnosticState.completed ? diagnosticState.result ?? "NO FAULT FOUND" : diagnosticsOutcome ? diagnosticsOutcome.result : diagnosticsRunState ? "Diagnostics running…" : "Run a diagnostic to populate the result."}</div>
+        <div className="pmdt-diagnostics-results-box" role="status">{diagnosticState.completed ? diagnosticState.result ?? "NO FAULT FOUND" : diagnosticsOutcome ? diagnosticsOutcome.result : diagnosticsRunState ? `Diagnostics running… ${Math.floor(diagnosticsRunState.elapsedSeconds)} / ${DME_DIAGNOSTIC_DURATIONS_SECONDS[diagnosticsRunState.mode]} s` : "Run a diagnostic to populate the result."}</div>
       </div>
       <p className="pmdt-diagnostics-model-note">Lưu ý: kết quả Diagnostics ở bản huấn luyện là mô hình mô phỏng suy ra từ trạng thái thiết bị hiện tại, không phải kết quả BITE thật của thiết bị.</p>
-      {diagnosis?.diagnosticRun === "full" ? <p className="pmdt-diagnostics-notam-warning">Full Diagnostics changes the radiated signal. Issue a NOTAM before running this test.</p> : null}
+      {canFull ? <p className="pmdt-diagnostics-notam-warning">Full Diagnostics changes the radiated signal. Issue a NOTAM before running this test.</p> : null}
       <div className="pmdt-diagnostics-fault-actions">
         <button type="button" disabled={!canFull || diagnosticsRunning} onClick={() => runDiagnostics("full")}>Run Full<br />Diagnostics</button>
         <button type="button" disabled={!diagnosticsRunning} onClick={cancelDiagnostics}>Cancel</button>
@@ -119,7 +88,7 @@ function FaultIsolation() {
       </div>
       <div className="dme-pmdt-periodic-results">
         <span>Periodic Fault Isolation Results</span>
-        <output>No Fault Found</output>
+        <output>No periodic test data</output>
       </div>
     </div>
   );

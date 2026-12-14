@@ -1,3 +1,4 @@
+import { deriveDmeDiagnosticOutcome } from "@/lib/dme1119a/diagnostics";
 import type { NativeAuthoringAdapter, AuthoringField, AuthoringForm, JsonValue, ValueSchema } from "../types";
 import type { ScenarioParametersDefinition } from "@/lib/scenario-parameters";
 import { createDefaultDvor1150ScenarioDefinition, dvor1150ScenarioFieldRole, validateDvor1150ScenarioDefinition, previewDvor1150Scenario, evaluateDvor1150Scenario, type Dvor1150ScenarioDefinition } from "@/lib/dvor1150/scenario";
@@ -141,7 +142,15 @@ function preview(spec:Spec,d:ScenarioParametersDefinition):import("../types").Au
   let checks:import("../types").AuthoringPreview["checks"];
   if(spec.moduleId==="dvor-1150") {const definition=d as Dvor1150ScenarioDefinition,p=previewDvor1150Scenario(definition);checks=evaluateDvor1150Scenario({active:true,definition,startedAt:null},p.snapshot,p.config).checks;}
   else if(spec.moduleId==="dvor-1150a") {const definition=d as Dvor1150aScenarioDefinition,p=previewDvor1150aScenario(definition);checks=evaluateDvor1150aScenario({active:true,definition,startedAt:null},p.snapshot,p.config).checks;}
-  else {const definition=d as Dme1119aScenarioDefinition,p=previewDme1119aScenario(definition);checks=evaluateDme1119aScenario({active:true,definition,startedAt:null},p.data).checks;}
+  else {
+    const definition=d as Dme1119aScenarioDefinition, p=previewDme1119aScenario(definition);
+    checks=evaluateDme1119aScenario({active:true,definition,startedAt:null},p.data).checks;
+    if (definition.diagnosis?.disposition === "replace-module") {
+      const outcome=deriveDmeDiagnosticOutcome(p.data);
+      notes.push(`Diagnostics dự kiến từ trạng thái ban đầu: ${outcome.result}.`);
+      if (!outcome.faultedSubsystems.length) notes.push("Bài này chưa có lỗi vật lý mà Diagnostics nhận diện được. Hãy thêm triệu chứng để thí sinh có căn cứ chọn khối.");
+    }
+  }
   return {status:"valid",checks,notes,recoveryVerified:false};
  }catch{return {status:"invalid",checks:[{id:"engine",label:"Native preview",passed:false,detail:"Engine could not construct the initial state."}],notes,recoveryVerified:false};}
 }

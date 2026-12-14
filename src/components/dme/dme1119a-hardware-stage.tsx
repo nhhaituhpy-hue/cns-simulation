@@ -13,13 +13,13 @@ import {
 } from "@/modules/devices/dme-1119a/block-diagram-data";
 import { Dme1119aCabinet } from "@/modules/devices/dme-1119a/dme-1119a-cabinet";
 import { Dme1119aSystemDiagram } from "@/modules/devices/dme-1119a/dme-1119a-system-diagram";
-import { evaluateDme1119aScenario } from "@/lib/dme1119a";
+import { dmeAcceptedActionControlIds, evaluateDme1119aScenario } from "@/lib/dme1119a";
 import { useDmePmdtStore } from "@/stores/dme-pmdt-store";
 
 function evidence(state: ReturnType<typeof useDmePmdtStore.getState>) {
   return {
     visitedViewIds: state.attemptEvents.map((event) => event.viewId),
-    acceptedActionControlIds: state.actionHistory.filter((event) => event.accepted && event.controlId).map((event) => event.controlId as string),
+    acceptedActionControlIds: dmeAcceptedActionControlIds(state.actionHistory),
     selectedHardwareOccurrenceKeys: state.scenarioHardwareSelection,
   };
 }

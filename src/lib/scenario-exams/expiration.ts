@@ -1,3 +1,4 @@
+import { freezeActivePmdtDrafts } from "./frozen-technical-summary";
 import type { Pool, PoolClient } from "pg";
 
 /** No web/auth imports: the durable worker uses the same transaction primitive. */
@@ -34,6 +35,7 @@ export async function finalizeExpiredScenarioExamSession(client: PoolClient, ses
   // Recheck database time after any lock wait; client clocks grant no authority.
   const due = await client.query("select 1 from public.scenario_exam_sessions where id=$1 and deadline_at<=clock_timestamp()", [session.id]);
   if (!due.rowCount) return false;
+  await freezeActivePmdtDrafts(client, session.id);
   await client.query(`update public.scenario_exam_session_items set status='timed_out',submitted_at=now(),updated_at=now()
     where session_id=$1 and status='in_progress'`, [session.id]);
   await client.query(`update public.scenario_exam_code_subjects set status='timed_out',submitted_at=now(),updated_at=now()

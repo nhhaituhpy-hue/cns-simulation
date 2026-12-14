@@ -1,6 +1,6 @@
 "use client";
 
-import { evaluateDme1119aScenario } from "@/lib/dme1119a";
+import { dmeAcceptedActionControlIds, evaluateDme1119aScenario } from "@/lib/dme1119a";
 import { useDmePmdtStore } from "@/stores/dme-pmdt-store";
 
 export function Dme1119aTrainingHud({ examinerView = false }: { examinerView?: boolean }) {
@@ -14,7 +14,7 @@ export function Dme1119aTrainingHud({ examinerView = false }: { examinerView?: b
   if (!scenario.active || !scenario.definition) return null;
   const evaluation = evaluateDme1119aScenario(scenario, data, {
     visitedViewIds: attemptEvents.map((event) => event.viewId),
-    acceptedActionControlIds: actionHistory.filter((event) => event.accepted && event.controlId).map((event) => event.controlId as string),
+    acceptedActionControlIds: dmeAcceptedActionControlIds(actionHistory),
     selectedHardwareOccurrenceKeys: scenarioHardwareSelection,
     hardwareDispositionConfirmed: scenarioHardwareDispositionConfirmed,
   });

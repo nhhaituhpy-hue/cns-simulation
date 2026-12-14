@@ -43,3 +43,16 @@ it("does not allow a PMDT task already solved at startup", () => {
   g.changes = { name: "Kiểm tra máy", description: "Kiểm tra và xử lý." };
   expect(() => resolveGuide(g)).toThrow(/đã đạt/);
 });
+
+it("previews DME faults from the device and flags scenarios without physical symptoms", () => {
+  const monitor = resolveGuide(startGuide("dme-1119a", undefined, "monitor-1-lru"));
+  expect(monitor.preview.notes.join(" ")).toContain("Fault isolated: Monitor 1");
+  const rms = resolveGuide(startGuide("dme-1119a", undefined, "rms-processor-lru"));
+  expect(rms.preview.notes.join(" ")).toContain("chưa có lỗi vật lý");
+});
+
+it("does not mistake the DVOR 220 default Bypass for an authored failure", () => {
+  const g = startGuide("dvor-220");
+  g.changes = { name: "Tình huống trống", description: "Kiểm tra trạm." };
+  expect(() => resolveGuide(g)).toThrow(/đã đạt|sự cố/);
+});

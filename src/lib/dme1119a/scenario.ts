@@ -24,6 +24,7 @@ import {
   validateDmeParameterField,
 } from "./config";
 import { recomputeDmeDerivedData } from "./derived-data";
+import { DME_DIAGNOSTIC_DURATIONS_SECONDS } from "./diagnostics";
 import {
   isScenarioFieldAllowed,
   scenarioAllowedFieldIds,
@@ -322,6 +323,26 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/** Project raw student evidence into the control IDs used by the scenario templates.
+ * Legacy instant runs set diagnosticCompleted too; neither that flag nor ID lists prove elapsed time. */
+export function dmeAcceptedActionControlIds(history: readonly unknown[] | undefined, fallback: readonly string[] = []): string[] {
+  if (history === undefined) return fallback.filter(id => !id.startsWith("diagnostics-run-"));
+  return history.flatMap(event => {
+    if (!isRecord(event) || event.accepted !== true || typeof event.controlId !== "string") return [];
+    const { controlId, input, after } = event;
+    if (!controlId.startsWith("diagnostics-run-")) return [controlId];
+    if (event.kind !== "control" || event.actor !== "student" || !isRecord(input) || !isRecord(after)) return [];
+    const mode = input.mode;
+    return (mode === "full" || mode === "on-air") && controlId === `diagnostics-run-${mode}`
+      && input.timedCompletion === true && input.durationSeconds === DME_DIAGNOSTIC_DURATIONS_SECONDS[mode]
+      && after.diagnosticCompleted === true && after.diagnosticRun === mode ? [controlId] : [];
+  });
+}
+
+export function hasRequiredDmeDiagnostics(diagnosis: Dme1119aScenarioDiagnosis | undefined, acceptedIds: readonly string[]) {
+  return !diagnosis?.requiredActionControlIds.some(id => id.startsWith("diagnostics-run-") && !acceptedIds.includes(id));
+}
+
 function isTransmitter(value: unknown): value is DmeTransmitterId {
   return value === "tx1" || value === "tx2";
 }
@@ -613,6 +634,7 @@ export function scenarioConfigurationFromData(data: DmePmdtData): Dme1119aPersis
 export function applyDme1119aScenarioFaults(
   source: DmePmdtData,
   faults: readonly Dme1119aScenarioFault[],
+  disposition?: Dme1119aScenarioDisposition,
 ): DmePmdtData {
   const data = structuredClone(source);
   data.simulationFaults = createDefaultSimulationFaults();
@@ -630,7 +652,17 @@ export function applyDme1119aScenarioFaults(
     if (fault.kind === "monitor-offset") {
       const rows = fault.monitor === 1 ? data.monitorOffsets.monitor1 : data.monitorOffsets.monitor2;
       const row = rows.find((candidate) => candidate.parameter === fault.parameter);
-      if (row) row[fault.measurement] = fault.value;
+      if (!row) continue;
+      if (disposition === "replace-module") {
+        // v1 expresses the initial effective offset as an absolute value. Keep
+        // the initial reading while separating the bias from calibration.
+        const bias = data.simulationFaults.monitorBias ??= {};
+        const path = bias[fault.monitor] ??= {};
+        const values = path[fault.measurement] ??= {};
+        values[fault.parameter] = fault.value - Number(row[fault.measurement] ?? 0);
+      } else {
+        row[fault.measurement] = fault.value;
+      }
     }
   }
   return recomputeDmeDerivedData(data);
@@ -662,8 +694,27 @@ export function previewDme1119aScenario(definition: Dme1119aScenarioDefinition):
   const base = configurationForDme1119aScenario(definition);
   return {
     configuration: structuredClone(definition.configuration),
-    data: applyDme1119aScenarioFaults(base, definition.faultInjections),
+    data: applyDme1119aScenarioFaults(base, definition.faultInjections, definition.diagnosis?.disposition),
   };
+}
+
+/** Rebuild only the instructor-owned physical layer from the assigned snapshot.
+ * Old local checkpoints stored injected effective offsets as calibration values.
+ * Translate an exact legacy match only; unrelated edits remain visible. */
+export function recoverDme1119aScenarioData(definition: Dme1119aScenarioDefinition, checkpoint: DmePmdtData) {
+  const assigned = previewDme1119aScenario(definition).data;
+  const data = structuredClone(checkpoint);
+  if (assigned.simulationFaults.monitorBias && !data.simulationFaults?.monitorBias) {
+    for (const fault of definition.faultInjections) {
+      if (fault.kind !== "monitor-offset") continue;
+      const key = fault.monitor === 1 ? "monitor1" : "monitor2";
+      const row = data.monitorOffsets[key].find(item => item.parameter === fault.parameter);
+      const original = assigned.monitorOffsets[key].find(item => item.parameter === fault.parameter);
+      if (row && original && row[fault.measurement] === fault.value) row[fault.measurement] = original[fault.measurement];
+    }
+  }
+  data.simulationFaults = assigned.simulationFaults;
+  return recomputeDmeDerivedData(data);
 }
 
 function isLiveScenarioField(fieldId: string): boolean {
@@ -684,7 +735,9 @@ export function getDme1119aScenarioProtectedFieldChanges(
   definition: Dme1119aScenarioDefinition,
   currentData: DmePmdtData,
 ): Dme1119aScenarioProtectedFieldChange[] {
-  const expected = hydrateDme1119aData(definition.configuration);
+  // Compare with the assigned starting state, including injected monitor offsets.
+  // Never reapply faults to the student's data: later edits must remain visible.
+  const expected = previewDme1119aScenario(definition).data;
   return dmeParameterFieldCatalog.flatMap((field) => {
     if (field.readOnly || SESSION_ONLY_FIELD_IDS.has(field.id) || isLiveScenarioField(field.id) || isDme1119aScenarioStudentEditable(definition, field.id)) return [];
     const expectedValue = getDmeParameterValue(expected, field.id);

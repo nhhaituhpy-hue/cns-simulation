@@ -489,6 +489,27 @@ describe.skipIf(!testUrl)("Scenario Exam actions against real PostgreSQL", () =>
     }
   });
 
+  it.each(["finish", "expire"])("does not promote stale technical credit from an active DME draft on %s", async phase => {
+    const { examId, code, session } = await enterExam();
+    const first = await startWithResult(session.subjects[0].id);
+    const second = await startWithResult(session.subjects[1].id);
+    expect(second.item.moduleId).toBe("dme-1119a");
+    for (const { item, result } of [first, second]) expect((await saveScenarioExamItemAction(item.id, result)).ok).toBe(true);
+    // An old server evaluated this still-open draft under different rules.
+    const stale = { status: "SOLVED", solved: true, checks: [{ id: "legacy", label: "Old", passed: true, detail: "Old" }], blockers: [] };
+    await queryDatabase("update public.scenario_exam_session_items set result_summary_json=$2 where id=$1", [second.item.id, stale]);
+    if (phase === "finish") expect((await submitScenarioExamSessionAction()).ok).toBe(true);
+    else {
+      await queryDatabase("update public.scenario_exam_sessions set started_at=now()-interval '2 hours',deadline_at=now()-interval '1 hour' where id=$1", [session.id]);
+      expect((await getCandidateScenarioExamSession())?.status).toBe("timed_out");
+    }
+    const row = (await queryDatabase("select result_json,result_summary_json from public.scenario_exam_session_items where id=$1", [second.item.id])).rows[0];
+    expect(row.result_json).toEqual(second.result);
+    expect(row.result_summary_json?.solved).not.toBe(true);
+    vi.mocked(getCurrentProfile).mockResolvedValue(admin);
+    expect((await getScenarioExamSubmissionReview(examId, code.id))?.subjects[1].technicalSummary?.status).toBe("UNVERIFIED");
+  });
+
   it("saves actual draft evidence without marking the subject complete or changing its scenario", async () => {
     const { session } = await enterExam();
     const { item, result } = await startWithResult(session.subjects[0].id);

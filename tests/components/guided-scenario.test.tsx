@@ -6,6 +6,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { previewDvor220Scenario } from "@/modules/operations/dvor-220/domain/scenario";
 import { StrictMode } from "react";
 import { ScenarioManagementWorkspace } from "@/components/scenario/scenario-management-workspace";
 import { createTemplateDefinition } from "@/lib/ai/scenario-generation/capabilities";
@@ -205,4 +206,61 @@ it("suggests a permitted native recovery target without silently adding requirem
     fieldId: "transmitters.tx1.nominal.outputPower",
     value: 70,
   });
+});
+
+it("makes the DVOR 220 station source explicit and saves an effective TX1-only azimuth fault", async () => {
+  const { posts } = setup("dvor-220");
+  click("Tạo kịch bản");
+  const change = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  change("Tên kịch bản", "Lệch phương vị TX1");
+  change("Đề bài cho thí sinh", "Kiểm tra số đo phương vị.");
+  click("Tiếp tục");
+  const search = (id: string) => change("Tìm thông số", id);
+  search("configuration.station.azimuthOffsetDeg");
+  fireEvent.change(screen.getByRole("spinbutton"), {target:{value:"1"}});
+  search("configuration.transmitters.tx1.azimuthOffsetDeg");
+  const field = screen.getByRole("spinbutton");
+  expect(field).toBeDisabled();
+  expect(field).toHaveValue(1);
+  change("Nguồn phương vị TX1", "individual");
+  expect(field).toBeEnabled();
+  expect(field).toHaveValue(0);
+  fireEvent.change(field, { target: { value: "5" } });
+  change("Nguồn phương vị TX1", "station");
+  expect(field).toHaveValue(1);
+  change("Nguồn phương vị TX1", "individual");
+  expect(field).toHaveValue(5);
+  click("Tiếp tục");click("Tiếp tục");click("Lưu kịch bản");
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  const d = parseScenarioParameters("dvor-220", posts[0].definition)!;
+  expect(d.configuration.transmitters.tx1).toMatchObject({ useStationAzimuth: false, azimuthOffsetDeg: 5, useStationModulation: true });
+  expect(d.configuration.transmitters.tx2.useStationAzimuth).toBe(true);
+  expect(d.configuration.station.azimuthOffsetDeg).toBe(1);
+  const reading = previewDvor220Scenario(d).snapshot.monitors.mon1.channels.cha.readings.bearingError;
+  expect(reading.status).toBe("alarm");
+  expect(reading.value).toBeCloseTo(5, 0);
+
+});
+
+it("finds the paired DVOR 220 controls by visible names and switches only the selected TX group", async () => {
+  setup("dvor-220");
+  click("Tạo kịch bản");
+  await screen.findByRole("dialog");
+  const change = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  change("Mẫu tình huống", "carrier-9960");
+  click("Tiếp tục");
+  change("Tìm thông số", "điều chế 30 Hz");
+  const tx1 = screen.getByLabelText("Độ sâu điều chế 30 Hz · TX1");
+  const tx2 = screen.getByLabelText("Độ sâu điều chế 30 Hz · TX2");
+  expect(tx1).toBeDisabled();
+  change("Nguồn điều chế 30 Hz và Voice TX2", "individual");
+  expect(tx2).toBeEnabled();
+  expect(tx1).toBeDisabled();
+  change("Tìm thông số", "configuration.transmitters.tx2.voiceModulationPercent");
+  expect(screen.getByRole("spinbutton")).toBeEnabled();
+  change("Tìm thông số", "configuration.transmitters.tx2.identModulationPercent");
+  expect(screen.getByRole("spinbutton")).toBeDisabled();
+  change("Nguồn mã và điều chế IDENT TX2", "individual");
+  change("Tìm thông số", "configuration.transmitters.tx2.identCode");
+  expect(screen.getByLabelText("Mã nhận dạng IDENT · TX2")).toBeEnabled();
 });

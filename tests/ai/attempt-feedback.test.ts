@@ -7,16 +7,36 @@ import { parseScenarioParameters } from "@/lib/scenario-parameters";
 describe("AI & deterministic attempt feedback across CNS modules", () => {
   it("does not ask for RF recovery after the PMDT diagnosis and exact DME card are correct", async () => {
     const { analyzeAttemptEvidence } = await import("@/lib/ai/feedback/attempt-feedback");
-    const { createHpaChangeoverDme1119aScenario, previewDme1119aScenario } = await import("@/lib/dme1119a/scenario");
+    const { createHpaChangeoverDme1119aScenario } = await import("@/lib/dme1119a/scenario");
     const { dme1119aHardwareOccurrenceKey } = await import("@/modules/devices/dme-1119a/block-diagram-data");
     const definition = createHpaChangeoverDme1119aScenario();
     const diagnosis = definition.diagnosis!;
+    const { createDmePmdtStore } = await import("@/stores/dme-pmdt-store");
+    const { assessAttemptSteps } = await import("@/lib/ai/feedback/step-assessment");
+    const { fixture } = await import("./step-assessment-fixtures");
+    const { rubric } = fixture();
+    rubric.moduleId = "dme-1119a";
+    rubric.steps = [rubric.steps[3]];
+    let clock = Date.now();
+    const read = createDmePmdtStore({ now: () => new Date(clock) }).getState;
+    expect(read().startReviewScenario(definition)).toBe(true);
+    const user = read().data.securityAccounts.find(account => account.securityLevel === 3)!;
+    expect(read().login(user.userId, user.password)).toBe(true);
+    expect(read().runDiagnostics("full")).toBe(true);
+    expect(read().executeRmsCommand("tx-command-transfer")).toBe(true);
+    clock += 60_000;
+    read().refreshClock();
     const payload = {
-      checkpoint: { data: previewDme1119aScenario(definition).data },
+      checkpoint: { data: read().data },
       attemptEvents: diagnosis.pmdtCheckpoints.map(({ viewId }) => ({ viewId })),
-      actionHistory: diagnosis.requiredActionControlIds.map(controlId => ({ controlId, accepted: true })),
+      actionHistory: read().actionHistory,
       scenarioHardwareSelection: diagnosis.expectedHardware.map(dme1119aHardwareOccurrenceKey),
     };
+    const legacy = { ...payload, actionHistory: payload.actionHistory.map(event =>
+      event.controlId === "diagnostics-run-full" ? { ...event, input: { mode: "full" } } : event) };
+    expect(analyzeAttemptEvidence("dme-1119a", definition, legacy).solved).toBe(false);
+    expect(assessAttemptSteps("dme-1119a", definition, legacy, rubric).correct).toBe(0);
+    expect(assessAttemptSteps("dme-1119a", definition, payload, rubric).correct).toBe(1);
     const report = analyzeAttemptEvidence("dme-1119a", definition, payload);
     expect(report.solved).toBe(true);
     expect(report.nextSteps).toEqual([]);

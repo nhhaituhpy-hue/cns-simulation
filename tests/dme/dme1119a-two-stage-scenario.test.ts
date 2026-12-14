@@ -4,6 +4,7 @@ import { setDmeParameterValue } from "@/lib/dme1119a/config";
 import {
   createCalibrationErrorDme1119aScenario,
   createHpaChangeoverDme1119aScenario,
+  createMonitor1LruFaultDme1119aScenario,
   evaluateDme1119aScenario,
   previewDme1119aScenario,
   type Dme1119aScenarioRuntime,
@@ -60,4 +61,28 @@ describe("DME 1119A two-stage scenario workflow", () => {
     expect(evaluateDme1119aScenario(runtime(definition), recovered, { ...evidence, acceptedActionControlIds: [] }).solved).toBe(false);
     expect(evaluateDme1119aScenario(runtime(definition), recovered, { ...evidence, hardwareDispositionConfirmed: true }).solved).toBe(true);
   });
+});
+
+it("grades Monitor 1 against the assigned offset and rejects actual changes to the same protected field", () => {
+  const definition = createMonitor1LruFaultDme1119aScenario();
+  const original = structuredClone(definition);
+  const { data } = previewDme1119aScenario(definition);
+  const offset = data.monitorOffsets.monitor1.find(row => row.parameter === "Delay Offset")!;
+  expect(offset.integral).toBe(0);
+  const diagnosis = definition.diagnosis!;
+  const evidence = {
+    visitedViewIds: diagnosis.pmdtCheckpoints.map(point => point.viewId),
+    acceptedActionControlIds: diagnosis.requiredActionControlIds,
+    selectedHardwareOccurrenceKeys: diagnosis.expectedHardware.map(dme1119aHardwareOccurrenceKey),
+  };
+  const grade = () => evaluateDme1119aScenario(runtime(definition), data, evidence);
+  expect(grade().blockers).toEqual([]);
+  expect(grade().solved).toBe(true);
+  expect(evaluateDme1119aScenario(runtime(definition), data, { ...evidence, selectedHardwareOccurrenceKeys: [] }).solved).toBe(false);
+  for (const value of [1.2, 1.3]) {
+    offset.integral = value;
+    expect(grade().blockers).toContain("Protected configuration changed: Monitor 1 integral Delay Offset.");
+    expect(grade().solved).toBe(false);
+  }
+  expect(definition).toEqual(original);
 });

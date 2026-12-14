@@ -1564,7 +1564,7 @@
   height: 536px;
   min-height: 536px !important;
   margin: 0 20px 12px 0;
-  overflow: hidden;
+  overflow: auto;
   border: 1px solid #d0d0d0;
   background: #fff !important;
 }
@@ -1586,7 +1586,7 @@
 }
 
 .dme-pmdt-window .pmdt-diagnostics-fault-isolation {
-  padding-top: 29px;
+  padding-top: 12px;
 }
 
 .dme-pmdt-window .pmdt-diagnostics-fault-table tbody th,
@@ -1594,8 +1594,22 @@
   height: 20px !important;
 }
 
+.dme-hardware-dialog {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  overscroll-behavior: contain;
+}
+
 .dme-pmdt-window .pmdt-diagnostics-fault-results {
-  margin-top: -10px;
+  margin-top: 6px;
 }
 
 .dme-pmdt-periodic-results {

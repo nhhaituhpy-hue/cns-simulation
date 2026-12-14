@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import { PracticeWorkspace } from "@/components/scenario/practice-workspace";
 import { SimulatorConfigPersistence } from "@/components/simulator/simulator-config-persistence";
@@ -20,7 +20,7 @@ import { DmeConfigPanel } from "./dme-config-panel";
 import { Dme1119aScenarioParametersPanel } from "./dme-scenario-parameters";
 import { Dme1119aTrainingHud } from "./dme1119a-training-hud";
 import { Dme1119aHardwareStage } from "./dme1119a-hardware-stage";
-import { evaluateDme1119aScenario } from "@/lib/dme1119a";
+import { dmeAcceptedActionControlIds, evaluateDme1119aScenario } from "@/lib/dme1119a";
 import { AboutPmdtDialog } from "./about-pmdt-dialog";
 import { PmdtPrintSetupDialog } from "./pmdt-print-setup-dialog";
 import { DmePmdtLoginDialog } from "./pmdt-login-dialog";
@@ -78,6 +78,22 @@ function PmdtScreenRouter() {
   if (activeScreen === "diagnostics") return <DiagnosticsWorkspace />;
   if (activeScreen === "disabled") return <DisabledScreen />;
   return <HomeScreen />;
+}
+
+// The practice sidebars and shell create independent stacking contexts. The
+// hardware step and its confirmation must be above both, not inside a scrollport.
+function HardwareDialog({ children, onBack }: { children: ReactNode; onBack: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    if (dialog && !dialog.open) dialog.showModal();
+  }, []);
+  return (
+    <dialog ref={ref} aria-label="Xác định phần cứng DME 1119A" className="dme-hardware-dialog"
+      onCancel={event => { event.preventDefault(); onBack(); }}>
+      {children}
+    </dialog>
+  );
 }
 
 export function PmdtLayout({
@@ -153,7 +169,7 @@ export function PmdtLayout({
   const setScenarioStage = useDmePmdtStore((state) => state.setScenarioStage);
   const scenarioEvidence = {
     visitedViewIds: attemptEvents.map((event) => event.viewId),
-    acceptedActionControlIds: actionHistory.filter((event) => event.accepted && event.controlId).map((event) => event.controlId as string),
+    acceptedActionControlIds: dmeAcceptedActionControlIds(actionHistory),
     selectedHardwareOccurrenceKeys: scenarioHardwareSelection,
     hardwareDispositionConfirmed: scenarioHardwareDispositionConfirmed,
   };
@@ -197,6 +213,7 @@ export function PmdtLayout({
 
   useEffect(() => {
     function handleFunctionKey(event: KeyboardEvent) {
+      if (twoStageScenario && scenarioStage !== "pmdt") return;
       if (event.key === "F5") {
         event.preventDefault();
         nextView();
@@ -215,7 +232,7 @@ export function PmdtLayout({
     }
     document.addEventListener("keydown", handleFunctionKey);
     return () => document.removeEventListener("keydown", handleFunctionKey);
-  }, [applyConfigChanges, resetConfigDraft, nextView, closeScreen]);
+  }, [applyConfigChanges, resetConfigDraft, nextView, closeScreen, twoStageScenario, scenarioStage]);
 
   useEffect(() => {
     const handleActivity = () => recordActivity();
@@ -330,16 +347,21 @@ export function PmdtLayout({
         <DmeScenarioSessionPersistence />
         </section>
       </div>
-      {(!practiceRequested || practiceReady) && twoStageScenario && scenarioStage === "hardware" ? <Dme1119aHardwareStage /> : null}
-      {(!practiceRequested || practiceReady) && twoStageScenario && scenarioStage === "complete" ? <div className="fixed inset-0 z-[90] grid place-items-center bg-black/55 p-4" role="presentation">
-        <section role="dialog" aria-modal="true" aria-labelledby="dme-scenario-complete-title" className="w-full max-w-lg rounded border border-[#9aa8b3] bg-[#f7f9fa] p-6 text-[#17202a] shadow-2xl">
-          <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#1d5f91]">Scenario completed</p>
-          <h2 id="dme-scenario-complete-title" className="mt-2 text-xl font-bold">Đã hoàn thành kịch bản</h2>
-          <p className="mt-3 text-sm leading-6 text-[#53616d]">PMDT và phần xác định xử lý phần cứng đã được ghi nhận.</p>
-          <div className="mt-4 grid gap-2 rounded border border-[#c5d3dd] bg-white p-3 text-xs">{scenarioEvaluation?.checks.map((check) => <div key={check.id} className="flex items-center justify-between gap-3"><span>{check.label}</span><strong className={check.passed ? "text-[#166534]" : "text-[#a22b2b]"}>{check.passed ? "Đạt" : "Theo dõi"}</strong></div>)}</div>
-          <button type="button" onClick={() => setScenarioStage("pmdt")} className="mt-5 min-h-10 rounded bg-[#1d5f91] px-4 text-sm font-bold text-white hover:bg-[#174d76] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1d5f91]">Quay lại PMDT</button>
-        </section>
-      </div> : null}
+      {(!practiceRequested || practiceReady) && twoStageScenario && scenarioStage !== "pmdt" ? (
+        <HardwareDialog onBack={() => setScenarioStage("pmdt")}>
+          {scenarioStage === "hardware" ? <Dme1119aHardwareStage /> : (
+      <div className="fixed inset-0 z-[90] grid overflow-y-auto place-items-center bg-black/55 p-4" role="presentation">
+              <section aria-labelledby="dme-scenario-complete-title" className="w-full max-w-lg rounded border border-[#9aa8b3] bg-[#f7f9fa] p-6 text-[#17202a] shadow-2xl">
+                <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#1d5f91]">Scenario completed</p>
+                <h2 id="dme-scenario-complete-title" className="mt-2 text-xl font-bold">Đã hoàn thành kịch bản</h2>
+                <p className="mt-3 text-sm leading-6 text-[#53616d]">PMDT và phần xác định xử lý phần cứng đã được ghi nhận.</p>
+                <div className="mt-4 grid gap-2 rounded border border-[#c5d3dd] bg-white p-3 text-xs">{scenarioEvaluation?.checks.map((check) => <div key={check.id} className="flex items-center justify-between gap-3"><span>{check.label}</span><strong className={check.passed ? "text-[#166534]" : "text-[#a22b2b]"}>{check.passed ? "Đạt" : "Theo dõi"}</strong></div>)}</div>
+                <button type="button" onClick={() => setScenarioStage("pmdt")} className="mt-5 min-h-10 rounded bg-[#1d5f91] px-4 text-sm font-bold text-white hover:bg-[#174d76] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1d5f91]">Quay lại PMDT</button>
+              </section>
+            </div>
+          )}
+        </HardwareDialog>
+      ) : null}
       {externalLeadingPanel ? (
         <aside aria-label="Nhật ký học viên" className="pmdt-classic-inspector pmdt-classic-inspector--external pmdt-classic-inspector--external-leading">
           {externalLeadingPanel}

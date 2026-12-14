@@ -50,19 +50,23 @@ export function deriveDmeDiagnosticOutcome(data: DmePmdtData): DmeDiagnosticOutc
     faulted.add("Control");
   }
 
-  // A monitor alarm that no injected transmitter/power fault explains is
-  // isolated to the Monitor subsystem itself (e.g. a monitor offset fault).
+  // Local faults can be present even when the dual-monitor vote is clear.
+  // A calibration error alone is not proof of a failed module.
+  const badMonitors = ([1, 2] as const).filter(id => Object.values(faults?.monitorBias?.[id] ?? {})
+    .some(path => Object.values(path).some(value => value !== 0)));
+  if (badMonitors.length) faulted.add("Monitor");
   const monitorAlarmed = data.monitors.integral.priAlarm
     || data.monitors.integral.secAlarm
     || data.monitors.standby.priAlarm
     || data.monitors.standby.secAlarm;
-  if (monitorAlarmed && faulted.size === 0) faulted.add("Monitor");
+  const localAlarm = [...data.integralData, ...data.standbyData]
+    .some(row => row.mon1Status === "alarm" || row.mon2Status === "alarm");
 
   const faultedSubsystems = DME_FAULT_ISOLATION_SUBSYSTEMS.filter((name) => faulted.has(name));
   return {
     faultedSubsystems,
     result: faultedSubsystems.length > 0
-      ? `Fault isolated: ${faultedSubsystems.join(", ")}`
-      : "NO FAULT FOUND",
+      ? `Fault isolated: ${faultedSubsystems.map(name => name === "Monitor" ? `Monitor ${badMonitors.join(" / ")}` : name).join(", ")}`
+      : localAlarm || monitorAlarmed ? "Monitor alarm — no hardware fault isolated" : "NO FAULT FOUND",
   };
 }

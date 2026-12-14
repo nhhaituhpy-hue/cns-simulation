@@ -6,6 +6,7 @@ import {
   DME1119A_TEMPERATURE_SENSORS,
   DME1119A_BUILT_IN_SCENARIOS,
   dmeParameterFieldCatalog,
+  dmeAcceptedActionControlIds,
   evaluateDme1119aScenario,
   getDmeParameterValue,
   isDme1119aScenarioStudentEditable,
@@ -284,7 +285,7 @@ export function Dme1119aScenarioParametersPanel() {
     : null;
   const evaluation = evaluateDme1119aScenario(scenario, data, {
     visitedViewIds: attemptEvents.map((event) => event.viewId),
-    acceptedActionControlIds: actionHistory.filter((event) => event.accepted && event.controlId).map((event) => event.controlId as string),
+    acceptedActionControlIds: dmeAcceptedActionControlIds(actionHistory),
     selectedHardwareOccurrenceKeys: hardwareSelection,
     hardwareDispositionConfirmed,
   });

@@ -423,15 +423,15 @@ function TransmitterSetup({
   const sections: { title: string; rows: SetupRow[] }[] = [
     { title: "Output Power", rows: powerRows },
     { title: "Setup Option", rows: optionRows },
-    { title: "Azimuth Offset", rows: [numberRow("Azimuth Offset", "Azimuth", "°", (tx) => tx.azimuthOffsetDeg,
+    { title: "Azimuth Offset", rows: [numberRow("Azimuth Offset", "Azimuth", "°", (tx) => tx.useStationAzimuth ? configuration.station.azimuthOffsetDeg : tx.azimuthOffsetDeg,
       (azimuthOffsetDeg) => ({ azimuthOffsetDeg }), { min: -40, max: 40, step: 0.01, digits: 1, inherited: (tx) => tx.useStationAzimuth })] },
     { title: "RF Phasing", rows: phaseRows("RF Phasing", "rfPhaseDeg") },
     { title: "STB RF Phasing", rows: phaseRows("STB RF Phasing", "standbyRfPhaseDeg") },
     { title: "Modulation Depth", rows: [...modulationRows,
-      numberRow("", "Voice", "%", (tx) => tx.voiceModulationPercent, (voiceModulationPercent) => ({ voiceModulationPercent }),
+      numberRow("", "Voice", "%", (tx) => tx.useStationModulation ? configuration.station.voiceModulationPercent : tx.voiceModulationPercent, (voiceModulationPercent) => ({ voiceModulationPercent }),
         { min: 0, max: 40, step: 0.1, inherited: (tx) => tx.useStationModulation }),
       { label: "IDENT code", input: (id) => <input aria-label={`${id.toUpperCase()} IDENT code`} maxLength={4}
-        value={configuration.transmitters[id].identCode} disabled={disabled || configuration.transmitters[id].useStationIdent}
+        value={configuration.transmitters[id].useStationIdent ? configuration.station.identCode : configuration.transmitters[id].identCode} disabled={disabled || configuration.transmitters[id].useStationIdent}
         onChange={(event) => transmitterPatch(id, { identCode: event.target.value.toUpperCase() })} /> },
     ] },
   ];

@@ -136,6 +136,22 @@ describe("getScenarioExamSubmissionReview", () => {
     expect(mocks.cookieGet).not.toHaveBeenCalled();
   });
 
+  it.each(["dme-1119a", "dvor-220"])("keeps the server's frozen %s verdict, never an embedded candidate claim", async moduleId => {
+    const check = { id: "legacy", label: "Assigned criteria", passed: true, detail: "Recorded at submission" };
+    const frozen = { status: "SOLVED", solved: true, checks: [check], blockers: [] };
+    const snapshot = { ...result, moduleId, payload: { technicalSummary: { status: "IN_PROGRESS" } } };
+    const base = { module_id: moduleId, result_json: snapshot, result_summary_json: { ...frozen, savedAt: timestamp, extra: "discard" } };
+    mocks.queryDatabase.mockResolvedValueOnce({ rows: [code()] }).mockResolvedValueOnce({ rows: [
+      subject(base), subject({ ...base, status: "in_progress", submitted_at: null }),
+      subject({ ...base, result_summary_json: { ...frozen, solved: false } }),
+      subject({ ...base, result_json: { ...snapshot, sessionItemId: "another" } }),
+    ] });
+    const review = await getScenarioExamSubmissionReview(examId, codeId);
+    expect(review?.subjects[0].technicalSummary).toEqual(frozen);
+    expect(review?.subjects.slice(1).every(x => x.technicalSummary?.status !== "SOLVED")).toBe(true);
+    expect(sqlAt(1)).toContain("item.result_summary_json");
+  });
+
   it("returns null for an unknown code or code outside the exam", async () => {
     expect(await getScenarioExamSubmissionReview(examId, codeId)).toBeNull();
     expect(mocks.queryDatabase).toHaveBeenCalledOnce();

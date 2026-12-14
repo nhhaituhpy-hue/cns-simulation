@@ -4,6 +4,14 @@
 
 ---
 
+## Kịch bản — nguồn thông số DVOR 220 và lỗi Monitor DME 1119A
+
+- **DVOR 220**: tại bước Trạng thái ban đầu, chọn **Theo trạm** hoặc **Riêng TX1/TX2** ngay cạnh thông số. Giá trị theo trạm bị khóa và cập nhật theo cấu hình trạm. Đổi nguồn giữ nguyên giá trị riêng đã nhập, không ghi đè TX còn lại. Nhóm 30 Hz dùng chung công tắc với Voice, điều chế IDENT dùng chung với mã IDENT. Transmitter Setup hiển thị đúng giá trị của nguồn đang chọn; giữ nguyên quy tắc Apply và các công thức giám sát.
+- **DVOR 220 — kết thúc bài**: khôi phục đường phát đã cấp và các kênh giám sát; chờ ổn định, trả cả hai Monitor về Auto và rời MAINT. Không tính đạt chỉ vì tắt giám sát hoặc dùng ngưỡng/hiệu chỉnh khác để che sai số. Đây là chính sách chấm của ứng dụng, không thay đổi logic bảo vệ máy. Đối chiếu 220 DVOR Tech Manual 20240320, PDF 79 (Bypass), PDF 287–288 (Fig. 4-108, Table 4-34).
+- **DME 1119A**: Monitor Offset trong bài thay khối tạo sai lệch trên đường đo thay vì ghi vào hiệu chuẩn. Bài chỉnh bằng PMDT vẫn dùng giá trị hiệu chuẩn chỉnh được. So sánh các trường bị khóa với trạng thái được cấp; không ghi lỗi vật lý vào cấu hình lưu trạm. Phân biệt cảnh báo cục bộ với kết quả bỏ phiếu AND/OR của nguồn Integral/Standby.
+- **DME Diagnostics**: chế độ tự do và kịch bản dùng chung đồng hồ mô phỏng (Full 60 giây, On Air 30 giây, có thể hủy). Chỉ ghi nhận thao tác bắt buộc khi hoàn tất. Kết quả theo trạng thái máy, không lấy chuỗi đáp án hoặc mã card từ đề; đây không phải mô hình BITE thật. Trình soạn cảnh báo nếu chưa có lỗi vật lý mà mô hình nhận diện được. Xem 1119A-0001M Rev. M, trang 2-38, 3-23 và §3.6.11.2 trang 3-64; thời gian là quy ước huấn luyện, không phải thông số hãng.
+- **Lượt làm bài DME**: bắt đầu lượt mới/Restore xóa minh chứng, kết luận và lần chẩn đoán đang chạy. Nạp lại checkpoint hợp lệ cùng phiên là luồng riêng. Cửa sổ phần cứng đứng trên các bảng Ôn tập. Bài thi đã đóng dùng kết quả kỹ thuật máy chủ lưu cùng bài nộp nếu hợp lệ. Khi nộp cả phiên hoặc hết giờ, hệ thống đối chiếu lại các bản nháp còn mở của hai thiết bị; không sửa bài đã nộp hay tự phát hành lại đề.
+
 ## Giao diện — typography, nút bấm console, hero và chân trang
 
 - **Typography**: chuyển font UI chính sang **Google Sans Flex** (SIL OFL 1.1, license trong `public/fonts/google-sans-flex/OFL.txt`), self-host ba subset woff2 (vietnamese, latin-ext, latin) với biến trục `wght` 100–900 và `opsz`. Subset vietnamese phủ đầy đủ nguyên âm móc (ơ/ư), dấu kết hợp và chữ ghép U+1EA0–1EF9, khắc phục giới hạn dấu tiếng Việt của font Latin-centric trước đó. Geist Mono vẫn làm font số liệu kỹ thuật. Proxy chỉ miễn xác thực cho đúng ba tệp WOFF2 mới để trang đăng nhập tải được font.

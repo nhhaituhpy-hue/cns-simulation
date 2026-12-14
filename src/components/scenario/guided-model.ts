@@ -164,7 +164,10 @@ export function resolveGuide(g: Guide) {
   )
     throw Error("Chọn ít nhất một điều kiện đạt trên PMDT.");
   if (!preview.checks.length) throw Error("Chọn ít nhất một điều kiện đạt.");
-  if (preview.checks.every((c) => c.passed))
+  if (g.moduleId === "dvor-220" && preview.checks.some(c => c.id === "monitor-coverage" && !c.passed))
+    throw Error("Bật ít nhất một kênh Monitor để có thể xác nhận kết quả.");
+  // Bypass is the default maintenance state, not a simulated failure.
+  if (preview.checks.every((c) => c.passed || (g.moduleId === "dvor-220" && c.id === "monitor-auto")))
     throw Error(
       "Bài đã đạt ngay khi bắt đầu. Hãy thêm sự cố hoặc yêu cầu một thao tác PMDT.",
     );

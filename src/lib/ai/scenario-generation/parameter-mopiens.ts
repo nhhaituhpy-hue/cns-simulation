@@ -216,7 +216,7 @@ export const mopiensParameterAdapter: ScenarioParameterAdapter = {
         const desired = target as typeof d;
         let state = previewDvor220Scenario(d).device;
         const initial = evaluateDvor220Scenario(state);
-        if (initial.solved || !initial.checks.some((check) => !check.passed)) throw new Error("Scenario must begin with a meaningful failed native check.");
+        if (initial.solved || !initial.checks.some((check) => !check.passed && check.id !== "monitor-auto")) throw new Error("Scenario must begin with a meaningful failed native check.");
         if (!initial.correctable) throw new Error(initial.blockers.join(" "));
         const run = (command: Dvor220Command) => {
           const result = reduceDvor220Command(state, command);
@@ -240,11 +240,13 @@ export const mopiensParameterAdapter: ScenarioParameterAdapter = {
           const effective = spec.fault ? state.faults.some((fault) => fault.id === spec.fault!.id) : read(state.configuration.running, spec.id.slice("configuration.".length));
           if (effective !== value) throw new Error(`Native recovery did not apply ${spec.id}.`);
         }
-        run({ type: "set-monitor-bypass", bypass: d.runtime.startMonitorBypassed });
+        // Let the actual corrected signal settle before returning protection to Auto.
+        state = advanceDvor220Time(state, d.configuration.monitor.measurementAverageCount * 100);
+        run({ type: "set-monitor-bypass", bypass: false });
         state = advanceDvor220Time(state, Math.max(1000, d.configuration.monitor.measurementAverageCount * 100));
         const recovered = evaluateDvor220Scenario(state);
         if (!recovered.solved) throw new Error("Native DVOR evaluation remains unsolved after requested recovery.");
-        return { mode: "native-action-replay", initial: [{ id: "initial-unsolved", passed: !initial.solved && initial.checks.some((check) => !check.passed), detail: initial.checks.map((check) => `${check.id}: ${check.passed ? "normal" : "failed"} (${check.detail})`).join("; ") }, { id: "initial-correctable", passed: initial.correctable, detail: "Native evaluation reports no forced-measurement blockers." }], recovered: [...recovered.checks, ...requested.map(({ spec, value }) => ({ id: spec.id, passed: true, detail: `Native command applied ${String(value)} ${spec.unit ?? ""}` }))], recoveryVerified: true, notes: [...notes, ...requested.slice(0, 6).map(({ spec, value }) => `${spec.id}: ${String(fieldValue(source, spec))} → ${String(value)} ${spec.unit ?? ""}`)] };
+        return { mode: "native-action-replay", initial: [{ id: "initial-unsolved", passed: !initial.solved && initial.checks.some((check) => !check.passed && check.id !== "monitor-auto"), detail: initial.checks.map((check) => `${check.id}: ${check.passed ? "normal" : "failed"}`).join("; ") }, { id: "initial-correctable", passed: initial.correctable, detail: "Native evaluation reports no forced-measurement blockers." }], recovered: [...recovered.checks, ...requested.map(({ spec, value }) => ({ id: spec.id, passed: true, detail: `Native command applied ${String(value)} ${spec.unit ?? ""}` }))], recoveryVerified: true, notes: [...notes, ...requested.slice(0, 6).map(({ spec, value }) => `${spec.id}: ${String(fieldValue(source, spec))} → ${String(value)} ${spec.unit ?? ""}`)] };
       }
       const d = source as ReturnType<typeof createDefaultDme320ScenarioDefinition>;
       const desired = target as typeof d;
