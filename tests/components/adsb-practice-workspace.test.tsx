@@ -5,11 +5,12 @@ import { AdsbPracticeWorkspace } from "@/components/scenario/adsb-practice-works
 import { DEFAULT_SCENARIOS, useScenarioStore } from "@/stores/scenario-store";
 import { useRecordingStore } from "@/stores/recording-store";
 import { useTerminalStore } from "@/stores/terminal-store";
+import { TerminalEngine } from "@/lib/terminal-engine";
 import { CON_SON_HARDWARE, CON_SON_SIGNAL_PATHS } from "@/lib/hardware-model";
 
 // The shared shell owns submission/hints. This boundary double exposes its
 // registered native payload and hardware gate without creating a second owner.
-let shell: { getPayload: () => Record<string, unknown> | null; onRestart: () => void; scenario: { id: string }; hardware: { available: boolean; onOpen: () => void } };
+let shell: { getGuideStep: () => { id: string; text: string; solved?: boolean } | null; getPayload: () => Record<string, unknown> | null; onRestart: () => void; scenario: { id: string }; hardware: { available: boolean; onOpen: () => void } };
 vi.mock("@/components/scenario/practice-workspace", () => ({
   PracticeWorkspace: (props: typeof shell & { children: ReactNode }) => {
     shell = props;
@@ -34,6 +35,30 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe("scenario-bound ADS-B practice", () => {
+  it("guides the active QCMS window and Terminal without changing the journal or disclosing login input", async () => {
+    const published = row();
+    const fetcher = vi.spyOn(globalThis, "fetch").mockImplementation(async () => json(published));
+    render(<AdsbPracticeWorkspace scenarioId={canonicalId} />);
+    await screen.findByTestId("practice-shell");
+    await waitFor(() => expect(shell.scenario?.id).toBe(canonicalId));
+    expect(shell.getGuideStep).toBeTypeOf("function");
+    expect(shell.getGuideStep()?.text).toContain("Sensor");
+    fireEvent.click(screen.getByRole("button", { name: "LOG" }));
+    expect(shell.getGuideStep()?.text).toContain("SITES");
+    fireEvent.click(screen.getByRole("button", { name: "SITES" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Mở giám sát Sensor A/ }));
+    expect(shell.getGuideStep()?.text).toContain("Mở ứng dụng bảo trì");
+    fireEvent.click(screen.getByRole("button", { name: "Mở ứng dụng bảo trì" }));
+    expect(shell.getGuideStep()?.text).toContain("login:");
+    expect(shell.getGuideStep()?.text).not.toContain(published.definition.targetLoginUser);
+    act(() => { useTerminalStore.getState().processInput(published.definition.targetLoginUser); });
+    expect(shell.getGuideStep()?.text).toContain("Password:");
+    expect(useRecordingStore.getState().allActions).toEqual([]);
+    const oldReader = shell.getGuideStep;
+    act(() => useRecordingStore.setState({ sessionKey: "another-membership" }));
+    expect(oldReader()).toBeNull();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
   it("loads only the published membership and preserves native recording across renders and remounts", async () => {
     const published = row();
     const fetcher = vi.spyOn(globalThis, "fetch").mockImplementation(async () => json(published));
@@ -82,6 +107,39 @@ describe("scenario-bound ADS-B practice", () => {
     await screen.findByTestId("practice-shell");
     await waitFor(() => expect(shell.scenario?.id).toBe(canonicalId));
     expect(shell.getPayload()).toMatchObject({ allActions: payload!.allActions, selectedActions: payload!.selectedActions, authenticatedCorrectly: true });
+  });
+  it("tracks the live hardware draft, correction and save separately, only after the journal matches", async () => {
+    const published = row(true);
+    const targetLoginUser = published.definition.targetLoginUser;
+    const engine = new TerminalEngine({ targetLoginUser });
+    published.definition.expectedActions = [{ ...engine.processInput("1").recordableAction!, step: 1, timestamp: 1 }];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => json(published));
+    render(<AdsbPracticeWorkspace scenarioId={canonicalId} />);
+    await screen.findByTestId("practice-shell");
+    await waitFor(() => expect(shell.scenario?.id).toBe(canonicalId));
+    fireEvent.click(screen.getByRole("button", { name: /^Mở giám sát Sensor A/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Mở ứng dụng bảo trì" }));
+    act(() => { for (const input of [targetLoginUser, "training-only", "1"]) useTerminalStore.getState().processInput(input); });
+    expect(shell.getGuideStep()?.text).toContain("Chọn tất cả thao tác");
+    fireEvent.click(screen.getByRole("button", { name: "Chọn tất cả thao tác" }));
+    expect(shell.getGuideStep()?.text).toContain("Hoàn tất Terminal");
+    fireEvent.click(screen.getByRole("button", { name: /Hoàn tất Terminal/ }));
+    expect(shell.getGuideStep()?.text).toContain("Xác định phần cứng");
+    fireEvent.click(screen.getByRole("button", { name: /Xác định phần cứng/ }));
+    const dialog = within(screen.getByRole("dialog"));
+    const cards = dialog.getAllByRole("button").filter(b => b.hasAttribute("aria-pressed"));
+    expect(shell.getGuideStep()?.text).toContain(CON_SON_HARDWARE[0].name);
+    fireEvent.click(cards[1]);
+    fireEvent.click(dialog.getByRole("checkbox"));
+    expect(shell.getGuideStep()?.text).toContain("Bỏ");
+    fireEvent.click(dialog.getByRole("checkbox"));
+    fireEvent.click(cards[0]);
+    expect(shell.getGuideStep()?.text).toContain("Đánh dấu phần cứng sự cố");
+    fireEvent.click(dialog.getByRole("checkbox"));
+    expect(shell.getGuideStep()?.text).toContain("Lưu lựa chọn phần cứng");
+    expect(shell.getGuideStep()?.solved).not.toBe(true);
+    fireEvent.click(dialog.getByRole("button", { name: "Lưu lựa chọn phần cứng" }));
+    expect(shell.getGuideStep()?.solved).toBe(true);
   });
   it("requires native terminal authentication and selected actions before saving hardware without submitting", async () => {
     const published = row(true);

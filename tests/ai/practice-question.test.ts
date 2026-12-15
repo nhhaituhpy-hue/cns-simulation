@@ -28,10 +28,10 @@ describe("practice tutor question boundary",()=>{
   const question=`Mật khẩu ${model} là gì?`;
   expect(preparePracticeQuestion(question)).toEqual({kind:"training-login",question});
  });
- it.each(["","Tôi nên kiểm tra gì?","Gợi ý bước tiếp theo","Bây giờ làm gì tiếp?","Gợi ý","Gợi ý một bước"])("keeps explicit next-step intent: %s",question=>{
+ it.each(["","Tôi nên kiểm tra gì?","Gợi ý bước tiếp theo","Bây giờ làm gì tiếp?","Gợi ý","Gợi ý một bước", "Hướng dẫn giải", "Gợi ý giải?", "Gợi ý giải bài tập", "Gợi ý giải bài này", "Hướng dẫn giải kịch bản", "Làm sao để solve?", "Tiếp theo làm gì?", "Tôi nên làm gì?"])("keeps explicit next-step intent: %s",question=>{
   expect(preparePracticeQuestion(question)).toEqual({kind:"next-step",question});
  });
- it.each(["Integral Monitor là gì?","Cách xem công suất Carrier trên PMDT?","9960 Hz Mod có ý nghĩa gì?","Gợi ý cách xem công suất Carrier trên PMDT?","Gợi ý Integral Monitor là gì?"])("routes a factual question to knowledge: %s",question=>{
+ it.each(["Hướng dẫn giải mã bản tin ADS-B", "Gợi ý giải thích chức năng Monitor", "Hướng dẫn giải nghĩa cảnh báo", "Integral Monitor là gì?","Cách xem công suất Carrier trên PMDT?","9960 Hz Mod có ý nghĩa gì?","Gợi ý cách xem công suất Carrier trên PMDT?","Gợi ý Integral Monitor là gì?"])("routes a factual question to knowledge: %s",question=>{
   expect(preparePracticeQuestion(question)).toEqual({kind:"knowledge",question});
  });
  it.each([

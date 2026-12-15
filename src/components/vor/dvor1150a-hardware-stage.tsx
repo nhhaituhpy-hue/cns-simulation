@@ -1,5 +1,6 @@
 "use client";
 
+import { PracticeGuideMirror } from "@/components/scenario/practice-guide";
 import { ArrowLeft } from "@phosphor-icons/react/dist/csr/ArrowLeft";
 import { CheckCircle } from "@phosphor-icons/react/dist/csr/CheckCircle";
 import { Circuitry } from "@phosphor-icons/react/dist/csr/Circuitry";
@@ -97,6 +98,7 @@ export function Dvor1150aHardwareStage() {
 
         <aside aria-label="Kết luận phần cứng" className="h-fit rounded border border-[#aebbc5] bg-white p-4 shadow-sm xl:sticky xl:top-20">
           <h2 className="text-sm font-bold text-[#17202a]">Kết luận Bước 2</h2>
+          <PracticeGuideMirror />
           <p className="mt-2 text-xs leading-5 text-[#53616d]">Chọn khối/card và vị trí trên sơ đồ dựa trên kết quả kiểm tra PMDT. Nêu lý do lựa chọn.</p>
           <p className="mt-4 rounded border border-[#c5d3dd] bg-[#f8fafb] p-3 text-xs leading-5 text-[#364754]">
             Đã chọn: <strong>{selection.length}</strong> · Đã kiểm tra: <strong>{inspected.length}</strong>

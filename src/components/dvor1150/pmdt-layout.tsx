@@ -2,6 +2,7 @@
 
 import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
+import { guideDvor1150 } from "@/lib/scenarios/guide-selex";
 import { PracticeWorkspace } from "@/components/scenario/practice-workspace";
 import { Dvor1150MenuBar } from "./pmdt-menu-bar";
 import { Dvor1150LoginDialog } from "./pmdt-login-dialog";
@@ -130,6 +131,8 @@ export function Dvor1150PmdtLayout({
       moduleId="dvor-1150"
       scenario={practiceReady && scenario.definition ? { id: scenario.definition.id, name: scenario.definition.name, description: scenario.definition.description, difficulty: scenario.definition.difficulty, membershipId: loadedPractice?.membershipId } : null}
       attemptKey={scenario.startedAt}
+      guideRunId={runtime.parameterEvidence?.runId}
+      getGuideStep={practiceReady ? () => guideDvor1150(useDvor1150PmdtStore.getState(), scenario) : undefined}
       getPayload={getPracticePayload}
       onRestart={() => scenario.definition ? initializeStudentScenario(scenario.definition) : false}
       hardware={twoStageScenario ? {

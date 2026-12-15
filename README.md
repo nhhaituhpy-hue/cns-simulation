@@ -4,6 +4,14 @@
 
 ---
 
+## Ôn tập — Hướng dẫn giải theo trạng thái mô phỏng
+
+- **ADS-B / QCMS**: bảy ô trong cửa sổ Giám sát cảm biến dùng nền sáng và màu chữ, biểu tượng riêng để không trộn nền tối của simulator với chữ tối của cột Ôn tập. Giữ màu cảnh báo SNMP và GPS.
+
+- Bật **Hướng dẫn giải** ở cột phải để xem một thao tác tiếp theo. Hệ thống đọc lại trạng thái của đúng lượt làm, tự cập nhật khi có tiến triển và thông báo **SOLVED** khi thỏa điều kiện của bài. Người học tự thao tác, xác định phần cứng (nếu có) và tự nộp bài. Làm lại hoặc đổi bài phải bật lại hướng dẫn. Không gắn hướng dẫn vào chế độ thi.
+- SELEX dựa vào màn hình đã xem, thao tác đã được chấp nhận, mục tiêu cấu hình và chẩn đoán; MOPIENS dùng trạng thái hiện hành và tiêu chí khôi phục; ADS-B theo luồng QCMS/Terminal và chuỗi thao tác của kịch bản. Không suy đoán thông số khi thiếu căn cứ. Không thay đổi cách chấm điểm hoặc xuất bản lại nguồn.
+- Không gọi AI, không tạo job, không gửi nhật ký qua mạng để chọn bước. Câu hỏi kiến thức vẫn dùng **Hỏi AI**, nhận xét bài làm vẫn chạy sau khi nộp. Worker xử lý yêu cầu bước từ phiên bản cũ bằng logic có sẵn, không gửi sang mô hình.
+
 ## Kịch bản — nguồn thông số DVOR 220 và lỗi Monitor DME 1119A
 
 - **DVOR 220**: tại bước Trạng thái ban đầu, chọn **Theo trạm** hoặc **Riêng TX1/TX2** ngay cạnh thông số. Giá trị theo trạm bị khóa và cập nhật theo cấu hình trạm. Đổi nguồn giữ nguyên giá trị riêng đã nhập, không ghi đè TX còn lại. Nhóm 30 Hz dùng chung công tắc với Voice, điều chế IDENT dùng chung với mã IDENT. Transmitter Setup hiển thị đúng giá trị của nguồn đang chọn; giữ nguyên quy tắc Apply và các công thức giám sát.
@@ -210,9 +218,9 @@ Trên desktop, nút **Phần mềm khai thác** hiện con trỏ bàn tay khi c�
 - Bài đang làm của sáu thiết bị dùng bố cục desktop **1 : 2,5 : 1**: trái mô tả đầy đủ tình huống; giữa simulator native; phải vùng gợi ý lớn, nút **Bước 2 · Xác định phần cứng** và một nút **Nộp bài ôn tập**. Mobile xếp dọc, simulator cuộn trong khung; không thu nhỏ chữ/điều khiển native.
 - Bước 2 dùng gate/bằng chứng native của từng kịch bản. MOPIENS DVOR 220/DME 320 chưa có bước chọn phần cứng native nên nút báo rõ chưa hỗ trợ; không mô phỏng giả thay card. ADS-B mở đúng QCMS/Terminal của snapshot Ôn tập, không mở lab terminal độc lập hoặc hydrate catalog nháp. Lựa chọn phần cứng chỉ lưu vào lượt làm, không tự nộp.
 - **Nộp bài** lưu snapshot/evidence một lần rồi tự đọc nhận xét worker, không còn nút “AI nhận xét bài làm” riêng trước nộp. Khóa thao tác native khi đang nộp/đã nộp; đọc lại kết quả sau reload theo identity, scenario và membership. Có thể bắt đầu lượt mới bằng reset native. Payload và Idempotency-Key được giữ khi lỗi mạng chưa rõ; khi barem được công bố lại, lượt đang làm bị từ chối thay vì chấm nhầm đáp án mới.
-- **Gợi ý từ AI** dùng queue riêng `POST/GET /api/ai/practice-hints`, không giả lập submission. Câu hỏi kiến thức/cách sử dụng tra kho đúng thiết bị; AI chỉ chọn ID đoạn trích do server tạo, câu trả lời giữ nguyên văn kèm tên tài liệu, trang/mục và hash nguồn; tách câu bằng Unicode sentence boundary để không cắt mất số thập phân hoặc tiền tố giá trị đo; bỏ soft-wrap PDF chỉ trong projection tìm ranh giới, rồi cắt từ nguồn gốc nên quote giữ nguyên cả xuống dòng. Không có đoạn trả lời phù hợp thì báo thiếu nguồn, không chuyển thành gợi ý xử lý không liên quan. Ô câu hỏi có nút **Hỏi AI**; để trống dùng **Gợi ý một bước** từ engine và bằng chứng hiện tại.
+- **Tra cứu kiến thức** dùng `POST/GET /api/ai/practice-hints` cho câu hỏi riêng theo thiết bị; giữ nguyên trích dẫn và tên tài liệu, trang/mục, không chọn bước giải qua AI.
 - Câu hỏi đăng nhập huấn luyện được phân biệt với credential thật: native và tutor dùng cùng định nghĩa tài khoản mô phỏng của từng module, trả mặc định có nhãn phạm vi và lưu ý khi tài khoản runtime có thể đã đổi; ADS-B không bịa mật khẩu cố định. Nhánh server-only chỉ trích cặp training mặc định khớp chính xác trong manual đúng model; không mở quarantine generic, không gửi cặp login tới model. Chuỗi có giá trị credential thật bị loại trước POST và ở enqueue/worker. Không tự Apply, nộp bài hoặc đổi điểm.
-- Mỗi tài khoản tối đa 3 job pending, 12 yêu cầu/giờ; retry giữ payload/key và quyền đọc bị ràng buộc owner/publication. Worker/API giữ notice kỹ thuật nhưng UI không lặp dài; giữ câu trả lời/bước gợi ý thực, câu hỏi, thao tác, nguồn tham khảo, thông báo gửi dữ liệu ra dịch vụ AI và trạng thái/lỗi. Thiếu rubric không dựng quy trình/số bước đúng. Provider lỗi ở nhánh gợi ý bước dùng nhãn **Gợi ý hệ thống · AI chưa khả dụng.** Định nghĩa/rubric/raw logs và credential hệ thống không gửi tới provider.
+- Hạn mức tra cứu (3 job đang chờ, 12 yêu cầu/giờ) không áp dụng cho Hướng dẫn giải. Retry tra cứu giữ payload/key và giới hạn theo chủ sở hữu, phiên bản đã công bố.
 - Tương thích tab còn mở khi nâng cấp: UI mới yêu cầu DTO v2 qua header; tab cũ vẫn nhận answer qua định dạng gợi ý cũ. Retry cùng body/Idempotency-Key đã được phiên bản cũ nhận vẫn đọc job ban đầu, không tạo lại; thay payload/run/publication vẫn xung đột.
 - Migration additive **0018_practice_ai_hints.sql** chỉ thêm queue gợi ý; worker cần bản mã mới. Luồng thi chính thức và free simulator giữ riêng, không hiển thị tutor/submit Ôn tập.
 

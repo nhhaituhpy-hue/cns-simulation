@@ -2,6 +2,7 @@
 
 import { Suspense, useEffect, useState, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
+import { guideDvor1150a } from "@/lib/scenarios/guide-selex";
 import { PracticeWorkspace } from "@/components/scenario/practice-workspace";
 import { SimulatorConfigPersistence } from "@/components/simulator/simulator-config-persistence";
 import { SimulatorToolbarBackButton } from "@/components/simulator/simulator-toolbar-back-button";
@@ -203,6 +204,7 @@ export function PmdtLayout({
       moduleId="dvor-1150a"
       scenario={practiceReady && scenario.definition ? { id: scenario.definition.id, name: scenario.definition.name, description: scenario.definition.description, difficulty: scenario.definition.difficulty, membershipId: loadedPractice?.membershipId } : null}
       attemptKey={scenario.runId ?? scenario.startedAt}
+      getGuideStep={practiceReady ? () => guideDvor1150a(useVorPmdtStore.getState(), scenario) : undefined}
       getPayload={getPracticePayload}
       onRestart={() => scenario.definition ? startReviewScenario(scenario.definition) : false}
       hardware={twoStageScenario ? {

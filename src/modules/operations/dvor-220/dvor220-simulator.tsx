@@ -6,6 +6,7 @@ import { ArrowLeft } from "@phosphor-icons/react/dist/csr/ArrowLeft";
 import { useStore } from "zustand";
 import { Dvor220ConfigPersistenceBoundary } from "@/components/simulator/simulator-config-persistence";
 import { ScenarioParametersRouteLoader } from "@/components/scenario/scenario-parameters-route-loader";
+import { getDvor220GuideStep } from "@/lib/scenarios/guide-mopiens-dvor220";
 import { PracticeWorkspace } from "@/components/scenario/practice-workspace";
 import { useScenarioExamResultReader, useScenarioExamSnapshot } from "@/components/scenario-exams/scenario-exam-snapshot-context";
 import {
@@ -387,6 +388,14 @@ export function Dvor220Simulator({ store: providedStore, initialView = "pmdt" }:
     <PracticeWorkspace enabled={practiceRequested} moduleId="dvor-220"
       scenario={practiceDefinition ? { ...practiceDefinition, id: requestedPracticeId, membershipId: practiceMembershipId } : null}
       attemptKey={device.scenario.startedAtMs}
+      getGuideStep={practiceRequested ? () => {
+        const step = getDvor220GuideStep(store.getState().device);
+        if (viewMode === "lmi" && step && !step.solved && step.id !== "average") {
+          return step.id === "local" ? { ...step, text: "SETUP → Keylock Control → LOCAL." }
+            : { id: "pmdt", text: "Chọn PMDT để trở về màn hình điều khiển." };
+        }
+        return step;
+      } : undefined}
       getPayload={() => ({ device: store.getState().device })}
       onRestart={() => {
         const current = store.getState().device;

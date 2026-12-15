@@ -7,6 +7,7 @@ import type { ScenarioParametersModuleId } from "@/lib/scenario-parameters";
 import { usePracticeSubmission } from "./attempt-feedback-client";
 import { PracticeAiFeedbackButton } from "./practice-ai-feedback-button";
 import { PracticeAiHints } from "./practice-ai-hints";
+import { PracticeGuide, PracticeGuideProvider, type PracticeGuideReader } from "./practice-guide";
 import styles from "./practice-workspace.module.css";
 
 export interface PracticeWorkspaceProps {
@@ -15,6 +16,8 @@ export interface PracticeWorkspaceProps {
   scenario: { id: string; name: string; description: string; difficulty?: string; membershipId?: string } | null;
   attemptKey?: string | number | null;
   getPayload: () => Record<string, unknown> | null;
+  guideRunId?: string;
+  getGuideStep?: PracticeGuideReader;
   onRestart?: () => boolean | void;
   hardware?: { available: boolean; reason?: string; onOpen?: () => void };
   children: ReactNode;
@@ -43,6 +46,8 @@ export function PracticeWorkspace({ enabled = true, ...props }: PracticeWorkspac
   const scenario = props.scenario;
   const task = selexScenarioTask(props.moduleId, Boolean(props.hardware));
   return <LockedContext.Provider value={locked}>
+    <PracticeGuideProvider reader={active && !locked ? props.getGuideStep : undefined}
+      scope={JSON.stringify([props.moduleId, scenario?.id, scenario?.membershipId, props.attemptKey, props.guideRunId])}>
     <div ref={rootRef} className={active ? styles.workspace : styles.inactive} data-practice-workspace={active ? props.moduleId : undefined} data-locked={locked ? "true" : undefined}
       onKeyDownCapture={event => {
         // Native simulators listen at document level: side-panel typing and a
@@ -62,6 +67,7 @@ export function PracticeWorkspace({ enabled = true, ...props }: PracticeWorkspac
         <div className={active ? styles.nativeSurface : styles.inactive}>{props.children}</div>
       </div>
       {active && scenario ? <aside aria-label="Trợ giúp và nộp bài" data-practice-assistant className={styles.assistant}>
+        <PracticeGuide />
         <div className={styles.hints}><PracticeAiHints moduleId={props.moduleId} scenarioId={scenario.id} libraryMembershipId={scenario.membershipId} attemptKey={props.attemptKey} getPayload={props.getPayload} disabled={locked} /></div>
         <div className={styles.actions}>
           {!task || props.hardware ? <>
@@ -73,5 +79,6 @@ export function PracticeWorkspace({ enabled = true, ...props }: PracticeWorkspac
         </div>
       </aside> : null}
     </div>
+    </PracticeGuideProvider>
   </LockedContext.Provider>;
 }

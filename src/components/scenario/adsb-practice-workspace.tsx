@@ -1,6 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
+import { createPortal } from "react-dom";
+import { PracticeGuideMirror, usePracticeGuide } from "@/components/scenario/practice-guide";
+import { getAdsbGuideStep, type AdsbGuideDraft } from "@/lib/scenarios/guide-adsb";
 import { PracticeWorkspace } from "@/components/scenario/practice-workspace";
 import { GeneralSettingsDialog } from "@/components/qcms/general-settings-dialog";
 import { LogWindow } from "@/components/qcms/log-window";
@@ -65,6 +68,28 @@ function readRun(key: string) {
   return run;
 }
 
+// Native QCMS windows own their open/close state. Only inspect this practice
+// surface, never dialogs in another workspace or the submission shell.
+function activeDialog(root: HTMLElement | null) {
+  return Array.from(root?.querySelectorAll<HTMLElement>('[aria-modal="true"]') ?? [])
+    .filter(node => !node.closest("[hidden]")).at(-1) ?? null;
+}
+
+function DialogGuide({ surface }: { surface: RefObject<HTMLDivElement | null> }) {
+  const enabled = Boolean(usePracticeGuide()?.step);
+  const [target, setTarget] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    const root = surface.current;
+    if (!enabled || !root) return;
+    const refresh = () => setTarget(activeDialog(root)?.querySelector("header") ?? null);
+    const observer = new MutationObserver(refresh);
+    observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
+    refresh();
+    return () => observer.disconnect();
+  }, [enabled, surface]);
+  return enabled && target ? createPortal(<div className="min-w-0 max-w-[50%] empty:hidden"><PracticeGuideMirror /></div>, target) : null;
+}
+
 function NativePractice({ owner, access, row }: { owner: string; access: string | null; row: PublishedPractice }) {
   const definition = parseAdsbScenarioDefinition(row.definition)!;
   const [scenario] = useState<Scenario>(() => ({ ...definition, title: row.name, description: row.description, difficulty: { basic: "easy", intermediate: "medium", advanced: "hard" }[definition.difficulty] as Scenario["difficulty"], createdAt: `practice:${row.revision}` }));
@@ -73,6 +98,8 @@ function NativePractice({ owner, access, row }: { owner: string; access: string 
   const sessionKey = `practice:${owner}:${row.membershipId}:${row.revision}:${run}`;
   const sensor = scenario.sites.flatMap((site) => [site.sensorA, site.sensorB]).find((entry) => entry?.id === scenario.targetSensorId)!;
   const cacheKey = buildTerminalSessionCacheKey({ ownerId: `${owner}:${row.membershipId}`, sessionKey, sensorId: sensor.id, baselineRevision: `${row.revision}:${fingerprintTerminalBaseline(sensor.dataProfile)}` });
+  const draft = useRef<AdsbGuideDraft>({ pathIndex: 0, marked: [] });
+  const surface = useRef<HTMLDivElement>(null);
   const recording = useRecordingStore();
   const terminal = useTerminalStore();
   const [view, setView] = useState<"qcms" | "terminal">("qcms");
@@ -117,6 +144,21 @@ function NativePractice({ owner, access, row }: { owner: string; access: string 
     if (state.phase === "qcms") state.startTerminal();
     setView("terminal");
   }
+  function getGuideStep() {
+    const state = useRecordingStore.getState();
+    if (!validIdentity() || state.sessionKey !== sessionKey || !surface.current) return null;
+    if (hardwareOpen && hardwareAvailable) {
+      return getAdsbGuideStep(scenario, state, useTerminalStore.getState(), {
+        view, panel, groundStationsOpen, dialog: null, hardware: draft.current,
+      });
+    }
+    const modal = activeDialog(surface.current);
+    const maintenance = modal && Array.from(modal.querySelectorAll("button")).some(button =>
+      !button.disabled && button.textContent?.includes("Mở ứng dụng bảo trì"));
+    return getAdsbGuideStep(scenario, state, useTerminalStore.getState(), {
+      view, panel, groundStationsOpen, dialog: maintenance ? "maintenance" : modal ? "other" : null,
+    });
+  }
   function getPayload() {
     const state = useRecordingStore.getState();
     if (!validIdentity() || state.sessionKey !== sessionKey) return null;
@@ -131,8 +173,9 @@ function NativePractice({ owner, access, row }: { owner: string; access: string 
     try { sessionStorage.setItem(runStorageKey, next); } catch { /* Optional cache. */ }
     setRun(next); setHardwareOpen(false); setView("qcms"); showSites();
   }
-  return <PracticeWorkspace moduleId="ads-b" scenario={ready ? { id: row.id, membershipId: row.membershipId, name: row.name, description: row.description, difficulty: row.difficulty } : null} attemptKey={sessionKey} getPayload={getPayload} onRestart={restart} hardware={{ available: hardwareAvailable, reason: scenario.hardwareFault ? "Hoàn tất Terminal trước khi xác định phần cứng." : "Kịch bản không yêu cầu xử lý phần cứng.", onOpen: () => { if (hardwareAvailable && validIdentity()) setHardwareOpen(true); } }}>
-    <div className="min-w-0 max-w-full space-y-3 overflow-x-auto">
+  return <PracticeWorkspace moduleId="ads-b" scenario={ready ? { id: row.id, membershipId: row.membershipId, name: row.name, description: row.description, difficulty: row.difficulty } : null} attemptKey={sessionKey} getPayload={getPayload} getGuideStep={getGuideStep} onRestart={restart} hardware={{ available: hardwareAvailable, reason: scenario.hardwareFault ? "Hoàn tất Terminal trước khi xác định phần cứng." : "Kịch bản không yêu cầu xử lý phần cứng.", onOpen: () => { if (hardwareAvailable && validIdentity()) { draft.current = { pathIndex: 0, marked: [] }; setHardwareOpen(true); } } }}>
+    <div ref={surface} className="min-w-0 max-w-full space-y-3 overflow-x-auto">
+      <DialogGuide surface={surface} />
       <nav aria-label="Các màn hình ADS-B" className="flex flex-wrap gap-2">
         <button type="button" aria-pressed={view === "qcms"} onClick={() => setView("qcms")}>QCMS</button>
         <button type="button" disabled={!ready} aria-pressed={view === "terminal"} onClick={() => openMaintenance(sensor)}>Terminal</button>
@@ -155,7 +198,27 @@ function NativePractice({ owner, access, row }: { owner: string; access: string 
           {scenario.hardwareFault ? <button type="button" disabled={!recording.authenticatedCorrectly || !recording.selectedActions.length || recording.phase !== "terminal"} onClick={() => { recording.completeTerminal(); setView("qcms"); }}>Hoàn tất Terminal và tiếp tục</button> : null}
         </section>
       </> : null}
-      {hardwareOpen && hardwareAvailable && scenario.hardwareFault ? <HardwareDiagnosisWorkspace hardwareFault={scenario.hardwareFault} submitLabel="Lưu lựa chọn phần cứng" onClose={() => setHardwareOpen(false)} onSubmit={(diagnosis) => { if (!validIdentity() || useRecordingStore.getState().sessionKey !== sessionKey) return; useRecordingStore.setState({ diagnosedComponentIds: diagnosis.componentIds, inspectedComponentIds: diagnosis.inspectedComponents }); setHardwareOpen(false); }} /> : null}
+      {hardwareOpen && hardwareAvailable && scenario.hardwareFault ? <div
+        // The shared diagnosis dialog keeps an unsaved, initially empty draft.
+        // Follow its native tab/card order and checkbox, never changing marks.
+        onClick={event => {
+          if (!(event.target instanceof Element)) return;
+          const button = event.target.closest("button");
+          if (!button) return;
+          const index = (selector: string) => Array.from(event.currentTarget.querySelectorAll(selector)).indexOf(button);
+          if (button.matches('[role="tab"]')) draft.current.pathIndex = index('[role="tab"]');
+          if (button.hasAttribute("aria-pressed")) {
+            const path = scenario.hardwareFault?.signalPaths[draft.current.pathIndex];
+            const cards = path?.componentIds.filter(id => scenario.hardwareFault?.hardwareLayout.some(c => c.id === id));
+            draft.current.inspected = cards?.[index("button[aria-pressed]")];
+          }
+        }}
+        onChange={event => {
+          const { inspected, marked } = draft.current;
+          if (!inspected || !(event.target instanceof HTMLInputElement) || event.target.type !== "checkbox") return;
+          draft.current.marked = event.target.checked ? [...marked, inspected] : marked.filter(id => id !== inspected);
+        }}
+      ><HardwareDiagnosisWorkspace hardwareFault={scenario.hardwareFault} submitLabel="Lưu lựa chọn phần cứng" onClose={() => setHardwareOpen(false)} onSubmit={(diagnosis) => { if (!validIdentity() || useRecordingStore.getState().sessionKey !== sessionKey) return; useRecordingStore.setState({ diagnosedComponentIds: diagnosis.componentIds, inspectedComponentIds: diagnosis.inspectedComponents }); setHardwareOpen(false); }} /></div> : null}
     </div>
   </PracticeWorkspace>;
 }

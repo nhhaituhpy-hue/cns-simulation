@@ -127,7 +127,7 @@ describe.skipIf(!testUrl)("durable practice hint queue (isolated PostgreSQL)", (
     try { expect(await q.heartbeatPracticeHint(pool,job.jobId,claimed.attemptToken)).toBe(false); await expect(q.readPracticeHint(pool,owner,job.jobId)).rejects.toMatchObject({code:"ACTOR_FORBIDDEN"}); }
     finally { await pool.query("update public.users set is_active=true where id=$1",[owner]); }
   });
-  it("runs the real durable worker path on frozen native input and persists safe provider failure fallback", async () => {
+  it("serves legacy step jobs from frozen input with no provider invocation", async () => {
     const q=await import("@/lib/ai/feedback/practice-hints"), worker=await import("@/lib/ai/feedback/practice-hints-worker");
     await pool.query("update public.ai_practice_hint_jobs set status='failed'");
     const f=await published();
@@ -136,9 +136,9 @@ describe.skipIf(!testUrl)("durable practice hint queue (isolated PostgreSQL)", (
       await pool.query("update public.simulator_scenario_parameters set definition_json=$2 where id=$1",[f.source.id,{...f.definition,name:"Mutable changed source"}]);
       const calls: string[]=[];
       expect(await worker.runNextPracticeHint(pool,"actual-worker",undefined,{provider:async messages=>{calls.push(JSON.stringify(messages));if(failing)throw Error("raw private provider error");return {nextStepIds:["next-0"]};}})).toBe("completed");
-      expect(calls).toHaveLength(1);expect(calls[0]).not.toContain("Mutable changed source");
+      expect(calls).toHaveLength(0);
       const read=await q.readPracticeHint(pool,owner,job.jobId);
-      expect(read).toMatchObject({status:"completed",result:{sourceMode:failing?"deterministic-only":"ai-assisted"}});
+      expect(read).toMatchObject({status:"completed",result:{sourceMode:"deterministic-only"}});
       expect(JSON.stringify(read)).not.toMatch(/raw private|definition_json|assessment_rubric_json/);
     }
   });

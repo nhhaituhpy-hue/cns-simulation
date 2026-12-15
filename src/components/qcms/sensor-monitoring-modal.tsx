@@ -39,19 +39,19 @@ type MetricProps = {
 
 function Metric({ icon: MetricIcon, label, children, warning = false }: MetricProps) {
   return (
-    <div className="rounded border border-[var(--border)] bg-[var(--background)] p-3">
-      <dt className="flex items-center gap-2 text-xs font-medium text-[var(--text-secondary)]">
+    <div className="rounded border border-[#cbd8e6] bg-[#f2f6fb] p-3">
+      <dt className="flex items-center gap-2 text-xs font-medium text-[#40546b]">
         <MetricIcon
           aria-hidden
           size={16}
           weight="regular"
-          className={warning ? "text-[#b45309]" : "text-[var(--accent)]"}
+          className={warning ? "text-[#b45309]" : "text-[#0369a1]"}
         />
         {label}
       </dt>
       <dd
         className={`mt-2 text-sm font-semibold tabular-nums ${
-          warning ? "text-[#92400e]" : "text-[var(--text-primary)]"
+          warning ? "text-[#92400e]" : "text-[#142238]"
         }`}
       >
         {children}

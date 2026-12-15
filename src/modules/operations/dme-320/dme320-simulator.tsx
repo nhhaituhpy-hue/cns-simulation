@@ -6,6 +6,7 @@ import { ArrowLeft } from "@phosphor-icons/react/dist/csr/ArrowLeft";
 import { useStore } from "zustand";
 import { Dme320ConfigPersistenceBoundary } from "@/components/simulator/simulator-config-persistence";
 import { ScenarioParametersRouteLoader } from "@/components/scenario/scenario-parameters-route-loader";
+import { getDme320GuideStep } from "@/lib/scenarios/guide-mopiens-dme320";
 import { PracticeWorkspace } from "@/components/scenario/practice-workspace";
 import { useScenarioExamResultReader, useScenarioExamSnapshot } from "@/components/scenario-exams/scenario-exam-snapshot-context";
 import { evaluateDme320Scenario } from "./domain/scenario";
@@ -472,6 +473,11 @@ export function Dme320Simulator({
     <PracticeWorkspace enabled={practiceRequested} moduleId="dme-320"
       scenario={practiceDefinition ? { ...practiceDefinition, id: requestedPracticeId, membershipId: practiceMembershipId } : null}
       attemptKey={simulation.scenario.startedAtMs}
+      getGuideStep={practiceRequested ? () => {
+        const step = getDme320GuideStep(store.getState().simulation, { connected, guestSession, origin: selectedProfile.origin });
+        return viewMode === "lmi" && step && !step.solved
+          ? { id: "pmdt", text: "Chọn PMDT để trở về màn hình điều khiển." } : step;
+      } : undefined}
       getPayload={() => ({ simulation: store.getState().simulation })}
       onRestart={() => {
         const result = dispatch({ type: "apply-scenario", scenario: store.getState().simulation.scenario.definition! });

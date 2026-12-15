@@ -33,6 +33,10 @@ export function preparePracticeQuestion(value: string): { kind: PracticeQuestion
     return { kind: "training-login", question };
   }
   if (!question || /\b(?:buoc (?:tiep|ke)|kiem tra gi|lam gi tiep|next step|what (?:should|do) i do next)\b/.test(q)
+    || /^(?:huong dan|goi y) giai[?.,!]*$/.test(q)
+    || /\b(?:huong dan|goi y) giai (?:bai|kich ban)\b/.test(q)
+    || /\b(?:giai (?:bai|kich ban) nay|lam sao (?:de )?solve|tiep theo lam gi)\b/.test(q)
+    || /^(?:toi )?(?:nen |can )?lam gi[?.,!]*$/.test(q)
     || /^goi y(?: (?:mot )?buoc)?[?.,!]*$/.test(q)) return { kind: "next-step", question };
   return { kind: "knowledge", question };
 }

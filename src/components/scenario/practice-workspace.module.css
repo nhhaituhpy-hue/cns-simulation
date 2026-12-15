@@ -58,3 +58,16 @@
   .description, .assistant { position: sticky; top: 10px; }
 }
 @media (prefers-reduced-motion: reduce) { .hardware, .submit { transition: none; } }
+
+.guide { min-width: 0; border: 1px solid #b5cfdf; border-radius: 12px; background: #f1f8ff; }
+.guide > button { display:flex; width:100%; min-height:48px; align-items:center; justify-content:space-between; gap:8px; border-radius:12px; background:transparent; padding:10px 12px; color:#124a70; font:inherit; font-weight:650; text-align:left; cursor:pointer; }
+.guide > button:focus-visible { outline: 2px solid #0369a1; outline-offset: 3px; }
+.guide > button:hover { background:#e4f0fb; }
+.guide > button > span:last-child { width:36px; flex:none; padding:3px; border-radius:20px; background:#63768b; }
+.guide > button > span:last-child::after { display:block; width:16px; height:16px; background:white; border-radius:50%; content:""; }
+.guide > button[aria-pressed=true] > span:last-child { background:#0369a1; }
+.guide > button[aria-pressed=true] > span:last-child::after { margin-left:auto; }
+.step { display:grid; gap:4px; min-width:0; background:#f1f8ff; color:#142238; border-radius:10px; padding:10px 12px; font: 14px/1.5 var(--font-sans,Arial,sans-serif); overflow-wrap:anywhere; white-space:normal; text-align:left; }
+.guide .step { border-top:1px solid #cad8e8; border-radius:0 0 12px 12px; }
+.step strong { color:#075985; font-size:12px; }
+.step[data-solved=true] strong { color:#166534; }
