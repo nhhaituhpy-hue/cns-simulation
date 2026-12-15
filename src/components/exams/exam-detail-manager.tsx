@@ -261,7 +261,7 @@ function CandidateForm({
                 </tr>
               );
             })}
-            {draft.subjects.length === 0 ? <tr><td colSpan={3} className="px-4 py-7 text-center text-sm text-[var(--text-muted)]">Chưa phân môn thi.</td></tr> : null}
+            {draft.subjects.length === 0 ? <tr><td colSpan={3} className="px-4 py-7 text-center text-sm text-[var(--text-muted)]"><span>Chưa phân môn thi.</span></td></tr> : null}
           </tbody>
         </table>
       </div>
@@ -357,7 +357,7 @@ export function ExamDetailManager({
 
   return (
     <>
-      <div className="mt-6 grid gap-6 print:hidden">
+      <div className="mt-6 grid grid-cols-1 gap-6 print:hidden">
       <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-[var(--shadow-card)]">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
           <div>
@@ -436,7 +436,7 @@ export function ExamDetailManager({
                   </td>
                 </tr>
               ))}
-              {candidates.length === 0 ? <tr><td colSpan={7} className="px-5 py-12 text-center text-sm text-[var(--text-secondary)]">Chưa có thí sinh trong kỳ thi.</td></tr> : null}
+              {candidates.length === 0 ? <tr><td colSpan={7} className="px-5 py-12 text-center text-sm text-[var(--text-secondary)]"><span>Chưa có thí sinh trong kỳ thi.</span></td></tr> : null}
             </tbody>
           </table>
         </div>

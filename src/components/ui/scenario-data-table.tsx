@@ -4,6 +4,7 @@ import { CaretLeft } from "@phosphor-icons/react/dist/csr/CaretLeft";
 import { CaretRight } from "@phosphor-icons/react/dist/csr/CaretRight";
 import { MagnifyingGlass } from "@phosphor-icons/react/dist/csr/MagnifyingGlass";
 import { useId, useMemo, useState, type ReactNode } from "react";
+import styles from "@/components/scenario/scenario-list.module.css";
 
 export const SCENARIOS_PER_PAGE = 10;
 
@@ -102,7 +103,7 @@ export function ScenarioDataTable<T extends { id: string; title: string }>({
         </p>
       </div>
 
-      <div className="overflow-x-auto">
+      <div className={`${styles.scroller} overflow-x-auto`}>
         <table className="w-full min-w-[760px] border-collapse text-left text-[13px]">
           <caption className="sr-only">{caption}</caption>
           <thead className="border-b border-[var(--cns-divider)] bg-[var(--cns-surface-table-header)] text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--cns-text-secondary)]">
@@ -122,7 +123,8 @@ export function ScenarioDataTable<T extends { id: string; title: string }>({
             {visibleItems.map((item, index) => (
               <tr
                 key={item.id}
-                className="transition-colors duration-150 hover:bg-black/[0.035]"
+                data-alt={index % 2 === 1}
+                className={`${styles.dataRow} transition-colors duration-150`}
               >
                 {renderCells(item, startIndex + index)}
               </tr>
@@ -131,9 +133,11 @@ export function ScenarioDataTable<T extends { id: string; title: string }>({
               <tr>
                 <td
                   colSpan={columns.length}
-                  className="px-6 py-12 text-center text-[13px] text-slate-600 bg-[#e5e7eb]"
+                  className="bg-white p-0 text-center text-[13px] text-slate-600"
                 >
-                  {emptySearchMessage}
+                  <span className={`${styles.emptyMessage} block px-6 py-12`}>
+                    {emptySearchMessage}
+                  </span>
                 </td>
               </tr>
             ) : null}

@@ -1,5 +1,6 @@
 import { WarningCircle } from "@phosphor-icons/react/dist/ssr/WarningCircle";
 import { cloneElement, isValidElement, type ReactElement, type ReactNode } from "react";
+import styles from "./exam-listing.module.css";
 
 export type ExamStatus = "open" | "locked" | "archived";
 
@@ -18,9 +19,9 @@ const STATUS_STYLES: Record<ExamStatus, { label: string; className: string }> = 
   },
 };
 
-export function ExamPageFrame({ children }: { children: ReactNode }) {
+export function ExamPageFrame({ children, listing = false }: { children: ReactNode; listing?: boolean }) {
   return (
-    <div className="w-full max-w-none px-4 py-3 sm:px-6 lg:px-8 lg:py-4 xl:px-10 2xl:px-12 print:p-0">
+    <div className={`${listing ? `cns-grid-canvas ${styles.listing}` : ""} w-full max-w-none px-4 py-3 sm:px-6 lg:px-8 lg:py-4 xl:px-10 2xl:px-12 print:p-0`}>
       {children}
     </div>
   );

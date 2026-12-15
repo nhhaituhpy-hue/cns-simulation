@@ -9,7 +9,7 @@ const locationLabels = { ha_noi: "Hà Nội", da_nang: "Đà Nẵng", tp_hcm: "T
 export default async function StudentExamsPage() {
   const exams = await listStudentOpenExams();
   return (
-    <ExamPageFrame>
+    <ExamPageFrame listing>
       <StudentExamList items={exams.map((exam) => ({
         id: exam.id,
         name: exam.name,

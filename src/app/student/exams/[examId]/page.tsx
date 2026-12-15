@@ -12,7 +12,7 @@ export default async function StudentExamDetailPage({ params }: { params: Promis
   const detail = await getStudentExamDetail(examId);
   if (!detail) notFound();
   return (
-    <ExamPageFrame>
+    <ExamPageFrame listing>
       <ExamPageHeader
         title={detail.name}
         description={`${detail.decisionBasis} | Ngày ${detail.examDate.split("-").reverse().join("/")} | Hội đồng thi tại ${locationLabels[detail.location]}`}

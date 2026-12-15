@@ -23,7 +23,7 @@ export default async function ExamDetailPage({
   if (!detail) notFound();
 
   return (
-    <ExamPageFrame>
+    <ExamPageFrame listing>
       <ExamPageHeader
         title={detail.name}
         description={`${detail.decisionBasis} | ${locationLabels[detail.location]} | ${detail.examDate.split("-").reverse().join("/")} | Bộ đề: ${detail.examSetName}`}

@@ -12,7 +12,7 @@ const locationLabels = { ha_noi: "Hà Nội", da_nang: "Đà Nẵng", tp_hcm: "T
 export default async function ExamsPage() {
   const exams = await listAdminExams();
   return (
-    <ExamPageFrame>
+    <ExamPageFrame listing>
       <div className="flex justify-end print:hidden">
         <Link href="/admin/exams/new" className={primaryButtonClassName}><Plus aria-hidden size={18} /> Tạo kỳ thi</Link>
       </div>

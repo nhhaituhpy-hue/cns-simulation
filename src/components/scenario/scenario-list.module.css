@@ -1,16 +1,32 @@
 /* Native rows can expand into extra siblings; stripe by scenario, not DOM position. */
 .row,
-.adsbList tbody > tr {
-  background-color: #fff;
+.dataRow {
+  background-color: var(--cns-list-paper, #fff);
 }
 
 .row[data-alt="true"],
-.adsbList tbody > tr:nth-child(even) {
-  background-color: #f2f7fc;
+.dataRow[data-alt="true"] {
+  background-color: var(--cns-list-alt, #f2f7fc);
 }
 
-.adsbList tbody > tr:hover {
-  background-color: #eaf2fb;
+.dataRow:hover {
+  background-color: var(--cns-list-hover, #eaf2fb);
+}
+
+/* Keep the empty state centered in the visible area of wide scenario tables. */
+.scroller { container-type: inline-size; }
+.emptyMessage {
+  position: sticky;
+  left: 0;
+  width: 100cqi;
+}
+
+@container (max-width: 759px) {
+  /* Keep titles visible beside the number before scrolling to the actions. */
+  .dataRow > td:nth-child(2) :is(h3, p) {
+    max-width: calc(100cqi - 7rem);
+    overflow-wrap: anywhere;
+  }
 }
 
 @media (max-width: 639px) {

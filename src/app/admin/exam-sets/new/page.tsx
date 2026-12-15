@@ -9,7 +9,7 @@ export default async function NewExamSetPage() {
   const [subjects, scenarios] = await Promise.all([listSubjects(), listScenarioOptions()]);
 
   return (
-    <ExamPageFrame>
+    <ExamPageFrame listing>
       <ExamPageHeader
         title="Tạo bộ đề thi"
         description="Chọn môn, tạo từng đề và thêm các kịch bản tương ứng. Hãy lưu đề hiện tại trước khi tạo đề tiếp theo."

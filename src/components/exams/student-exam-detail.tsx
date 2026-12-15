@@ -44,7 +44,7 @@ export function StudentExamDetail({ examId, candidate }: { examId: string; candi
 
       <section className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-card)]">
         <div className="border-b border-[var(--border)] px-5 py-4"><h2 className="text-base font-semibold text-[var(--text-primary)]">Môn thi được phân</h2><p className="mt-1 text-sm text-[var(--text-secondary)]">Chọn môn muốn thực hiện. Đề thi đã được hội đồng phân sẵn.</p></div>
-        <div className="divide-y divide-[var(--border)]">
+        <div data-exam-subjects="" className="divide-y divide-[var(--border)]">
           {candidate.subjects.map((subject) => (
             <div key={subject.id} className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
               <div><h3 className="font-semibold text-[var(--text-primary)]">{subject.subjectName}</h3><p className="mt-1 text-sm text-[var(--text-secondary)]">{subject.paperTitle}</p><p className="mt-1 text-xs font-medium text-[var(--text-muted)]">{subject.officialScore === null ? statusLabel(subject.status) : `Điểm chính thức: ${subject.officialScore}/100`}</p></div>

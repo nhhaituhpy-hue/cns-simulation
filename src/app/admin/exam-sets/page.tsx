@@ -11,7 +11,7 @@ export default async function ExamSetsPage() {
   const examSets = await listAdminExamSets();
 
   return (
-    <ExamPageFrame>
+    <ExamPageFrame listing>
       <div className="flex justify-end print:hidden">
         <Link href="/admin/exam-sets/new" className={primaryButtonClassName}>
           <Plus aria-hidden size={18} /> Tạo bộ đề thi

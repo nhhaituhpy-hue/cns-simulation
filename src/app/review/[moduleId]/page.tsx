@@ -30,8 +30,8 @@ export default async function ReviewModulePage({ params }: ReviewModulePageProps
   const profile = await getCurrentProfile();
   if (!profile) notFound();
   return (
-    <OperationsReviewDashboard
-      moduleId={moduleId}
-    />
+    <div className="cns-grid-canvas">
+      <OperationsReviewDashboard moduleId={moduleId} />
+    </div>
   );
 }

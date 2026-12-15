@@ -16,7 +16,7 @@ export default async function EditExamSetPage({ params }: { params: Promise<{ ex
   if (!examSet) notFound();
 
   return (
-    <ExamPageFrame>
+    <ExamPageFrame listing>
       <ExamPageHeader
         title={examSet.isUsed ? "Chi tiết bộ đề thi" : "Chỉnh sửa bộ đề thi"}
         description={examSet.isUsed

@@ -150,7 +150,7 @@ export function ScenarioExamDetailManager({ detail, poolCounts }: { detail: Scen
               <td className={`px-4 py-3 text-xs font-semibold ${code.status === "submitted" ? "text-[var(--color-success)]" : "text-[var(--text-secondary)]"}`}>{code.status}</td>
               <td className="px-4 py-3"><Link href={href} aria-label={`Xem bài và chấm điểm ${code.candidateName}, mã ${code.codeHint}`} className="inline-flex min-h-9 items-center rounded px-2 text-xs font-semibold text-[var(--accent)] underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]">Xem bài / Chấm điểm</Link></td>
             </tr>;
-          })}{detail.codes.length === 0 ? <tr><td colSpan={7} className="px-5 py-10 text-center text-sm text-slate-600 bg-[#e5e7eb]">Chưa có mã thí sinh.</td></tr> : null}</tbody>
+          })}{detail.codes.length === 0 ? <tr><td colSpan={7} className="px-5 py-10 text-center text-sm text-slate-600"><span>Chưa có mã thí sinh.</span></td></tr> : null}</tbody>
         </table></div>
         {exportFeedback ? <p role="status" className="border-t border-[var(--border)] px-5 py-3 text-sm text-[var(--text-secondary)]">{exportFeedback}</p> : null}
       </section>

@@ -1,0 +1,41 @@
+/* Only management and entry lists opt in; keep printouts and active exams plain. */
+@media screen {
+  .listing tbody > tr,
+  .listing [data-exam-options] > button,
+  .listing [data-exam-subjects] > div {
+    background-color: var(--cns-list-paper);
+  }
+
+  .listing tbody > tr:nth-child(even),
+  .listing [data-exam-options] > button:nth-child(even),
+  .listing [data-exam-subjects] > div:nth-child(even) {
+    background-color: var(--cns-list-alt);
+  }
+
+  .listing tbody > tr:hover:not(:has(td[colspan])),
+  .listing [data-exam-options] > button:hover {
+    background-color: var(--cns-list-hover);
+  }
+
+  .listing [data-exam-options] > button[aria-pressed="true"] {
+    background-color: var(--accent-muted);
+    box-shadow: inset 3px 0 var(--accent);
+  }
+
+  .listing :global(.overflow-x-auto):has(> table) {
+    position: relative;
+    container-type: inline-size;
+  }
+  .listing td[colspan] { padding-inline: 0; }
+  .listing td[colspan] > span {
+    display: block;
+    position: sticky;
+    left: 0;
+    width: 100cqi;
+    padding-inline: 1rem;
+  }
+}
+
+@media print {
+  .listing { background: none; }
+}

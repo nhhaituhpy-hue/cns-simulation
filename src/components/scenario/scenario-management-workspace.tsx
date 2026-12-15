@@ -572,7 +572,7 @@ function DeviceGroup({
         <tr>
           <td
             colSpan={7}
-            className="px-6 py-6 text-center text-[13px] text-[var(--cns-text-secondary)] bg-[var(--cns-surface-card-subtle)]"
+            className="px-6 py-6 text-center text-[13px] text-[var(--cns-text-secondary)] bg-white"
           >
             Chưa có kịch bản
           </td>

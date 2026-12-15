@@ -368,7 +368,7 @@ export function ExamSetEditor({
               ) : null}
             </div>
 
-            <div className="grid gap-4 p-4 sm:p-5">
+            <div className="grid grid-cols-1 gap-4 p-4 sm:p-5">
               {selectedSubject.papers.map((paper) => (
                 <article key={paper.key} className="rounded-lg border border-[var(--border)] bg-[var(--surface-subtle)] p-4">
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -475,7 +475,7 @@ export function ExamSetEditor({
                           </tr>
                         ))}
                         {paper.scenarios.length === 0 ? (
-                          <tr><td colSpan={4} className="px-4 py-8 text-center text-sm text-[var(--text-muted)]">Chưa có kịch bản trong đề này.</td></tr>
+                          <tr><td colSpan={4} className="px-4 py-8 text-center text-sm text-[var(--text-muted)]"><span>Chưa có kịch bản trong đề này.</span></td></tr>
                         ) : null}
                       </tbody>
                     </table>

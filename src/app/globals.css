@@ -497,6 +497,9 @@ button {
 }
 
 .cns-grid-canvas {
+  --cns-list-paper: #fff;
+  --cns-list-alt: #f2f7fc;
+  --cns-list-hover: #eaf2fb;
   --cns-grid-paper: #f8fafc;
   --cns-grid-line: rgb(34 94 143 / 0.085);
   background-color: var(--cns-grid-paper);

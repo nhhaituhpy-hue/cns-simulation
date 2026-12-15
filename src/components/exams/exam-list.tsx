@@ -126,7 +126,7 @@ export function ExamList({ items }: { items: ExamListItem[] }) {
                 </td>
               </tr>
             ))}
-            {visible.length === 0 ? <tr><td colSpan={8} className="px-5 py-12 text-center text-sm text-[var(--text-secondary)]">Không tìm thấy kỳ thi phù hợp.</td></tr> : null}
+            {visible.length === 0 ? <tr><td colSpan={8} className="px-5 py-12 text-center text-sm text-[var(--text-secondary)]"><span>Không tìm thấy kỳ thi phù hợp.</span></td></tr> : null}
           </tbody>
         </table>
       </div>

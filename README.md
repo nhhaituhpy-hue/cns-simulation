@@ -15,6 +15,12 @@
 
 - Cả sáu trang thiết bị bỏ đường kẻ trên nút **Tạo kịch bản**. Nền ngoài bảng dùng lưới caro lớn như ảnh bìa trang chủ (ô 5 rem, nét 1 px mờ dần về bên phải); các hàng kịch bản xen trắng và xanh xám nhạt. Mở chi tiết không làm đổi màu các hàng kế tiếp. Không đổi thao tác lưu, chọn thư viện hay chấm điểm.
 
+- Danh sách **Ôn tập** của cả sáu thiết bị và các trang danh sách cũ (`/student/vor`, `/student/dme`, `/student/dvor-1150`, `/student/ads-b`, `/admin/vor`) dùng cùng nền caro ngoài bảng và hàng trắng xen xanh nhạt như Kịch bản. Khi tìm kiếm hoặc chuyển trang, màu xen kẽ theo thứ tự đang hiển thị. Khi chưa có bài, thông báo nằm trên nền trắng và vừa vùng nhìn của bảng trên điện thoại.
+
+## Giám khảo và Thí sinh — danh sách kỳ thi
+
+- Dùng nền caro và màu hàng như Kịch bản cho danh sách kỳ thi, bộ đề, bảng mã, phân công giám khảo, thí sinh và môn thi. Danh sách kỳ thi đang mở/sắp diễn ra vẫn đánh dấu kỳ thi đang chọn. Bảng rộng cuộn trong khung, không kéo giãn trang. Không áp dụng nền này cho bản in, phiên làm bài hay trang chấm điểm.
+
 ## Ôn tập — Hướng dẫn giải theo trạng thái mô phỏng
 
 - **ADS-B / QCMS**: bảy ô trong cửa sổ Giám sát cảm biến dùng nền sáng và màu chữ, biểu tượng riêng để không trộn nền tối của simulator với chữ tối của cột Ôn tập. Giữ màu cảnh báo SNMP và GPS.

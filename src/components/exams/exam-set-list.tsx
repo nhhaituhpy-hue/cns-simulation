@@ -140,7 +140,7 @@ export function ExamSetList({ items }: { items: ExamSetListItem[] }) {
               </tr>
             ))}
             {visible.length === 0 ? (
-              <tr><td colSpan={6} className="px-5 py-12 text-center text-sm text-[var(--text-secondary)]">Không tìm thấy bộ đề phù hợp.</td></tr>
+              <tr><td colSpan={6} className="px-5 py-12 text-center text-sm text-[var(--text-secondary)]"><span>Không tìm thấy bộ đề phù hợp.</span></td></tr>
             ) : null}
           </tbody>
         </table>
