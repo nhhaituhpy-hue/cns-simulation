@@ -496,10 +496,16 @@ button {
   }
 }
 
-/* Primary actions in the desktop Simulator and Kịch bản catalogs. */
-.catalog-primary-action {
-  font-size: 1rem;
-  font-weight: 400;
+.cns-grid-canvas {
+  --cns-grid-paper: #f8fafc;
+  --cns-grid-line: rgb(34 94 143 / 0.085);
+  background-color: var(--cns-grid-paper);
+  /* Match the home hero grid, fading only the lines, not the page content. */
+  background-image:
+    linear-gradient(90deg, transparent 56%, var(--cns-grid-paper) 100%),
+    linear-gradient(var(--cns-grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--cns-grid-line) 1px, transparent 1px);
+  background-size: 100% 100%, 5rem 5rem, 5rem 5rem;
 }
 
 .candidate-result-trigger {

@@ -1,15 +1,3 @@
-.canvas {
-  --paper: #f8fafc;
-  --grid-line: rgb(34 94 143 / 0.085);
-  background-color: var(--paper);
-  /* Match the home hero grid, fading only the lines, not the page content. */
-  background-image:
-    linear-gradient(90deg, transparent 56%, var(--paper) 100%),
-    linear-gradient(var(--grid-line) 1px, transparent 1px),
-    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
-  background-size: 100% 100%, 5rem 5rem, 5rem 5rem;
-}
-
 /* Native rows can expand into extra siblings; stripe by scenario, not DOM position. */
 .row,
 .adsbList tbody > tr {

@@ -330,7 +330,7 @@ export function ScenarioManagementWorkspace({
   }
 
   return (
-    <div className={styles.canvas}>
+    <div className="cns-grid-canvas">
     <main className="mx-auto w-full max-w-[1280px] px-4 py-8 sm:px-6 lg:px-8">
       <header className="pb-6">
         <nav aria-label="Đường dẫn kịch bản" className="mb-5">

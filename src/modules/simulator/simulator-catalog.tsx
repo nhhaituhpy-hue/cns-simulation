@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import card from "@/modules/core/device-card.module.css";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { getSimulatorCatalogueImage } from "@/modules/core/simulator-catalogue-images";
@@ -20,7 +21,7 @@ export function SimulatorCatalog() {
   const loadingModule = SIMULATOR_MODULES.find((module) => module.routes.simulator === loadingRoute);
 
   return (
-    <div className="w-full max-w-none px-4 py-4 sm:px-6 lg:px-8 xl:px-10 2xl:px-12">
+    <div className="cns-grid-canvas w-full max-w-none px-4 py-4 sm:px-6 lg:px-8 xl:px-10 2xl:px-12">
       <section aria-label="Danh sách công cụ mô phỏng">
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {SIMULATOR_MODULES.map((module) => {
@@ -29,46 +30,46 @@ export function SimulatorCatalog() {
             const route = module.routes.simulator;
             const isLoading = loadingRoute === route;
             return (
-              <article key={module.id} className="rounded-xl border border-[#d1d5db] bg-[#e5e7eb] p-5 shadow-sm">
-                <div className="flex items-start justify-between gap-3">
-                  <span className={`inline-flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-xl ${available ? "bg-[var(--accent-muted)]" : "bg-[#d1d5db]"}`}>
-                    <Image src={moduleIcon} alt="" width={80} height={80} sizes="80px" className="size-full object-contain p-1" />
-                  </span>
+              <article key={module.id} className={card.card}>
+                <div className={card.identity}>
+                  <Image src={moduleIcon} alt="" width={100} height={92} sizes="100px" />
+                  <h3>{module.shortName}</h3>
                 </div>
-                <h3 className="mt-4 text-base font-bold text-slate-900">{module.shortName}</h3>
-                {available ? (
-                  <div className="mt-4 flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={loadingRoute !== null}
-                      onClick={() => handleRun(route)}
-                      className="cns-btn cns-btn--primary inline-flex min-h-9 items-center justify-center gap-2 rounded-full border enabled:cursor-pointer px-3.5 catalog-primary-action focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-70"
-                    >
-                      {isLoading ? (
-                        <>
-                          <svg className="size-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden>
-                            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-                          </svg>
-                          <span>Đang mở…</span>
-                        </>
-                      ) : (
-                        "Phần mềm khai thác"
-                      )}
-                    </button>
-                    <Link
-                      href={module.routes.blockDiagram}
-                      aria-label={`Sơ đồ khối ${module.shortName}`}
-                      className="cns-btn inline-flex min-h-9 items-center justify-center rounded-full border px-3.5 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2"
-                    >
-                      Sơ đồ khối
-                    </Link>
-                  </div>
-                ) : (
-                  <span aria-disabled="true" className="mt-4 inline-flex min-h-9 items-center justify-center rounded-full bg-[#d1d5db] px-3.5 text-sm font-semibold text-slate-500">
-                    Đang hoàn thiện
-                  </span>
-                )}
+                <div className={card.actions}>
+                  {available ? (
+                    <>
+                      <button
+                        type="button"
+                        disabled={loadingRoute !== null}
+                        onClick={() => handleRun(route)}
+                        className="cns-btn cns-btn--primary gap-2 border enabled:cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-70"
+                      >
+                        {isLoading ? (
+                          <>
+                            <svg className="size-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden>
+                              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                            </svg>
+                            <span>Đang mở…</span>
+                          </>
+                        ) : (
+                          "Phần mềm khai thác"
+                        )}
+                      </button>
+                      <Link
+                        href={module.routes.blockDiagram}
+                        aria-label={`Sơ đồ khối ${module.shortName}`}
+                        className="cns-btn border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2"
+                      >
+                        Sơ đồ khối
+                      </Link>
+                    </>
+                  ) : (
+                    <span aria-disabled="true">
+                      Đang hoàn thiện
+                    </span>
+                  )}
+                </div>
               </article>
             );
           })}

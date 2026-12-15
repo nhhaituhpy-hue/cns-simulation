@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import card from "@/modules/core/device-card.module.css";
 import { getSimulatorIconImage } from "@/modules/core/simulator-icon-images";
 import { TRAINING_MODULES } from "@/modules/core/registry";
 import type { SimulatorModuleDefinition } from "@/modules/core/types";
@@ -38,7 +39,7 @@ export function TrainingWorkspaceCatalog({
   const catalogModules = modules ?? TRAINING_MODULES;
 
   return (
-    <div className="w-full max-w-none px-4 py-4 sm:px-6 lg:px-8 xl:px-10 2xl:px-12">
+    <div className="cns-grid-canvas w-full max-w-none px-4 py-4 sm:px-6 lg:px-8 xl:px-10 2xl:px-12">
       <section aria-label={`Danh sách module ${copy.title}`} className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {catalogModules.map((module) => {
           const trainingStatus = getWorkspaceStatus(
@@ -48,22 +49,22 @@ export function TrainingWorkspaceCatalog({
           const trainingAvailable = trainingStatus === "available";
           const moduleIcon = getSimulatorIconImage(module.id);
           return (
-            <article key={module.id} className="rounded-xl border border-[#d1d5db] bg-[#e5e7eb] p-5 shadow-sm">
-              <div className="flex items-start justify-between gap-3">
-                <span className={`inline-flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-xl ${trainingAvailable ? "bg-[var(--accent-muted)]" : "bg-[#d1d5db]"}`}>
-                  <Image src={moduleIcon} alt="" width={80} height={80} sizes="80px" className="size-full object-contain p-1" />
-                </span>
+            <article key={module.id} className={card.card}>
+              <div className={card.identity}>
+                <Image src={moduleIcon} alt="" width={100} height={92} sizes="100px" />
+                <h2>{module.shortName}</h2>
               </div>
-              <h2 className="mt-4 text-base font-bold text-slate-900">{module.shortName}</h2>
-              {trainingAvailable ? (
-                <Link href={module.routes[mode]} className="mt-4 inline-flex min-h-9 items-center justify-center rounded-full bg-[var(--accent)] px-3 catalog-primary-action text-white hover:bg-[var(--accent-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 active:scale-[0.98]">
-                  {copy.availableAction}
-                </Link>
-              ) : (
-                <span className="mt-4 inline-flex min-h-9 items-center justify-center rounded-full bg-[#d1d5db] px-3 text-xs font-semibold text-slate-500 cursor-not-allowed" aria-disabled="true">
-                  {copy.plannedAction}
-                </span>
-              )}
+              <div className={card.actions}>
+                {trainingAvailable ? (
+                  <Link href={module.routes[mode]} className="cns-btn cns-btn--primary border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 active:scale-[0.98]">
+                    {copy.availableAction}
+                  </Link>
+                ) : (
+                  <span aria-disabled="true">
+                    {copy.plannedAction}
+                  </span>
+                )}
+              </div>
             </article>
           );
         })}

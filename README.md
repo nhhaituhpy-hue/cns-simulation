@@ -8,6 +8,9 @@
 
 - Header và footer dùng bảng màu tối của trang chủ trên mọi trang có khung chung. Phần nội dung vẫn theo giao diện của từng trang, không đổi màu màn hình mô phỏng, không thêm khung vào trang đăng nhập.
 
+- Các trang chọn thiết bị **Simulator**, **Kịch bản** và **Ôn tập** dùng chung nền lưới caro 5 rem với danh sách kịch bản. Lưới chỉ hiện ở khoảng trống quanh các thẻ thiết bị.
+- Thẻ thiết bị chuyển nhẹ từ xanh nhạt sang trắng. Ảnh và tên nằm bên trái, nút bên phải: hai nút xếp dọc trên Simulator, một nút căn giữa trên Kịch bản và Ôn tập. VHF, VSAT chỉ hiện trạng thái đang hoàn thiện.
+
 ## Kịch bản — danh sách theo thiết bị
 
 - Cả sáu trang thiết bị bỏ đường kẻ trên nút **Tạo kịch bản**. Nền ngoài bảng dùng lưới caro lớn như ảnh bìa trang chủ (ô 5 rem, nét 1 px mờ dần về bên phải); các hàng kịch bản xen trắng và xanh xám nhạt. Mở chi tiết không làm đổi màu các hàng kế tiếp. Không đổi thao tác lưu, chọn thư viện hay chấm điểm.
