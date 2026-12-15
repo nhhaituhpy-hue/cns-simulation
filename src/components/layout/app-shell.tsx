@@ -170,36 +170,18 @@ function getWorkspaceSection(href: string): WorkspaceSection | null {
   return null;
 }
 
-function ApplicationIdentity({
-  mobile = false,
-  inverted = false,
-  darkSurface = inverted,
-}: {
-  mobile?: boolean;
-  inverted?: boolean;
-  darkSurface?: boolean;
-}) {
+function ApplicationIdentity() {
   return (
     <Link
       href="/"
-      className={[
-        "flex min-w-0 items-center gap-2 rounded-lg py-1 pr-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2",
-        mobile ? "max-w-[13rem] sm:max-w-[18rem]" : "max-w-[18rem]",
-      ].join(" ")}
+      className="flex min-w-0 max-w-[13rem] items-center gap-2 rounded-lg py-1 pr-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 sm:max-w-[18rem]"
       title="Về trang chủ"
     >
       <span className="shrink-0 text-[1.05rem] font-black tracking-[-0.07em]">
-        <span className={darkSurface ? "text-[#fb7185]" : "text-[#be123c]"}>A</span>
-        <span className={darkSurface ? "text-[#38bdf8]" : "text-[#0369a1]"}>TTECH</span>
+        <span className="text-[#fb7185]">A</span>
+        <span className="text-[#38bdf8]">TTECH</span>
       </span>
-      <span
-        className={[
-          "truncate border-l pl-2 text-xs font-semibold tracking-[-0.02em]",
-          inverted
-            ? "border-white/20 text-white"
-            : "border-[var(--border-strong)] text-[var(--text-primary)]",
-        ].join(" ")}
-      >
+      <span className="truncate border-l border-white/20 pl-2 text-xs font-semibold tracking-[-0.02em] text-white">
         CNS Simulation Lab
       </span>
     </Link>
@@ -335,13 +317,7 @@ function MobileNavigation({
   );
 }
 
-function TopNavigation({
-  role,
-  inverted = false,
-}: {
-  role?: AuthProfile["role"];
-  inverted?: boolean;
-}) {
+function TopNavigation({ role }: { role?: AuthProfile["role"] }) {
   const pathname = usePathname();
 
   return (
@@ -360,12 +336,8 @@ function TopNavigation({
             className={[
               "rounded-[8px] px-3.5 py-1.5 text-[13px] font-medium transition duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0284c7] focus-visible:ring-offset-2 motion-reduce:transition-none",
               active
-                ? inverted
-                  ? "bg-white/15 text-white"
-                  : "border border-[#0369a1]/25 bg-[#0369a1]/15 text-[var(--cns-text-secondary)]"
-                : inverted
-                  ? "border border-transparent text-white/70 hover:bg-white/8 hover:text-white"
-                  : "border border-transparent text-[var(--cns-text-secondary)] hover:bg-black/[0.04] hover:text-[var(--cns-text-primary)]",
+                ? "bg-white/15 text-white"
+                : "border border-transparent text-white/70 hover:bg-white/8 hover:text-white",
             ].join(" ")}
           >
             {item.label}
@@ -421,7 +393,6 @@ function AppShellContent({ children, currentUser }: AppShellProps) {
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [passwordDialogOpen, setPasswordDialogOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
-  const isLanding = pathname === "/";
   const isLogin = pathname === "/login";
   const isSimulatorDetail = pathname.startsWith("/simulator/");
   const hasInlineSimulatorBack = SIMULATOR_ROUTES_WITH_INLINE_BACK.has(pathname);
@@ -461,23 +432,14 @@ function AppShellContent({ children, currentUser }: AppShellProps) {
       </a>
 
       <header
-        className={[
-          "sticky top-0 z-30 h-[3.75rem] border-b print:hidden",
-          isLanding
-            ? "border-white/10 bg-[var(--cns-surface-card)]/95 text-white backdrop-blur-xl"
-            : "border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]",
-        ].join(" ")}
+        data-theme="dark"
+        className="sticky top-0 z-30 h-[3.75rem] border-b border-white/10 bg-[var(--cns-surface-card)]/95 text-white backdrop-blur-xl print:hidden"
       >
         <div className="relative mx-auto flex h-full max-w-[1600px] items-center gap-4 px-4 sm:px-5 lg:px-8">
           <div className="flex min-w-0 flex-1 items-center gap-3 xl:flex-none">
             <button
               type="button"
-              className={[
-                "inline-flex size-9 shrink-0 items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] xl:hidden",
-                isLanding
-                  ? "text-white hover:bg-white/10"
-                  : "text-[var(--text-primary)] hover:bg-[var(--surface)]",
-              ].join(" ")}
+              className="inline-flex size-9 shrink-0 items-center justify-center rounded-md text-white hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] xl:hidden"
               aria-label="Mở điều hướng"
               title="Mở điều hướng"
               aria-controls="mobile-navigation"
@@ -486,10 +448,10 @@ function AppShellContent({ children, currentUser }: AppShellProps) {
             >
               <List aria-hidden size={21} weight="regular" />
             </button>
-            <ApplicationIdentity mobile inverted={isLanding} darkSurface={isLanding || pathname.replace(/\/+$/, "").startsWith("/simulator/")} />
+            <ApplicationIdentity />
           </div>
 
-          <TopNavigation role={currentUser?.role} inverted={isLanding} />
+          <TopNavigation role={currentUser?.role} />
 
           <div className="ml-auto hidden items-center gap-2 sm:flex">
             {currentUser ? (
@@ -507,20 +469,12 @@ function AppShellContent({ children, currentUser }: AppShellProps) {
                   aria-haspopup="menu"
                   aria-expanded={accountMenuOpen}
                   aria-label={`Tài khoản: ${[currentUser.fullName, currentUser.workUnit].filter(Boolean).join(" ")}`}
-                  className={[
-                    "flex min-h-11 items-center gap-2 rounded-lg px-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]",
-                    isLanding
-                      ? "text-white hover:bg-white/10"
-                      : "text-[var(--text-primary)] hover:bg-[var(--surface-muted)]",
-                  ].join(" ")}
+                  className="flex min-h-11 items-center gap-2 rounded-lg px-2 text-left text-white transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                 >
                   <UserCircle aria-hidden size={25} weight="regular" className="shrink-0" />
                   <span className="hidden max-w-48 min-w-0 lg:block">
                     <span className="block truncate text-xs font-semibold">{currentUser.fullName}</span>{" "}
-                    <span className={[
-                      "block truncate text-[10px]",
-                      isLanding ? "text-white/60" : "text-[var(--text-muted)]",
-                    ].join(" ")}>{currentUser.workUnit}</span>
+                    <span className="block truncate text-[10px] text-white/60">{currentUser.workUnit}</span>
                   </span>
                   <CaretDown aria-hidden size={14} className={[
                     "hidden shrink-0 transition-transform duration-150 lg:block motion-reduce:transition-none",

@@ -104,8 +104,10 @@
   --theme-glass-highlight: rgb(255 255 255 / 0.06);
 }
 
-:root {
-  /* Compatibility aliases for existing components. */
+/* Resolve aliases on the shared bars as well as the root: inherited custom
+   properties otherwise keep the light route's computed values. */
+:root,
+:where(header, footer)[data-theme="dark"] {
   --background: var(--color-canvas);
   --foreground: var(--color-content-primary);
   --surface: var(--color-surface-1);

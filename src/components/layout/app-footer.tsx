@@ -36,7 +36,7 @@ export function AppFooter({ currentUser }: AppFooterProps) {
   const links = workspaceLinks(role);
 
   return (
-    <footer className="app-footer print:hidden">
+    <footer data-theme="dark" className="app-footer print:hidden">
       <div className="app-footer__inner">
         <div className="app-footer__grid">
           <div>

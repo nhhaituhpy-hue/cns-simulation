@@ -10,6 +10,7 @@ import { CaretRight } from "@phosphor-icons/react/dist/csr/CaretRight";
 import { Trash } from "@phosphor-icons/react/dist/csr/Trash";
 import { WarningCircle } from "@phosphor-icons/react/dist/csr/WarningCircle";
 import Link from "next/link";
+import styles from "@/components/scenario/scenario-list.module.css";
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { getSimulatorModule } from "@/modules/core/registry";
 import type { SimulatorModuleDefinition } from "@/modules/core/types";
@@ -329,8 +330,9 @@ export function ScenarioManagementWorkspace({
   }
 
   return (
+    <div className={styles.canvas}>
     <main className="mx-auto w-full max-w-[1280px] px-4 py-8 sm:px-6 lg:px-8">
-      <header className="border-b border-[var(--cns-border-subtle)] pb-6">
+      <header className="pb-6">
         <nav aria-label="Đường dẫn kịch bản" className="mb-5">
           <Link
             href="/authoring"
@@ -443,6 +445,7 @@ export function ScenarioManagementWorkspace({
         Có {moduleScenarios.length} kịch bản {simulatorModule.shortName} đã lưu. Import cùng mã sẽ cập nhật kịch bản hiện có.
       </p>
     </main>
+    </div>
   );
 }
 
@@ -643,8 +646,11 @@ function ScenarioRow({
   const simulatorHref = `${module.routes.simulator}?scenarioId=${encodeURIComponent(scenario.id)}`;
   return (
     <>
-      <tr className={`border-b border-[var(--cns-divider)] transition-colors duration-150 ${rowIndex % 2 === 0 ? "bg-[#f9fafb]" : "bg-[#d1d5db]"}`}>
-        <th scope="row" className={`px-6 py-3.5 font-normal max-w-[380px] ${rowIndex % 2 === 0 ? "bg-[#f9fafb]" : "bg-[#d1d5db]"}`}>
+      <tr
+        className={`${styles.row} border-b border-[var(--cns-divider)] transition-colors duration-150`}
+        data-alt={rowIndex % 2 === 1}
+      >
+        <th scope="row" className="px-6 py-3.5 font-normal max-w-[380px]">
           <button
             type="button"
             className="group flex items-start gap-2.5 rounded-[6px] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0284c7] max-w-full"
@@ -666,20 +672,20 @@ function ScenarioRow({
             </span>
           </button>
         </th>
-        <td className={`whitespace-nowrap px-4 py-3.5 align-middle ${rowIndex % 2 === 0 ? "bg-[#f9fafb]" : "bg-[#d1d5db]"}`}>
+        <td className="whitespace-nowrap px-4 py-3.5 align-middle">
           <DifficultyBadge difficulty={scenario.difficulty} />
           <span className="mt-1 block text-[11px] text-slate-600">
             schema v{scenario.schemaVersion}
           </span>
         </td>
-        <td className={`whitespace-nowrap px-4 py-3.5 align-middle text-[12px] tabular-nums text-slate-600 ${rowIndex % 2 === 0 ? "bg-[#f9fafb]" : "bg-[#d1d5db]"}`}>
+        <td className="whitespace-nowrap px-4 py-3.5 align-middle text-[12px] tabular-nums text-slate-600">
           {formatDate(scenario.updatedAt)}
         </td>
-        <td className={`whitespace-nowrap px-4 py-3.5 align-middle ${rowIndex % 2 === 0 ? "bg-[#f9fafb]" : "bg-[#d1d5db]"}`}>
+        <td className="whitespace-nowrap px-4 py-3.5 align-middle">
           <StatusSavedBadge />
         </td>
         <ScenarioLibraryCells scenario={scenario} disabled={busy} />
-        <td className={`whitespace-nowrap px-4 py-3.5 align-middle text-right ${rowIndex % 2 === 0 ? "bg-[#f9fafb]" : "bg-[#d1d5db]"}`}>
+        <td className="whitespace-nowrap px-4 py-3.5 align-middle text-right">
           <div className="flex items-center justify-end gap-1.5">
             <ButtonLink
               href={simulatorHref}

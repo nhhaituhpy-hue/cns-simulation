@@ -7,6 +7,7 @@ import { Terminal } from "@phosphor-icons/react/dist/csr/Terminal";
 import { Trash } from "@phosphor-icons/react/dist/csr/Trash";
 import { WarningCircle } from "@phosphor-icons/react/dist/csr/WarningCircle";
 import Link from "next/link";
+import styles from "@/components/scenario/scenario-list.module.css";
 import { useEffect, useMemo, useState } from "react";
 import { DeleteScenarioDialog } from "@/components/admin/delete-scenario-dialog";
 import { AdsbScenarioLibraryPanel, AdsbScenarioLibraryCells } from "@/components/scenario/adsb-scenario-library-panel";
@@ -55,6 +56,7 @@ export function AdsbAdminDashboard() {
   }
 
   return (
+    <div className={styles.canvas}>
     <div className="mx-auto w-full max-w-[1280px] px-4 py-8 sm:px-6 lg:px-8 space-y-6">
       {/* Navigation Breadcrumb */}
       <div>
@@ -68,7 +70,7 @@ export function AdsbAdminDashboard() {
       </div>
 
       {/* Main Workspace Header */}
-      <header className="border-b border-[var(--cns-border-subtle)] pb-6">
+      <header>
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h1 className="mt-1.5 text-[28px] sm:text-[32px] font-semibold tracking-tight text-[var(--cns-text-primary)] leading-tight">
@@ -127,7 +129,7 @@ export function AdsbAdminDashboard() {
       <AdsbScenarioLibraryPanel legacyScenarioIds={scenarios.map(s => s.id)}>
 
       {/* Scenarios Table Section */}
-      <section aria-labelledby="scenario-list-title" className="space-y-4 pt-2">
+      <section aria-labelledby="scenario-list-title" className={`${styles.adsbList} space-y-4 pt-2`}>
         <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h2 id="scenario-list-title" className="text-[16px] font-semibold tracking-tight text-[var(--cns-text-primary)]">
@@ -255,6 +257,7 @@ export function AdsbAdminDashboard() {
           onConfirm={confirmDelete}
         />
       ) : null}
+    </div>
     </div>
   );
 }

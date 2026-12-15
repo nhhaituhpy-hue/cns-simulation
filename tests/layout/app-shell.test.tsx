@@ -66,6 +66,16 @@ describe("AppShell", () => {
     expect(document.querySelector('link[rel="preload"][as="image"]')).toBeNull();
   });
 
+  it.each(["/", "/about", "/simulator", "/authoring/dvor-1150a", "/review", "/student/scenario-exams", "/admin/scenario-exams", "/simulator/ads-b"])("scopes the homepage palette to the common bars on %s", (pathname) => {
+    mockUsePathname.mockReturnValue(pathname);
+    renderShell();
+    const banner = screen.getByRole("banner");
+    expect(banner).toHaveAttribute("data-theme", "dark");
+    expect(banner).toHaveClass("bg-[var(--cns-surface-card)]/95", "text-white");
+    expect(screen.getByRole("contentinfo")).toHaveAttribute("data-theme", "dark");
+    expect(screen.getByRole("main").closest('[data-theme="dark"]')).toBeNull();
+  });
+
   it.each(["/", "/simulator", "/simulator/ads-b", "/simulator/dvor-1150"])("keeps the brand text readable against the header on %s", (pathname) => {
     mockUsePathname.mockReturnValue(pathname);
     renderShell();
@@ -78,7 +88,8 @@ describe("AppShell", () => {
       return rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722;
     }
     const foreground = luminance(color!);
-    const background = luminance(pathname === "/" ? "#16222e" : pathname.startsWith("/simulator/") ? "#1f2937" : "#f5f7f9");
+    // 95% dark header composited over a white page (lightest backdrop).
+    const background = luminance("#212d38");
     expect((Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05)).toBeGreaterThanOrEqual(4.5);
   });
 
@@ -93,7 +104,8 @@ describe("AppShell", () => {
       return rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722;
     }
     const foreground = luminance(color!);
-    const background = luminance(pathname === "/" ? "#16222e" : pathname.startsWith("/simulator/") ? "#1f2937" : "#f5f7f9");
+    // 95% dark header composited over a white page (lightest backdrop).
+    const background = luminance("#212d38");
     expect((Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05)).toBeGreaterThanOrEqual(4.5);
   });
 

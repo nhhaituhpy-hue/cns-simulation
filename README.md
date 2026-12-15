@@ -4,6 +4,14 @@
 
 ---
 
+## Giao diện chung — thanh điều hướng và chân trang
+
+- Header và footer dùng bảng màu tối của trang chủ trên mọi trang có khung chung. Phần nội dung vẫn theo giao diện của từng trang, không đổi màu màn hình mô phỏng, không thêm khung vào trang đăng nhập.
+
+## Kịch bản — danh sách theo thiết bị
+
+- Cả sáu trang thiết bị bỏ đường kẻ trên nút **Tạo kịch bản**. Nền ngoài bảng dùng lưới caro lớn như ảnh bìa trang chủ (ô 5 rem, nét 1 px mờ dần về bên phải); các hàng kịch bản xen trắng và xanh xám nhạt. Mở chi tiết không làm đổi màu các hàng kế tiếp. Không đổi thao tác lưu, chọn thư viện hay chấm điểm.
+
 ## Ôn tập — Hướng dẫn giải theo trạng thái mô phỏng
 
 - **ADS-B / QCMS**: bảy ô trong cửa sổ Giám sát cảm biến dùng nền sáng và màu chữ, biểu tượng riêng để không trộn nền tối của simulator với chữ tối của cột Ôn tập. Giữ màu cảnh báo SNMP và GPS.
