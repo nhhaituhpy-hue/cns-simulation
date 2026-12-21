@@ -101,3 +101,12 @@ describe("VOR submission persistence", () => {
     });
   });
 });
+
+it("keeps TX Integral Monitor Data distinct in saved visit history", () => {
+  const submission = structuredClone(fixedSubmission);
+  Object.assign(submission.events[0]!, {
+    screenId: "tx-config", viewId: "tx-config-integral",
+    menuPath: ["Transmitters", "Configuration", "Integral Monitor Data"], title: "Integral Monitor Data",
+  });
+  expect(deserializeVorSubmissions(serializeVorSubmissions([submission]))).toEqual([submission]);
+});

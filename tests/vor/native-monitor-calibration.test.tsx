@@ -1,3 +1,4 @@
+import { TrainingOutlet } from "@/components/vor/training-outlet";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { MonitorOffsets } from "@/components/vor/screens/monitor-offsets";
@@ -43,19 +44,19 @@ describe("1150A test-generator certification", () => {
     act(() => store.getState().advanceMonitorTime(120));
     unmount();
     act(() => store.getState().openScreen("monitor-test-results", [`Monitor ${mon}`, "Test Results"], "Test Results"));
-    const { unmount: unmountResults } = render(<MonitorTestResults />);
+    const { unmount: unmountResults } = render(<MonitorTestResults />, { wrapper: TrainingOutlet });
     fireEvent.click(screen.getByRole("tab", { name: "Test Generator" }));
     expect(document.querySelector(`[data-vor-field-id="testGeneratorResults.mon${mon}.hz30Modulation"]`)).toHaveTextContent("24.0");
     unmountResults();
     act(() => store.getState().openScreen("monitor-test-results", [`Monitor ${mon === 1 ? 2 : 1}`, "Test Results"], "Test Results"));
-    render(<MonitorTestResults />);
+    render(<MonitorTestResults />, { wrapper: TrainingOutlet });
     fireEvent.click(screen.getByRole("tab", { name: "Test Generator" }));
     expect(document.querySelector(`[data-vor-field-id="testGeneratorResults.mon${mon === 1 ? 2 : 1}.hz30Modulation"]`)).toHaveTextContent("30.0");
   });
 
   it("keeps genuinely blank certification and standby cells blank", () => {
     maintenance();
-    render(<MonitorOffsets monitorNumber={1} />);
+    render(<MonitorOffsets monitorNumber={1} />, { wrapper: TrainingOutlet });
     expect(document.querySelector('[data-vor-field-id="monitorOffsets.1.4.testGen"] input')).toBeNull();
     expect(document.querySelector('[data-vor-field-id="monitorOffsets.1.0.standby"] input')).toBeNull();
   });
@@ -63,7 +64,7 @@ describe("1150A test-generator certification", () => {
     const store = maintenance();
     const before = store.getState();
     act(() => store.getState().advanceMonitorTime(120));
-    render(<MonitorTestResults />);
+    render(<MonitorTestResults />, { wrapper: TrainingOutlet });
     fireEvent.click(screen.getByRole("tab", { name: "Test Generator" }));
     const setup = screen.getByLabelText("30 Hz Modulation setup");
     expect(setup).not.toHaveAttribute("readonly");
@@ -98,16 +99,18 @@ describe("1150A test-generator certification", () => {
     store.getState().setConfigValue("monitor.standbyCalibration.mon2.txPowerOffset", 5);
     store.getState().setConfigValue("monitor.standbyCalibration.mon2.txFrequencyErrorOffset", 3);
     expect(store.getState().applyConfigChanges()).toBe(true);
-    render(<MonitorIntegral monitorNumber={2} />);
+    render(<MonitorIntegral monitorNumber={2} />, { wrapper: TrainingOutlet });
+    expect(document.querySelector(".pmdt-monitor-integral fieldset")).toBeNull();
+    expect(screen.getByLabelText("Monitor 2 standby data").closest("section")).toBeNull();
     // Figure 3-44's power offset is %, with no verified basis: stored-only.
     expect(document.querySelector('[data-vor-field-id="standbyData.mon2.txPower"]')).toHaveTextContent("65.5");
     expect(document.querySelector('[data-vor-field-id="standbyData.mon2.txFrequencyError"]')).toHaveTextContent("3.0");
   });
   it("identifies stored-only calibration and removes TG cells absent from Figure 3-44", () => {
     maintenance();
-    render(<MonitorOffsets monitorNumber={1} />);
+    render(<MonitorOffsets monitorNumber={1} />, { wrapper: TrainingOutlet });
     expect(screen.getByLabelText("monitorOffsets.1.7.integral")).toHaveAttribute("data-vor-effect", "stored-only");
-    expect(screen.getByText(/Chỉ lưu cấu hình/)).toBeInTheDocument();
+    expect(screen.getByText(/Chỉ lưu cấu hình/).closest(".pmdt-monitor-offsets")).toBeNull();
     expect(document.querySelector('[data-vor-field-id="monitorOffsets.1.6.testGen"] input')).toBeNull();
     expect(document.querySelector('[data-vor-field-id="monitorOffsets.1.7.testGen"] input')).toBeNull();
     expect(document.querySelector('[data-vor-field-id="monitorOffsets.1.8.testGen"] input')).toBeNull();

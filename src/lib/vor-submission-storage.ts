@@ -37,7 +37,7 @@ const validViews: readonly VorViewId[] = [
   "rms-config-general", "rms-config-station", "rms-config-power-limits", "rms-config-ad-limits",
   "monitor-integral", "monitor-status", "monitor-sideband-vswr", "monitor-notch", "monitor-alarm-limits", "monitor-test-results", "monitor-fault-history",
   "monitor-config-general", "monitor-1-offsets", "monitor-2-offsets",
-  "tx-data-main", "tx-ground-check-1", "tx-ground-check-2", "tx-status-1", "tx-status-2", "tx-config-nominal", "tx-config-offsets", "diagnostics-power-up", "diagnostics-fault-isolation",
+  "tx-data-main", "tx-ground-check-1", "tx-ground-check-2", "tx-status-1", "tx-status-2", "tx-config-nominal", "tx-config-offsets", "tx-config-integral", "diagnostics-power-up", "diagnostics-fault-isolation",
   "disabled",
 ];
 

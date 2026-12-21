@@ -1,5 +1,6 @@
 "use client";
 
+import { TrainingContent } from "../training-outlet";
 import { PmdtToolbar } from "../pmdt-toolbar";
 import { useVorPmdtStore } from "@/stores/vor-pmdt-store";
 
@@ -26,7 +27,7 @@ const DIAGNOSTICS_MODEL_NOTE =
   "Trainer model: these diagnostics simulate the equipment self-test. A model result is not a built-in test (BITE) result and does not replace the station's real test and safety procedures.";
 
 function DiagnosticsModelNote() {
-  return <p className="pmdt-diagnostics-model-note">{DIAGNOSTICS_MODEL_NOTE}</p>;
+  return <TrainingContent><p role="note">{DIAGNOSTICS_MODEL_NOTE}</p></TrainingContent>;
 }
 
 function PowerUpResults() {
@@ -152,7 +153,7 @@ function FaultIsolation() {
                 ? "Diagnostics canceled before completion."
                 : diagnosticState.status === "failed"
                   ? diagnosticState.result ?? "Diagnostics failed."
-                  : "Run a diagnostic to populate the result."}
+                  : null}
         </div>
       </div>
       {diagnosis?.diagnosticRun === "full" || diagnosticState.run === "full" ? (

@@ -1,0 +1,86 @@
+/* DVOR 1150A: one row header for both instrument groups. */
+.pmdt-classic-window .pmdt-rms-power-screen .pmdt-rms-readings {
+  width: 700px;
+  text-align: center;
+}
+
+.pmdt-classic-window .pmdt-rms-readings .pmdt-rms-parameter {
+  width: 116px;
+}
+
+.pmdt-classic-window .pmdt-rms-readings .pmdt-rms-separator {
+  width: 20px;
+}
+
+.pmdt-classic-window .pmdt-rms-power-screen .pmdt-rms-readings th[scope="col"],
+.pmdt-classic-window .pmdt-rms-power-screen .pmdt-rms-readings td:empty {
+  border-color: transparent !important;
+  text-align: center;
+}
+
+.pmdt-classic-window .pmdt-rms-config-power .pmdt-rms-limit-table {
+  grid-column: 1;
+  width: 390px;
+}
+
+.pmdt-classic-window .pmdt-rms-config-power .pmdt-rms-limit-table:last-child {
+  grid-column: 1 / -1;
+  width: 100%;
+}
+
+.pmdt-classic-window .pmdt-rms-limit-table .pmdt-rms-parameter {
+  width: 116px;
+}
+
+.pmdt-classic-window .pmdt-rms-config-power .pmdt-rms-limit-table thead :is(th, td) {
+  height: 17px;
+  border-color: transparent !important;
+  background: white !important;
+}
+
+.pmdt-classic-window .pmdt-rms-config-power .pmdt-rms-limit-table tbody :is(th, td) {
+  height: 23px;
+  padding: 0 3px;
+  background: white !important;
+}
+
+/* Let long file names wrap rather than paint over the next cell. */
+.pmdt-classic-window .pmdt-rms-station-log table {
+  width: 440px !important;
+}
+
+.pmdt-classic-window .pmdt-rms-station-log table :is(th, td):first-child {
+  width: 124px !important;
+}
+
+.pmdt-classic-window .pmdt-rms-station-log table :is(th, td):nth-child(2) {
+  width: 86px !important;
+}
+
+.pmdt-classic-window .pmdt-rms-station-log table :is(th, td):nth-child(3) {
+  width: auto !important;
+}
+
+.pmdt-classic-window .pmdt-rms-station-log table td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.pmdt-classic-window .pmdt-rms-station-log .pmdt-rms-log-controls {
+  max-width: 100%;
+}
+
+.pmdt-classic-window .pmdt-rms-config-general .pmdt-rms-delays {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-left: 0 !important;
+}
+
+.pmdt-classic-window .pmdt-rms-delays label {
+  display: grid;
+  grid-template-columns: auto 44px;
+  align-items: center;
+  gap: 4px;
+}

@@ -1,4 +1,4 @@
-// Box1 only: PATH=/data/tools/node24/bin:$PATH DISPLAY=:1 node tests/vor/native-test-generator-browser.mjs
+// Run on the approved QA desktop with Node 24 and DISPLAY=:1.
 // Real PMDT controls/store/CSS; synthetic fixture, NOT production auth/routing.
 import { build } from "esbuild";
 import { chromium } from "@playwright/test";
@@ -53,20 +53,24 @@ async function open(monitor) {
   await page.getByRole("tab", { name: "Test Generator", exact: true }).click();
 }
 try {
+  await page.clock.install();
   await page.goto(baseUrl); await page.waitForFunction(() => Boolean(window.__DVOR1150A_QA__));
   for (const monitor of [1, 2]) for (const [key, label, value] of [["identStatus", "Ident Control", "No Ident"], ["audioModulation", "Audio Modulation", 17.5], ["audioFrequency", "Audio Frequency", 1200]]) {
     await page.evaluate(() => window.__DVOR1150A_QA__.resetFixture()); await open(monitor);
+    const numeric = page.locator('[data-vor-field-id^="testGeneratorResults."]');
+    assert.deepEqual(await numeric.allTextContents(), ["---", "---", "---", "---"]);
+    await page.clock.runFor(121_000);
     const before = await snap();
     const control = page.getByLabel(`${label} setup`, { exact: true });
     assert.equal(await control.getAttribute("data-vor-effect"), "stored-only");
     assert.match(await control.getAttribute("title"), /không phải số đo/);
     const note = page.getByRole("note", { name: "Unsupported Test Generator measurements" });
+    assert.equal(await note.evaluate(el => el.closest(".pmdt-classic-window") === null), true);
     assert(await note.isVisible()); assert.match(await note.innerText(), /Chỉ lưu cấu hình/);
     const applied = page.locator(`[data-vor-field-id="testGeneratorApplied.mon${monitor}.${key}"]`);
     const oldText = await applied.innerText();
-    const numeric = page.locator('[data-vor-field-id^="testGeneratorResults."]');
     const oldNumeric = await numeric.allTextContents();
-    assert.deepEqual(oldNumeric, ["359.97", "30.0", "30.1", "15.97", "9.4"]);
+    assert.deepEqual(oldNumeric, ["359.97", "30.0", "30.1", "15.97"]);
     if (key === "identStatus") await control.selectOption(value); else { await control.fill(String(value)); await control.blur(); }
     assert.equal(await applied.innerText(), oldText);
     assert.deepEqual((await snap()).derived, before.derived);

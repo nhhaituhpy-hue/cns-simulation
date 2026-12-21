@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { TxConfigNominal } from "@/components/vor/screens/tx-config-nominal";
-import { TxDataMain } from "@/components/vor/screens/tx-data-main";
+import { KeyerObservations } from "@/components/vor/keyer-observations";
 import { useVorPmdtStore } from "@/stores/vor-pmdt-store";
 import { parseDvor1150aConfig } from "@/lib/simulator-config/dvor-1150a";
 import { getDvorConfigValue } from "@/lib/dvor1150a";
@@ -55,7 +55,7 @@ describe("1150A native keyer integration", () => {
     maintenance();
     useVorPmdtStore.getState().setConfigValue("transmitters.tx1.nominal.keyerMode", "external");
     expect(useVorPmdtStore.getState().applyConfigChanges()).toBe(true);
-    render(<TxDataMain />);
+    render(<KeyerObservations />);
     expect(screen.getByText("awaiting-external-signal")).toBeInTheDocument();
   });
 });

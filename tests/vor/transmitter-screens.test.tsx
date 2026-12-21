@@ -13,6 +13,7 @@ describe("Transmitter screens", () => {
     useVorPmdtStore.getState().openScreen("tx-data", ["Transmitters", "Data"], "Data");
     render(<TxDataLayout />);
 
+    expect(Array.from(document.querySelectorAll(".pmdt-tx-data h3"), h => h.textContent)).toEqual(["Power", "Frequency", "VSWR"]);
     expect(screen.getByText("70.8")).toBeInTheDocument();
     expect(screen.getByText("117.0006")).toBeInTheDocument();
     await user.click(screen.getByRole("tab", { name: "Status - Tx #1" }));
@@ -74,8 +75,15 @@ describe("Transmitter screens", () => {
     );
     expect(screen.getByText("Carrier PLL Control")).toBeInTheDocument();
     expect(screen.getByText("Sideband 1 VSWR Offset")).toBeInTheDocument();
-    expect(
-      screen.getByRole("tab", { name: "Integral Monitor Data" }),
-    ).toHaveAttribute("aria-disabled", "true");
+    const draft = useVorPmdtStore.getState().configDraft;
+    const tab = screen.getByRole("tab", { name: "Integral Monitor Data" });
+    await user.click(tab);
+    expect(tab).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByText("Monitor #1")).toBeVisible();
+    expect(screen.getByText("Monitor #2")).toBeVisible();
+    expect(useVorPmdtStore.getState().activeScreen).toBe("tx-config");
+    expect(useVorPmdtStore.getState().configDraft).toBe(draft);
+    await user.click(screen.getByRole("tab", { name: "Nominal" }));
+    expect(screen.getByLabelText("txConfigNominal.audioGenParams.outputPower")).toHaveValue("70.0");
   });
 });

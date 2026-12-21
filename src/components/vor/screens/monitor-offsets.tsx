@@ -1,5 +1,6 @@
 "use client";
 
+import { TrainingContent } from "../training-outlet";
 import { Fragment } from "react";
 import { resolveVorField, resolveVorStatus, useVorPmdtStore } from "@/stores/vor-pmdt-store";
 import { PmdtToolbar } from "../pmdt-toolbar";
@@ -44,9 +45,7 @@ function OffsetCell({
       data-vor-field-id={fieldId}
       className={`pmdt-offset-value pmdt-offset-value--${status}`}
     >
-      {displayValue === null ? (
-        <span className="pmdt-offset-empty">&nbsp;</span>
-      ) : configFieldId ? (
+      {displayValue === null ? null : configFieldId ? (
         <PmdtConfigControl displayFieldId={fieldId} configFieldId={configFieldId} type="number" digits={digits} />
       ) : (
         <input
@@ -148,7 +147,7 @@ export function MonitorOffsets({ monitorNumber }: { monitorNumber: 1 | 2 }) {
             ))}
           </tbody>
         </table>
-        <p className="text-[10px] px-3 py-2" role="note">Chỉ lưu cấu hình: Tx Power Offset (%) và Return Loss Offset (dB) chưa có hàm hiệu chuẩn được xác minh; không đổi số đo hoặc cảnh báo.</p>
+        <TrainingContent><p role="note">Chỉ lưu cấu hình: Tx Power Offset (%) và Return Loss Offset (dB) chưa có hàm hiệu chuẩn được xác minh; không đổi số đo hoặc cảnh báo.</p></TrainingContent>
       </div>
     </section>
   );

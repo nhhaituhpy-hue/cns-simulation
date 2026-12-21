@@ -4,6 +4,7 @@ import { resolveVorField, resolveVorStatus, useVorPmdtStore } from "@/stores/vor
 import type { VorIndicatorColor } from "@/lib/vor-types";
 import { PmdtToolbar } from "../pmdt-toolbar";
 import { PmdtConfigControl } from "../pmdt-config-control";
+import { rmsPowerRows } from "./rms-power-supply";
 import { RmsSecurityCodes } from "./rms-security-codes";
 
 const accentClasses: Record<VorIndicatorColor, string> = {
@@ -268,15 +269,15 @@ function RmsConfigGeneralTab() {
                 Remote Reset Enabled
               </label>
             </div>
-            <div className="grid grid-cols-2 gap-3 mt-1">
-              <div className="grid grid-cols-[1fr_3.5rem] items-center gap-1">
+            <div className="pmdt-rms-delays mt-1">
+              <label>
                 <span>Exit Delay (minutes)</span>
                 <ConfigInput fieldId="rmsConfigGeneral.exitDelay" value={data.exitDelay} type="number" className="text-right" />
-              </div>
-              <div className="grid grid-cols-[1fr_3.5rem] items-center gap-1">
+              </label>
+              <label>
                 <span>Entry Delay (minutes)</span>
                 <ConfigInput fieldId="rmsConfigGeneral.entryDelay" value={data.entryDelay} type="number" className="text-right" />
-              </div>
+              </label>
             </div>
             <div className="mt-2 flex flex-col gap-1 border-t border-[#2d3a4f] pt-2">
               {data.spareInputs.map((val, idx) => (
@@ -402,123 +403,57 @@ function RmsConfigStationTab() {
   );
 }
 
+const powerLimits = [
+  ["low", "Low"], ["preLow", "Pre-Low"], ["preHigh", "Pre-High"], ["high", "High"],
+] as const;
+
+type PowerRow = ReturnType<typeof rmsPowerRows>[number];
+
+function PowerLimitCells({ row, index }: PowerRow["voltage"] | NonNullable<PowerRow["current"]>) {
+  const prefix = "volts" in row ? `rmsVoltageData.${index}` : `rmsCurrentData.${index}`;
+  return powerLimits.map(([field]) => (
+    <td key={field}><ConfigInput fieldId={`${prefix}.${field}`} value={row[field]} /></td>
+  ));
+}
+
+function PowerLimitTable({ rows, paired = false }: { rows: PowerRow[]; paired?: boolean }) {
+  const headers = powerLimits.map(([field, label]) => <th key={field} scope="col">{label}</th>);
+  return (
+    <table className="pmdt-rms-limit-table">
+      <colgroup><col className="pmdt-rms-parameter" /></colgroup>
+      <colgroup span={4} />
+      {paired && <colgroup span={4} />}
+      <thead>
+        <tr>
+          <td rowSpan={2} />
+          <th scope="colgroup" colSpan={4}>Volts</th>
+          {paired && <th scope="colgroup" colSpan={4}>Amps</th>}
+        </tr>
+        <tr>{headers}{paired && headers}</tr>
+      </thead>
+      <tbody>
+        {rows.map(({ voltage, current }) => (
+          <tr key={voltage.row.parameter}>
+            <th scope="row">{voltage.row.parameter.replace(/ PS 1$/, " PS")}</th>
+            <PowerLimitCells {...voltage} />
+            {current && <PowerLimitCells {...current} />}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 function RmsConfigPowerLimitsTab() {
   const data = useVorPmdtStore((state) => state.data);
-  const voltageRows = data.rmsVoltageData.slice(0, 9);
-  const currentRows = [
-    { row: data.rmsVoltageData[9]!, index: 9, parameter: "AC Input" },
-    { row: data.rmsVoltageData[10]!, index: 10, parameter: "OB Light" },
-    { row: data.rmsVoltageData[11]!, index: 11, parameter: "Tx 1 48 V PS" },
-    { row: data.rmsVoltageData[13]!, index: 13, parameter: "Tx 2 48 V PS" },
-    { row: data.rmsVoltageData[15]!, index: 15, parameter: "Battery 1" },
-    { row: data.rmsVoltageData[16]!, index: 16, parameter: "Battery 2" },
-  ];
-  const currentLimitRows = [
-    { row: data.rmsCurrentData[0]!, index: 0, parameter: "AC Input" },
-    { row: data.rmsCurrentData[1]!, index: 1, parameter: "OB Light" },
-    { row: data.rmsCurrentData[2]!, index: 2, parameter: "Tx 1 48 V PS" },
-    { row: data.rmsCurrentData[4]!, index: 4, parameter: "Tx 2 48 V PS" },
-    { row: data.rmsCurrentData[6]!, index: 6, parameter: "Battery 1" },
-    { row: data.rmsCurrentData[7]!, index: 7, parameter: "Battery 2" },
-  ];
-
+  const rows = rmsPowerRows(data);
+  // The station has one set of limits per transmitter, sourced from PS 1.
+  const paired = rows.filter(({ voltage, current }) => current && !voltage.row.parameter.endsWith(" PS 2"));
   return (
-    <div className="pmdt-rms-config-limit-screen pmdt-rms-config-power grid gap-3 p-3 lg:grid-cols-2 text-[11px]">
+    <div className="pmdt-rms-config-limit-screen pmdt-rms-config-power text-[11px]">
       <ConfigTimestamp />
-      <section className="pmdt-rms-config-power-primary border border-[var(--cns-border-subtle)] bg-[#111827]">
-        <h3 className="border-b border-[var(--cns-border-subtle)] bg-[#1e293b] px-3 py-2 text-xs font-semibold text-[var(--cns-text-primary)]">Volts</h3>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left">
-            <thead className="bg-[#172033] text-[#94a3b8] text-[10px]">
-              <tr>
-                <th className="px-3 py-1.5">Parameter</th>
-                <th className="px-2 py-1.5 text-center">Low</th>
-                <th className="px-2 py-1.5 text-center">Pre-Low</th>
-                <th className="px-2 py-1.5 text-center">Pre-High</th>
-                <th className="px-2 py-1.5 text-center">High</th>
-              </tr>
-            </thead>
-            <tbody>
-              {voltageRows.map((row, index) => {
-                const prefix = `rmsVoltageData.${index}`;
-                return (
-                  <tr key={row.parameter} className="border-t border-[#273449] text-[#cbd5e1] hover:bg-[#1e293b]/50">
-                    <th scope="row" className="px-3 py-1.5 font-medium">
-                      <label className="flex items-center gap-1.5">
-                        <input type="checkbox" disabled checked={false} className="accent-[#22c55e] disabled:opacity-80" />
-                        {row.parameter}
-                      </label>
-                    </th>
-                    <td className="p-0.5"><ConfigInput fieldId={`${prefix}.low`} value={row.low} className="w-full text-right" /></td>
-                    <td className="p-0.5"><ConfigInput fieldId={`${prefix}.preLow`} value={row.preLow} className="w-full text-right" /></td>
-                    <td className="p-0.5"><ConfigInput fieldId={`${prefix}.preHigh`} value={row.preHigh} className="w-full text-right" /></td>
-                    <td className="p-0.5"><ConfigInput fieldId={`${prefix}.high`} value={row.high} className="w-full text-right" /></td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <section className="pmdt-rms-config-power-voltage-summary border border-[var(--cns-border-subtle)] bg-[#111827]">
-        <h3 className="border-b border-[var(--cns-border-subtle)] bg-[#1e293b] px-3 py-2 text-xs font-semibold text-[var(--cns-text-primary)]">Volts</h3>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left">
-            <thead><tr><th>Parameter</th><th>Low</th><th>Pre-Low</th><th>Pre-High</th><th>High</th></tr></thead>
-            <tbody>
-              {currentRows.map(({ row, index, parameter }) => {
-                const prefix = `rmsVoltageData.${index}`;
-                return (
-                  <tr key={parameter}>
-                    <th scope="row"><label><input type="checkbox" disabled checked={false} />{parameter}</label></th>
-                    <td><ConfigInput fieldId={`${prefix}.low`} value={row.low} /></td>
-                    <td><ConfigInput fieldId={`${prefix}.preLow`} value={row.preLow} /></td>
-                    <td><ConfigInput fieldId={`${prefix}.preHigh`} value={row.preHigh} /></td>
-                    <td><ConfigInput fieldId={`${prefix}.high`} value={row.high} /></td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <section className="pmdt-rms-config-power-current-limits border border-[var(--cns-border-subtle)] bg-[#111827]">
-        <h3 className="border-b border-[var(--cns-border-subtle)] bg-[#1e293b] px-3 py-2 text-xs font-semibold text-[var(--cns-text-primary)]">Amps</h3>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left">
-            <thead className="bg-[#172033] text-[#94a3b8] text-[10px]">
-              <tr>
-                <th className="px-3 py-1.5">Parameter</th>
-                <th className="px-2 py-1.5 text-center">Low</th>
-                <th className="px-2 py-1.5 text-center">Pre-Low</th>
-                <th className="px-2 py-1.5 text-center">Pre-High</th>
-                <th className="px-2 py-1.5 text-center">High</th>
-              </tr>
-            </thead>
-            <tbody>
-              {currentLimitRows.map(({ row, index, parameter }) => {
-                const prefix = `rmsCurrentData.${index}`;
-                return (
-                  <tr key={parameter} className="border-t border-[#273449] text-[#cbd5e1] hover:bg-[#1e293b]/50">
-                    <th scope="row" className="px-3 py-1.5 font-medium">
-                      <label className="flex items-center gap-1.5">
-                        <input type="checkbox" disabled checked={false} className="accent-[#22c55e] disabled:opacity-80" />
-                        {parameter}
-                      </label>
-                    </th>
-                    <td className="p-0.5"><ConfigInput fieldId={`${prefix}.low`} value={row.low} className="w-full text-right" /></td>
-                    <td className="p-0.5"><ConfigInput fieldId={`${prefix}.preLow`} value={row.preLow} className="w-full text-right" /></td>
-                    <td className="p-0.5"><ConfigInput fieldId={`${prefix}.preHigh`} value={row.preHigh} className="w-full text-right" /></td>
-                    <td className="p-0.5"><ConfigInput fieldId={`${prefix}.high`} value={row.high} className="w-full text-right" /></td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      <PowerLimitTable rows={rows.filter(({ current }) => !current)} />
+      <PowerLimitTable rows={paired} paired />
     </div>
   );
 }

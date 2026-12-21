@@ -107,3 +107,12 @@ describe("VOR scenario persistence", () => {
     expect(store.getState().scenarios).toEqual([]);
   });
 });
+
+it("round-trips the TX configuration integral checkpoint without aliasing monitor inspections", () => {
+  const scenario = structuredClone(fixedScenario);
+  Object.assign(scenario.expectedCheckpoints[0]!, {
+    viewId: "tx-config-integral", menuPath: ["Transmitters", "Configuration", "Integral Monitor Data"],
+    title: "Integral Monitor Data",
+  });
+  expect(deserializeVorScenarios(serializeVorScenarios([scenario]))).toEqual([scenario]);
+});

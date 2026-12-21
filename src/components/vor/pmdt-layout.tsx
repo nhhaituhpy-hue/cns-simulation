@@ -39,6 +39,8 @@ import { RmsStatusLayout } from "./screens/rms-status-layout";
 import { RmsLogsLayout } from "./screens/rms-logs-layout";
 import { RmsConfigLayout } from "./screens/rms-config-layout";
 import { TxConfigLayout } from "./screens/tx-config-layout";
+import { TrainingOutlet } from "./training-outlet";
+import { KeyerObservations } from "./keyer-observations";
 import { TxDataLayout } from "./screens/tx-data-layout";
 import { DiagnosticsWorkspace } from "./screens/diagnostics-workspace";
 
@@ -137,6 +139,7 @@ export function PmdtLayout({
 
   const config = useVorPmdtStore((state) => state.config);
   const derived = useVorPmdtStore((state) => state.derived);
+  const activeView = useVorPmdtStore(state => state.activeView);
   const storeMode = useVorPmdtStore((state) => state.mode);
   const scenarioStage = useVorPmdtStore((state) => state.scenarioStage);
   const scenarioHardwareSelection = useVorPmdtStore((state) => state.scenarioHardwareSelection);
@@ -267,39 +270,44 @@ export function PmdtLayout({
             </div>
           ) : null}
         </nav> : null}
-        <section
-        aria-label="VOR PMDT Simulator"
-        className={`pmdt-classic-window ${
-          inlineSidePanel
-            ? "pmdt-classic-window--with-inspector"
-            : "pmdt-classic-window--standard"
-        }`}
-      >
-        <div className="pmdt-titlebar-row">
-          <PmdtTitleBar />
-        </div>
-        <div className="pmdt-menubar-row">
-          <PmdtMenuBar />
-        </div>
-        <PmdtSidebar />
-        <main className="pmdt-classic-main">
-          {loginDialogOpen ? <div className="pmdt-prelogin-workspace" aria-hidden="true" /> : (children ?? <PmdtScreenRouter />)}
-        </main>
-        {inlineSidePanel ? (
-          <aside aria-label={mode === "author" ? "Bảng xây dựng kịch bản" : "Nhật ký học viên"} className="pmdt-classic-inspector">
-            {inlineSidePanel}
-          </aside>
-        ) : null}
-        <div className="pmdt-statusbar-row">
-          <PmdtStatusBar />
-        </div>
-        {configPanelOpen ? <DvorConfigPanel /> : null}
-        {canAuthorScenario && scenarioParametersOpen ? <Dvor1150aScenarioParametersPanel /> : null}
-        {aboutDialogOpen ? <AboutPmdtDialog /> : null}
-        {loginDialogOpen ? <PmdtLoginDialog /> : null}
-        {changePasswordDialogOpen && !loginDialogOpen ? <ChangePasswordDialog /> : null}
-        <VorScenarioSessionPersistence />
-      </section>
+        <TrainingOutlet>
+          <section
+            aria-label="VOR PMDT Simulator"
+            className={`pmdt-classic-window ${
+              inlineSidePanel
+                ? "pmdt-classic-window--with-inspector"
+                : "pmdt-classic-window--standard"
+            }`}
+          >
+            <div className="pmdt-titlebar-row">
+              <PmdtTitleBar />
+            </div>
+            <div className="pmdt-menubar-row">
+              <PmdtMenuBar />
+            </div>
+            <PmdtSidebar />
+            <main className="pmdt-classic-main">
+              {loginDialogOpen ? <div className="pmdt-prelogin-workspace" aria-hidden="true" /> : (children ?? <PmdtScreenRouter />)}
+            </main>
+            {inlineSidePanel ? (
+              <aside aria-label={mode === "author" ? "Bảng xây dựng kịch bản" : "Nhật ký học viên"} className="pmdt-classic-inspector">
+                {inlineSidePanel}
+              </aside>
+            ) : null}
+            <div className="pmdt-statusbar-row">
+              <PmdtStatusBar />
+            </div>
+            {configPanelOpen ? <DvorConfigPanel /> : null}
+            {canAuthorScenario && scenarioParametersOpen ? <Dvor1150aScenarioParametersPanel /> : null}
+            {aboutDialogOpen ? <AboutPmdtDialog /> : null}
+            {loginDialogOpen ? <PmdtLoginDialog /> : null}
+            {changePasswordDialogOpen && !loginDialogOpen ? <ChangePasswordDialog /> : null}
+            <VorScenarioSessionPersistence />
+          </section>
+        </TrainingOutlet>
+      {canAuthorScenario && mode !== "student" && !examSnapshot && storeMode !== "student" && !loginDialogOpen && activeView === "tx-data-main" ? (
+        <div className="dvor1150a-training-extra"><KeyerObservations /></div>
+      ) : null}
       {mode === "preview" && !practiceRequested && !examSnapshot && simulatorId ? <SimulatorConfigPersistence simulatorId={simulatorId} /> : null}
       </div>
       {(!practiceRequested || practiceReady) && twoStageScenario && scenarioStage === "hardware" ? <Dvor1150aHardwareStage /> : null}

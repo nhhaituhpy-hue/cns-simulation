@@ -1,5 +1,6 @@
 "use client";
 
+import { TrainingContent } from "../training-outlet";
 import { useState } from "react";
 import { useVorPmdtStore } from "@/stores/vor-pmdt-store";
 import type { DvorMonitorId, DvorTransmitterId } from "@/lib/dvor1150a/config-types";
@@ -157,7 +158,7 @@ export function TxGroundCheck({ txNumber }: { txNumber: 1 | 2 }) {
         ? `Failed: ${run.failureReason ?? "the run did not complete."}`
         : run.status === "canceled"
           ? "Ground check canceled before completion."
-          : runBlockedReason ?? "No ground check has been run for this transmitter.";
+          : runBlockedReason;
 
   function saveAs() {
     if (!result) return;
@@ -194,10 +195,10 @@ export function TxGroundCheck({ txNumber }: { txNumber: 1 | 2 }) {
     <section className="pmdt-ground-check" aria-label={`Ground Check Tx ${txNumber}`}>
       <div className="pmdt-ground-check-header">
         <time className="pmdt-monitor-date">{run.completedAt ? monitorTestTimestamp(run.completedAt) : "—"}</time>
+        <span className="pmdt-ground-status" role="status">{statusText}</span>
         <button type="button" disabled={running || runBlockedReason !== null} onClick={() => runGroundCheck(txId, source)}>Run</button>
         <button type="button" disabled={!running} onClick={() => cancelGroundCheck(txId)}>Cancel</button>
       </div>
-      <p className="pmdt-ground-status" role="status">{statusText}</p>
       <div className="pmdt-ground-check-top">
         <GroundCheckTable title="Station" headers={["Azimuth", "Station\nError", ""]} rows={stationRows} footer={["Error Spread", result ? result.errorSpread.toFixed(2) : "—", ""]} />
         <GroundCheckTable title="" headers={["", "Amplitude", "Phase", ""]} rows={errorRows} />
@@ -217,9 +218,11 @@ export function TxGroundCheck({ txNumber }: { txNumber: 1 | 2 }) {
           <option value="mon2">Monitor 2</option>
         </select>
       </div>
-      <p className="pmdt-ground-note">
-        Training model only: this ground check is simulated from the current configuration. No signal was measured, and running it does not issue a NOTAM.
-      </p>
+      <TrainingContent>
+        <p role="note">
+          Training model only: this ground check is simulated from the current configuration. No signal was measured, and running it does not issue a NOTAM.
+        </p>
+      </TrainingContent>
       {advancedOpen ? (
         <div className="pmdt-ground-advanced-overlay">
           <div className="pmdt-ground-advanced" role="dialog" aria-modal="true" aria-label={`Ground Check Tx ${txNumber} Advanced`}>

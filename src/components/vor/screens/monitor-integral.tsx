@@ -1,5 +1,6 @@
 "use client";
 
+import { TrainingContent } from "../training-outlet";
 import { Fragment } from "react";
 import type { VorIndicatorColor } from "@/lib/vor-types";
 import {
@@ -212,13 +213,18 @@ function MonitorIntegralSingle({ monitorNumber }: { monitorNumber: 1 | 2 }) {
           ) : null}
         </tbody>
       </table>
-      <fieldset aria-label={`Monitor ${monitorNumber} standby data`}>
-        <legend>Standby{standby.transmitter ? ` · ${standby.transmitter.toUpperCase()} Load` : ""}</legend>
-        <table><tbody>
-          <tr><th scope="row">Tx Power</th><td data-vor-field-id={`standbyData.mon${monitorNumber}.txPower`}>{standby.transmitter ? standby.txPower.toFixed(1) : "---"}</td><td>Watts</td></tr>
-          <tr><th scope="row">Tx Frequency Error</th><td data-vor-field-id={`standbyData.mon${monitorNumber}.txFrequencyError`}>{standby.transmitter ? standby.txFrequencyError.toFixed(1) : "---"}</td><td>ppm</td></tr>
-        </tbody></table>
-      </fieldset>
+      <TrainingContent>
+        <details>
+          <summary>Standby · Monitor {monitorNumber}</summary>
+          <fieldset aria-label={`Monitor ${monitorNumber} standby data`}>
+            <legend>Standby{standby.transmitter ? ` · ${standby.transmitter.toUpperCase()} Load` : ""}</legend>
+            <table><tbody>
+              <tr><th scope="row">Tx Power</th><td data-vor-field-id={`standbyData.mon${monitorNumber}.txPower`}>{standby.transmitter ? standby.txPower.toFixed(1) : "---"}</td><td>Watts</td></tr>
+              <tr><th scope="row">Tx Frequency Error</th><td data-vor-field-id={`standbyData.mon${monitorNumber}.txFrequencyError`}>{standby.transmitter ? standby.txFrequencyError.toFixed(1) : "---"}</td><td>ppm</td></tr>
+            </tbody></table>
+          </fieldset>
+        </details>
+      </TrainingContent>
     </section>
   );
 }

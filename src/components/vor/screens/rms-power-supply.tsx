@@ -1,6 +1,6 @@
 "use client";
 
-import type { VorIndicatorColor } from "@/lib/vor-types";
+import type { VorIndicatorColor, VorPmdtData, VorRmsCurrentRow, VorRmsVoltageRow } from "@/lib/vor-types";
 import {
   resolveVorField,
   resolveVorStatus,
@@ -23,17 +23,51 @@ function Indicator({ color, label }: { color: VorIndicatorColor; label: string }
   );
 }
 
-function formatVoltage(value: number, rowIndex: number) {
-  return Number(value).toFixed(rowIndex < 8 ? 2 : 1);
+// Keep the original array indices for field overrides, even when the two lists differ.
+export function rmsPowerRows({ rmsVoltageData, rmsCurrentData }: VorPmdtData) {
+  const currents = new Map(rmsCurrentData.map((row, index) => [row.parameter, { row, index }]));
+  return rmsVoltageData.map((row, index) => ({
+    voltage: { row, index },
+    current: currents.get(row.parameter),
+  }));
 }
 
-function formatCurrent(value: number) {
-  return Number(value).toFixed(1);
+function ReadingHeaders({ unit }: { unit: "Volts" | "Amps" }) {
+  return (
+    <>
+      {["Low", "Pre-Low", unit, "Pre-High", "High"].map((label) => (
+        <th key={label} scope="col">{label}</th>
+      ))}
+    </>
+  );
+}
+
+function ReadingCells({ row, index }: { row: VorRmsVoltageRow | VorRmsCurrentRow; index: number }) {
+  const overrides = useVorPmdtStore((state) => state.overrides);
+  const prefix = "volts" in row ? `rmsVoltageData.${index}` : `rmsCurrentData.${index}`;
+  const digits = "volts" in row && index < 8 ? 2 : 1;
+  const reading = "volts" in row ? "volts" : "amps";
+  const value = "volts" in row ? row.volts : row.amps;
+  const format = (field: string, base: number) =>
+    Number(resolveVorField(base, `${prefix}.${field}`, overrides)).toFixed(digits);
+
+  return (
+    <>
+      <td>{format("low", row.low)}</td>
+      <td>{format("preLow", row.preLow)}</td>
+      <td data-vor-field-id={`${prefix}.${reading}`}>{format(reading, value)}</td>
+      <td>{format("preHigh", row.preHigh)}</td>
+      <td>{format("high", row.high)}</td>
+    </>
+  );
 }
 
 export function RmsPowerSupply() {
   const data = useVorPmdtStore((state) => state.data);
   const overrides = useVorPmdtStore((state) => state.overrides);
+
+  const rows = rmsPowerRows(data);
+  const firstCurrent = rows.findIndex(({ current }) => current);
 
   // BCPS Comm Fault indicators
   const bcps1Val = resolveVorField(data.bcpsCommFaults.bcps1, "bcpsCommFaults.bcps1", overrides);
@@ -43,83 +77,32 @@ export function RmsPowerSupply() {
 
   return (
     <div className="pmdt-rms-power-screen flex flex-col gap-4 p-3 text-[11px]">
-      <div className="pmdt-rms-power-grid grid gap-3 lg:grid-cols-2">
-        {/* Voltage Table */}
-        <section className="pmdt-rms-flat-panel border border-[var(--cns-border-subtle)] bg-[#111827]">
-          <h3 className="border-b border-[var(--cns-border-subtle)] bg-[#1e293b] px-3 py-2 text-xs font-semibold text-[var(--cns-text-primary)]">Voltages</h3>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left">
-              <thead className="bg-[#172033] text-[#94a3b8] text-[10px]">
-                <tr>
-                  <th className="px-3 py-1.5">Parameter</th>
-                  <th className="px-2 py-1.5 text-right">Low</th>
-                  <th className="px-2 py-1.5 text-right">Pre-Low</th>
-                  <th className="px-3 py-1.5 text-right font-semibold text-[#cbd5e1]">Volts</th>
-                  <th className="px-2 py-1.5 text-right">Pre-High</th>
-                  <th className="px-2 py-1.5 text-right">High</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.rmsVoltageData.map((row, index) => {
-                  const prefix = `rmsVoltageData.${index}`;
-                  return (
-                    <tr key={row.parameter} className="border-t border-[#273449] text-[#cbd5e1] hover:bg-[#1e293b]/50">
-                      <th scope="row" className="px-3 py-1.5 font-medium">{row.parameter}</th>
-                      <td className="px-2 py-1.5 text-right font-mono text-gray-400">{formatVoltage(resolveVorField(row.low, `${prefix}.low`, overrides), index)}</td>
-                      <td className="px-2 py-1.5 text-right font-mono text-gray-400">{formatVoltage(resolveVorField(row.preLow, `${prefix}.preLow`, overrides), index)}</td>
-                      <td data-vor-field-id={`${prefix}.volts`} className="px-3 py-1.5 text-right font-mono font-semibold text-emerald-400 bg-emerald-950/20">
-                        {formatVoltage(resolveVorField(row.volts, `${prefix}.volts`, overrides), index)}
-                      </td>
-                      <td className="px-2 py-1.5 text-right font-mono text-gray-400">{formatVoltage(resolveVorField(row.preHigh, `${prefix}.preHigh`, overrides), index)}</td>
-                      <td className="px-2 py-1.5 text-right font-mono text-gray-400">{formatVoltage(resolveVorField(row.high, `${prefix}.high`, overrides), index)}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </section>
-
-        {/* Currents Table */}
-        <section className="pmdt-rms-flat-panel border border-[var(--cns-border-subtle)] bg-[#111827]">
-          <h3 className="border-b border-[var(--cns-border-subtle)] bg-[#1e293b] px-3 py-2 text-xs font-semibold text-[var(--cns-text-primary)]">Currents</h3>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left">
-              <thead className="bg-[#172033] text-[#94a3b8] text-[10px]">
-                <tr>
-                  <th className="px-3 py-1.5">Parameter</th>
-                  <th className="px-2 py-1.5 text-right">Low</th>
-                  <th className="px-2 py-1.5 text-right">Pre-Low</th>
-                  <th className="px-3 py-1.5 text-right font-semibold text-[#cbd5e1]">Amps</th>
-                  <th className="px-2 py-1.5 text-right">Pre-High</th>
-                  <th className="px-2 py-1.5 text-right">High</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.rmsCurrentData.map((row, index) => {
-                  const prefix = `rmsCurrentData.${index}`;
-                  return (
-                    <tr key={row.parameter} className="border-t border-[#273449] text-[#cbd5e1] hover:bg-[#1e293b]/50">
-                      <th scope="row" className="px-3 py-1.5 font-medium">
-                        <label className="flex items-center gap-1.5">
-                          <input type="checkbox" disabled checked className="accent-[#22c55e] disabled:opacity-80" />
-                          {row.parameter}
-                        </label>
-                      </th>
-                      <td className="px-2 py-1.5 text-right font-mono text-gray-400">{formatCurrent(resolveVorField(row.low, `${prefix}.low`, overrides))}</td>
-                      <td className="px-2 py-1.5 text-right font-mono text-gray-400">{formatCurrent(resolveVorField(row.preLow, `${prefix}.preLow`, overrides))}</td>
-                      <td data-vor-field-id={`${prefix}.amps`} className="px-3 py-1.5 text-right font-mono font-semibold text-sky-400 bg-sky-950/20">
-                        {formatCurrent(resolveVorField(row.amps, `${prefix}.amps`, overrides))}
-                      </td>
-                      <td className="px-2 py-1.5 text-right font-mono text-gray-400">{formatCurrent(resolveVorField(row.preHigh, `${prefix}.preHigh`, overrides))}</td>
-                      <td className="px-2 py-1.5 text-right font-mono text-gray-400">{formatCurrent(resolveVorField(row.high, `${prefix}.high`, overrides))}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </section>
+      <div className="pmdt-rms-flat-panel">
+        <table className="pmdt-rms-readings" aria-label="Power Supply Data">
+          <colgroup>
+            <col className="pmdt-rms-parameter" />
+            <col span={5} />
+            <col className="pmdt-rms-separator" />
+            <col span={5} />
+          </colgroup>
+          <thead>
+            <tr>
+              <td />
+              <ReadingHeaders unit="Volts" />
+              {firstCurrent === 0 && <><td /><ReadingHeaders unit="Amps" /></>}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(({ voltage, current }, index) => (
+              <tr key={voltage.row.parameter}>
+                <th scope="row">{voltage.row.parameter}</th>
+                <ReadingCells {...voltage} />
+                {index === firstCurrent - 1 && <><td /><ReadingHeaders unit="Amps" /></>}
+                {current && <><td /><ReadingCells {...current} /></>}
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
 
       {/* BCPS Comm Fault Status */}

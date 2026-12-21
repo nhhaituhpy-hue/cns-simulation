@@ -1,3 +1,4 @@
+import { TrainingOutlet } from "@/components/vor/training-outlet";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TxGroundCheck } from "@/components/vor/screens/tx-ground-check";
@@ -9,16 +10,16 @@ const s = () => useVorPmdtStore.getState();
 
 describe("G21 ground check screen", () => {
   it("shows placeholders and the model limitation note before any run", () => {
-    render(<TxGroundCheck txNumber={1} />);
-    expect(screen.getByRole("status")).toHaveTextContent("No ground check has been run");
-    expect(screen.getByText(/Training model only/)).toBeInTheDocument();
+    render(<TxGroundCheck txNumber={1} />, { wrapper: TrainingOutlet });
+    expect(screen.queryByText(/No ground check has been run/)).toBeNull();
+    expect(screen.getByText(/Training model only/).closest(".pmdt-ground-check")).toBeNull();
     expect(screen.getByRole("button", { name: "Run" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
     expect(screen.getAllByText("—").length).toBeGreaterThan(10);
   });
 
   it("runs, completes on the simulated clock and fills the tables from the snapshot", () => {
-    render(<TxGroundCheck txNumber={1} />);
+    render(<TxGroundCheck txNumber={1} />, { wrapper: TrainingOutlet });
     fireEvent.click(screen.getByRole("button", { name: "Run" }));
     expect(screen.getByRole("status")).toHaveTextContent("in progress");
     expect(screen.getByRole("button", { name: "Run" })).toBeDisabled();
@@ -51,11 +52,11 @@ describe("G21 ground check screen", () => {
 
 describe("G21 diagnostics screen", () => {
   it("labels diagnostics as a trainer model on both tabs without inventing a NOTAM warning", () => {
-    render(<DiagnosticsWorkspace />);
-    expect(screen.getByText(/Trainer model: these diagnostics simulate/)).toBeInTheDocument();
+    render(<DiagnosticsWorkspace />, { wrapper: TrainingOutlet });
+    expect(screen.getByText(/Trainer model: these diagnostics simulate/).closest(".pmdt-diagnostics")).toBeNull();
     fireEvent.click(screen.getByRole("tab", { name: "Fault Isolation" }));
-    expect(screen.getByText(/Trainer model: these diagnostics simulate/)).toBeInTheDocument();
-    expect(screen.getByText("Run a diagnostic to populate the result.")).toBeInTheDocument();
+    expect(screen.getByText(/Trainer model: these diagnostics simulate/).closest(".pmdt-diagnostics")).toBeNull();
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
     expect(screen.queryByText(/Issue a NOTAM/)).not.toBeInTheDocument();
   });
 });

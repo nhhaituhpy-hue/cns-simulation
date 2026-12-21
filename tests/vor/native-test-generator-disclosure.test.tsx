@@ -1,3 +1,4 @@
+import { TrainingOutlet } from "@/components/vor/training-outlet";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { MonitorTestResults } from "@/components/vor/screens/monitor-test-results";
@@ -13,7 +14,7 @@ function openGenerator(monitor: 1 | 2) {
   store.getState().setConfigValue("simulation.integralMonitorBypass", true);
   store.getState().advanceMonitorTime(120);
   store.getState().openScreen("monitor-test-results", [`Monitor ${monitor}`, "Test Results"], "Test Results");
-  const view = render(<MonitorTestResults />);
+  const view = render(<MonitorTestResults />, { wrapper: TrainingOutlet });
   fireEvent.click(screen.getByRole("tab", { name: "Test Generator" }));
   return { store, ...view };
 }
@@ -53,6 +54,7 @@ describe("1150A unsupported Test Generator measurement disclosure", () => {
     expect(control).toHaveAttribute("data-vor-effect", "stored-only");
     const disclosure = screen.getByRole("note", { name: "Unsupported Test Generator measurements" });
     expect(disclosure).toBeVisible();
+    expect(disclosure.closest(".pmdt-monitor-test-results")).toBeNull();
     expect(disclosure).toHaveTextContent(/Chỉ lưu cấu hình/);
     expect(disclosure).toHaveTextContent(/không phải số đo/);
     const applied = () => document.querySelector(`[data-vor-field-id="testGeneratorApplied.mon${monitor}.identStatus"]`);
@@ -68,13 +70,13 @@ describe("1150A unsupported Test Generator measurement disclosure", () => {
     expect(store.getState().derived.monitors).toEqual(before.derived.monitors);
     expect(store.getState().derived.effectiveTransmitters).toEqual(before.derived.effectiveTransmitters);
     const results = screen.getByRole("group", { name: "Test Results" });
-    expect(within(results).getAllByRole("row")).toHaveLength(5);
-    expect(Array.from(results.querySelectorAll("td[data-vor-field-id]")).map(cell => cell.textContent)).toEqual(["359.97", "30.0", "30.1", "15.97", "9.4"]);
+    expect(within(results).getAllByRole("row")).toHaveLength(4);
+    expect(Array.from(results.querySelectorAll("td[data-vor-field-id]")).map(cell => cell.textContent)).toEqual(["359.97", "30.0", "30.1", "15.97"]);
     expect(dvorConfigFieldCatalog.filter(field => field.id.startsWith(`monitor.testGeneratorCalibration.mon${monitor}.`))).toHaveLength(5);
     expect(dvorConfigFieldCatalog.some(field => /^monitor\.testGenerator(?:Calibration)?\..*(?:[Pp]ower|[Ff]requencyError)/.test(field.id))).toBe(false);
     unmount();
     act(() => store.getState().openScreen("monitor-test-results", [`Monitor ${monitor === 1 ? 2 : 1}`, "Test Results"], "Test Results"));
-    render(<MonitorTestResults />);
+    render(<MonitorTestResults />, { wrapper: TrainingOutlet });
     fireEvent.click(screen.getByRole("tab", { name: "Test Generator" }));
     expect(screen.getByRole("combobox", { name: "Ident Control setup" })).toHaveValue("No Ident");
     expect(document.querySelector(`[data-vor-field-id="testGeneratorApplied.mon${monitor === 1 ? 2 : 1}.identStatus"]`)).toHaveTextContent("No Ident");

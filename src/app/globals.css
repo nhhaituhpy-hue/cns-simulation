@@ -6,6 +6,7 @@
 @import "../styles/dvor1150-pmdt.css";
 @import "../styles/selex-scenario-parameters.css";
 @import "../styles/adsb-simulator.css";
+@import "../styles/dvor1150a-rms-station.css";
 
 :root {
   --terminal-bg: #000000;

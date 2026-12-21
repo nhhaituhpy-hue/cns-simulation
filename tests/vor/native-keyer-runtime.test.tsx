@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, cleanup } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { buildDvor1150aSnapshot, createDefaultDvor1150aConfig, createDefaultDvor1150aScenarioDefinition } from "@/lib/dvor1150a";
 import { TxConfigNominal } from "@/components/vor/screens/tx-config-nominal";
-import { TxDataMain } from "@/components/vor/screens/tx-data-main";
+import { KeyerObservations } from "@/components/vor/keyer-observations";
 import { useVorPmdtStore } from "@/stores/vor-pmdt-store";
 import type { DvorKeyerObservations } from "@/lib/dvor1150a/config-types";
 import { extractDvor1150aConfig, parseDvor1150aConfig } from "@/lib/simulator-config/dvor-1150a";
@@ -39,7 +39,7 @@ describe("native keyer explicit runtime observation", () => {
       externalSignal: { state: "present", level: "high/open", decodedIdentCode: "AB12" },
     })).toBe(true); });
     const before = store.getState();
-    render(<><TxConfigNominal /><TxDataMain /></>);
+    render(<><TxConfigNominal /><KeyerObservations /></>);
     fireEvent.click(screen.getByRole("radio", { name: "External Keying" }));
     fireEvent.change(screen.getByLabelText("Keyer Input Level"), { target: { value: "Active High/Open" } });
     expect(store.getState().config).toBe(before.config);
@@ -55,7 +55,7 @@ describe("native keyer explicit runtime observation", () => {
   it("offers explicit production instructor stimulus controls but never student controls", () => {
     const store = useVorPmdtStore;
     store.getState().setScenarioAuthoringEnabled(true);
-    render(<TxDataMain />);
+    render(<KeyerObservations />);
     const signal = screen.getByLabelText("TX1 observed external signal");
     fireEvent.change(signal, { target: { value: "present" } });
     expect(store.getState().keyerObservations?.tx1?.externalSignal).toEqual({ state: "present", level: "high/open" });
@@ -92,7 +92,7 @@ describe("native keyer explicit runtime observation", () => {
     store.getState().setScenarioAuthoringEnabled(true);
     expect(store.getState().setKeyerObservation("tx1", observation)).toBe(true);
     const before = store.getState();
-    render(<><TxConfigNominal /><TxDataMain /></>);
+    render(<><TxConfigNominal /><KeyerObservations /></>);
     const control = label === "External Keying" ? screen.getByRole("radio", { name: label }) : screen.getByLabelText(label);
     if (typeof value === "boolean" || label === "External Keying") fireEvent.click(control);
     else fireEvent.change(control, { target: { value } });
@@ -135,7 +135,7 @@ describe("native keyer explicit runtime observation", () => {
       expect(store.getState().derived.keyers.tx1.shutdownRequested).toBe(true);
       expect(store.getState().derived.keyers.tx2.restartRequested).toBe(true);
       const before = store.getState();
-      render(<TxDataMain />);
+      render(<KeyerObservations />);
       const seen: { observations: DvorKeyerObservations | undefined; tx1Shutdown: boolean; tx2Restart: boolean }[] = [];
       const unsubscribe = store.subscribe(state => seen.push({
         observations: state.keyerObservations,
@@ -230,7 +230,7 @@ describe("native keyer explicit runtime observation", () => {
     store.getState().setConfigValue("simulation.local", true);
     store.getState().setConfigValue("simulation.integralMonitorBypass", true);
     const before = store.getState();
-    render(<><TxConfigNominal /><TxDataMain /></>);
+    render(<><TxConfigNominal /><KeyerObservations /></>);
     const field = role === "main" ? "mainIdentCode" : "standbyIdentCode";
     fireEvent.change(screen.getByLabelText(`txConfigNominal.ident.${field}`), { target: { value: role === "main" ? "AB12" : "Different Ident" } });
     expect(store.getState().config).toBe(before.config);

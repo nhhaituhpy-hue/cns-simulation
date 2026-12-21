@@ -67,6 +67,7 @@ export type VorViewId =
   | "tx-status-2"
   | "tx-config-nominal"
   | "tx-config-offsets"
+  | "tx-config-integral"
   | "diagnostics-power-up"
   | "diagnostics-fault-isolation"
   | "disabled";

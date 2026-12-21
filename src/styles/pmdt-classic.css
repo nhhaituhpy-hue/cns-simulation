@@ -2139,7 +2139,11 @@
 }
 
 .pmdt-sideband-limit-cell > span:first-child {
+  display: inline-block;
+  max-width: calc(100% - 66px);
   margin-right: 4px;
+  vertical-align: middle;
+  white-space: normal;
 }
 
 .pmdt-sideband-limit-cell .pmdt-alarm-value input {
@@ -2579,6 +2583,7 @@
   align-items: flex-start;
   justify-content: space-between;
   width: 694px;
+  gap: 8px;
 }
 
 .pmdt-ground-check-header button,
@@ -2599,24 +2604,17 @@
 }
 
 .pmdt-ground-status {
-  width: 694px;
+  flex: 1;
+  text-align: center;
   margin: 6px 0 0;
-  line-height: 1.4;
-}
-
-.pmdt-ground-note {
-  width: 694px;
-  margin: 8px 0 0;
-  color: #404040;
-  font-style: italic;
   line-height: 1.4;
 }
 
 .pmdt-ground-check-top {
   display: grid;
   width: 694px;
-  grid-template-columns: 132px 347px 158px;
-  gap: 27px;
+  grid-template-columns: 154px 304px 202px;
+  gap: 17px;
   align-items: start;
 }
 
@@ -2665,12 +2663,23 @@
 
 .pmdt-ground-table-panel:nth-child(1) th:first-child,
 .pmdt-ground-table-panel:nth-child(1) td:first-child {
-  width: 55%;
+  width: 56%;
+}
+
+.pmdt-ground-table-panel tfoot td:first-child .pmdt-ground-readout {
+  padding-inline: 0;
+  border: 0;
+  background: transparent !important;
+  text-align: left;
+}
+
+.pmdt-ground-table-panel:nth-child(1) th:last-child {
+  width: 16px;
 }
 
 .pmdt-ground-table-panel:nth-child(2) th:first-child,
 .pmdt-ground-table-panel:nth-child(2) td:first-child {
-  width: 46%;
+  width: 37%;
   text-align: left;
 }
 
@@ -2695,10 +2704,24 @@
   margin: 0;
 }
 
-.pmdt-ground-options button {
-  position: absolute;
-  top: 7px;
-  right: 5px;
+.pmdt-ground-check-top .pmdt-ground-options {
+  grid-template-columns: 1fr auto;
+  column-gap: 5px;
+  row-gap: 3px;
+}
+
+.pmdt-ground-check-top .pmdt-ground-options label {
+  grid-column: 1;
+}
+
+.pmdt-ground-check-top .pmdt-ground-options label:last-of-type {
+  grid-column: 2;
+  grid-row: 4;
+}
+
+.pmdt-ground-check-top .pmdt-ground-options button {
+  grid-column: 2;
+  grid-row: 1;
 }
 
 .pmdt-ground-graph {
@@ -2751,7 +2774,7 @@
 
 .pmdt-ground-source {
   display: grid;
-  width: 134px;
+  width: 154px;
   grid-template-columns: 64px 1fr;
   align-items: center;
   margin-top: 5px;
@@ -3439,15 +3462,6 @@
 .pmdt-offset-value input:focus {
   outline: 1px dotted #000;
   outline-offset: -2px;
-}
-
-.pmdt-offset-empty {
-  display: inline-block;
-  width: 62px;
-  height: 20px;
-  border: 1px inset #fff;
-  background: #f7f7f7;
-  vertical-align: middle;
 }
 
 .pmdt-offset-unit {
@@ -5054,7 +5068,7 @@
 .pmdt-classic-window .pmdt-monitor-all-integral thead th time {
   top: 2px;
   left: 50%;
-  width: 102px;
+  width: 128px;
   box-sizing: border-box;
   margin: 0;
   padding: 3px 5px;
@@ -5124,13 +5138,13 @@
 }
 
 .pmdt-classic-window .pmdt-monitor-integral-table {
-  width: 710px;
+  width: 100%;
   max-width: none;
 }
 
-.pmdt-classic-window .pmdt-monitor-integral-col-label { width: 129px; }
+.pmdt-classic-window .pmdt-monitor-integral-col-label { width: 143px; }
 .pmdt-classic-window .pmdt-monitor-integral-col-range { width: 84px; }
-.pmdt-classic-window .pmdt-monitor-integral-col-data { width: 188px; }
+.pmdt-classic-window .pmdt-monitor-integral-col-data { width: auto; }
 .pmdt-classic-window .pmdt-monitor-integral-col-unit { width: 57px; }
 
 .pmdt-classic-window .pmdt-monitor-integral-table .pmdt-monitor-value-cell {
@@ -5292,8 +5306,24 @@
   height: 27px;
 }
 
+.pmdt-classic-window .pmdt-alarm-limit-table thead th:first-child {
+  width: 145px;
+}
+
+.pmdt-classic-window .pmdt-alarm-limit-table thead th:last-child {
+  width: 48px;
+}
+
+.pmdt-classic-window .pmdt-monitor-antennas thead th:first-child {
+  width: 175px;
+}
+
+.pmdt-classic-window .pmdt-monitor-antennas thead th:last-child {
+  width: 40px;
+}
+
 .pmdt-classic-window .pmdt-alarm-limit-table {
-  width: 626px;
+  width: 690px;
 }
 
 .pmdt-classic-window .pmdt-alarm-limit-table th,
@@ -5303,7 +5333,7 @@
 }
 
 .pmdt-classic-window .pmdt-alarm-limits-bottom {
-  width: 650px;
+  width: 690px;
   grid-template-columns: 267px 1fr;
   gap: 9px;
   margin-top: 19px;
@@ -5818,7 +5848,7 @@
 
 .pmdt-classic-window .pmdt-monitor-test-generator select {
   box-sizing: border-box;
-  width: 128px;
+  width: 100%;
   height: 20px;
   padding: 1px 3px;
   border: 1px inset #fff;
@@ -5841,7 +5871,7 @@
 }
 
 .pmdt-classic-window .pmdt-monitor-test-generator fieldset:nth-child(2) table td:last-child {
-  width: 20px;
+  width: 40px;
 }
 
 /* The Logs and Configuration tab strips occupy the same 28 px band as the
@@ -6646,8 +6676,12 @@
   color: #000 !important;
 }
 
+.pmdt-classic-window .pmdt-tx-data-panel:last-child {
+  margin-bottom: 0;
+}
+
 .pmdt-classic-window .pmdt-tx-data-panel:nth-of-type(1) {
-  margin-bottom: 6px;
+  margin-bottom: 18px;
 }
 
 .pmdt-classic-window .pmdt-tx-data-panel .pmdt-tx-dual-table {
@@ -6704,7 +6738,7 @@
 
 .pmdt-classic-window .pmdt-tx-data-panel .pmdt-tx-dual-table tbody th,
 .pmdt-classic-window .pmdt-tx-data-panel .pmdt-tx-dual-table tbody td {
-  height: 24px;
+  height: 23px;
   box-sizing: border-box;
   padding-top: 1px !important;
   padding-bottom: 1px !important;
@@ -6937,3 +6971,40 @@
   outline: 1px dotted #000;
   outline-offset: 1px;
 }
+
+/* Training readbacks are siblings of the device, not rows in the PMDT. */
+.dvor1150a-training-extra:not(:empty) {
+  width: min(900px, 100vw);
+  padding: 8px 12px;
+  background: #edf4fb;
+  color: #173451;
+  font: 12px/1.5 var(--font-app-sans, sans-serif);
+  overflow-wrap: anywhere;
+}
+.dvor1150a-training-extra summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.dvor1150a-training-extra :is(dl, fieldset) {
+  display: flex;
+  gap: 6px 16px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.dvor1150a-training-extra :is(dt, dd) {
+  display: inline;
+}
+.dvor1150a-training-extra dd::before { content: ": "; }
+.dvor1150a-training-extra :is(th, td) {
+  padding: 2px 6px;
+  text-align: left;
+  border: 1px solid #b2c5d8;
+}
+.dvor1150a-training-extra :is(input, select) {
+  display: block;
+  background: white;
+  color: #132a44;
+  border: 1px solid #879ab0;
+  padding: 3px;
+}
+.dvor1150a-training-extra table { table-layout: fixed; width: 100%; }
