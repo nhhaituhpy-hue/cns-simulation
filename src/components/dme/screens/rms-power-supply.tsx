@@ -89,8 +89,6 @@ export function RmsPowerSupply() {
       <div className="dme-pmdt-bcps-status">
         <div><span>BCPS 1 Comm Fault</span><DmeIndicator color={resolveDmeStatus(bcps1Fault ? "red" : "green", "bcpsCommFaults.bcps1", overrides)} /></div>
         <div><span>BCPS 2 Comm Fault</span><DmeIndicator color={resolveDmeStatus(bcps2Fault ? "red" : "green", "bcpsCommFaults.bcps2", overrides)} /></div>
-        <div><span>BCPS 1 Charger</span><DmeIndicator color={data.bcpsChargerEnabled.bcps1 ? "green" : "gray"} /></div>
-        <div><span>BCPS 2 Charger</span><DmeIndicator color={data.bcpsChargerEnabled.bcps2 ? "green" : "gray"} /></div>
       </div>
     </div>
   );

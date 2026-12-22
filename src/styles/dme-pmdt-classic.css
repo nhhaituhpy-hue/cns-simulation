@@ -3597,3 +3597,78 @@
     justify-content: flex-start;
   }
 }
+
+
+/* Training readbacks live beside the device window, never inside the PMDT. */
+.dme-pmdt-page .dme1119a-training-extra:not(:empty) {
+  width: min(900px, 100vw);
+  padding: 8px 12px;
+  background: #edf4fb;
+  color: #173451;
+  font: 12px/1.5 var(--font-app-sans, sans-serif);
+  overflow-wrap: anywhere;
+}
+.dme-pmdt-page .dme1119a-training-extra :is(th, td) {
+  padding: 2px 6px;
+  text-align: left;
+  border: 1px solid #b2c5d8;
+}
+.dme-pmdt-page .dme1119a-training-extra table { table-layout: fixed; width: 100%; }
+
+
+/* Station-screen alignment fixes (DME 1119A review) */
+.dme-pmdt-station-frequency {
+  grid-template-columns: 146px 1fr !important;
+}
+.dme-pmdt-station-frequency > span {
+  white-space: nowrap;
+  padding: 4px 4px;
+}
+.dme-pmdt-window .pmdt-diagnostics-power-table thead th {
+  white-space: nowrap;
+}
+.dme-pmdt-calibration-status button {
+  grid-column: 1 / -1;
+  min-height: 22px;
+  margin-top: 4px;
+}
+.dme-pmdt-special-tx-alerts {
+  display: grid;
+  grid-template-columns: 1fr 30px 30px;
+  align-items: center;
+  gap: 2px 4px;
+}
+.dme-pmdt-special-tx-alerts strong {
+  text-align: center;
+}
+.dme1119a-training-extra .dme1119a-training-note,
+.dme1119a-training-extra .dme1119a-training-hint {
+  margin: 0 0 6px;
+}
+.dme1119a-training-extra .dme1119a-training-readback {
+  margin: 0;
+  border: 1px solid #b2c5d8;
+  padding: 4px 8px;
+}
+.dme-pmdt-page .pmdt-selex-logo-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 250px;
+  padding: 14px 18px 10px;
+  border: 2px solid #2b5fa8;
+  background: #fff;
+}
+.dme-pmdt-page .pmdt-selex-logo-mark {
+  width: 64px;
+  height: 40px;
+}
+.dme-pmdt-page .pmdt-selex-logo-word {
+  color: #6b7280;
+  font: 700 20px Arial, sans-serif;
+}
+.dme-pmdt-page .pmdt-selex-logo-tag {
+  color: #4b5563;
+  font: 11px Arial, sans-serif;
+}

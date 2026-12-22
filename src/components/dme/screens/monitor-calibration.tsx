@@ -11,6 +11,7 @@ import {
 } from "@/lib/dme1119a";
 import { PmdtToolbar } from "../pmdt-toolbar";
 import { DmeIndicator, ScreenTabs } from "./screen-primitives";
+import { TrainingContent } from "../training-outlet";
 
 /**
  * Draft-bound numeric input for the calibration settings. Unlike the
@@ -93,6 +94,8 @@ export function MonitorCalibration({ monitorNumber }: { monitorNumber: 1 | 2 }) 
   const runState = useDmePmdtStore((state) => state.selfCalibrationRuns[monitorNumber === 1 ? "monitor1" : "monitor2"]);
   const lastRunAt = useDmePmdtStore((state) => state.lastSelfCalibrationAt[monitorNumber === 1 ? "monitor1" : "monitor2"]);
   const savedSnapshot = useDmePmdtStore((state) => state.savedCalibrationSnapshot);
+  const calibrationDisabled = useDmePmdtStore((state) => state.calibrationParametersDisabled[monitorNumber === 1 ? "monitor1" : "monitor2"]);
+  const disableCalibrationParameters = useDmePmdtStore((state) => state.disableCalibrationParameters);
   const startSelfCalibration = useDmePmdtStore((state) => state.startSelfCalibration);
   const stopSelfCalibration = useDmePmdtStore((state) => state.stopSelfCalibration);
   const saveCalibrationSnapshot = useDmePmdtStore((state) => state.saveCalibrationSnapshot);
@@ -156,24 +159,26 @@ export function MonitorCalibration({ monitorNumber }: { monitorNumber: 1 | 2 }) 
                 <small>dB</small>
               </label>
             </fieldset>
-            <fieldset className="dme-pmdt-calibration-data">
-              <legend>Calibration Data</legend>
-              <table className="dme-pmdt-calibration-table">
-                <thead><tr><th>Parameter</th><th>Baseline</th><th>Actual</th><th>Offset</th><th>Scale</th><th /></tr></thead>
-                <tbody>
-                  {calibrationRows.map((row) => (
-                    <tr key={row.parameter}>
-                      <th scope="row">{row.parameter}</th>
-                      <td>{row.baseline}</td>
-                      <td>{row.actual}</td>
-                      <td>{row.offset}</td>
-                      <td>{row.scale}</td>
-                      <td>{row.unit}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </fieldset>
+            <TrainingContent>
+              <fieldset className="dme1119a-training-readback">
+                <legend>Calibration Data</legend>
+                <table>
+                  <thead><tr><th>Parameter</th><th>Baseline</th><th>Actual</th><th>Offset</th><th>Scale</th><th /></tr></thead>
+                  <tbody>
+                    {calibrationRows.map((row) => (
+                      <tr key={row.parameter}>
+                        <th scope="row">{row.parameter}</th>
+                        <td>{row.baseline}</td>
+                        <td>{row.actual}</td>
+                        <td>{row.offset}</td>
+                        <td>{row.scale}</td>
+                        <td>{row.unit}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </fieldset>
+            </TrainingContent>
             <fieldset className="dme-pmdt-self-calibration">
               <legend>Self-Calibrated Parameters</legend>
               <button
@@ -206,13 +211,14 @@ export function MonitorCalibration({ monitorNumber }: { monitorNumber: 1 | 2 }) 
           </div>
           <fieldset className="dme-pmdt-calibration-status">
             <legend>Status</legend>
-            <DmeIndicator color={runState.running ? "yellow" : "green"} />
-            <span>{runState.running ? "Self calibration in progress" : "Calibration parameters applied"}</span>
+            <DmeIndicator color={runState.running || calibrationDisabled ? "yellow" : "green"} />
+            <span>{runState.running ? "Self calibration in progress" : calibrationDisabled ? "Calibration parameters disabled" : "Calibration parameters applied"}</span>
+            <button type="button" disabled={!canOperate || calibrationDisabled} onClick={() => disableCalibrationParameters(monitorNumber)}>Disable Calibration Parameters</button>
           </fieldset>
           <div className="dme-pmdt-calibration-file-actions">
             <button type="button" disabled={!savedSnapshot || !canOperate} onClick={() => loadCalibrationSnapshot()}>Load...</button>
             <button type="button" onClick={saveCalibration}>Save...</button>
-            {!savedSnapshot ? <p>Chưa có bản lưu hiệu chuẩn trong phiên này — hãy bấm Save... trước khi Load...</p> : null}
+            {!savedSnapshot ? <TrainingContent><p className="dme1119a-training-hint">Chưa có bản lưu hiệu chuẩn trong phiên này — hãy bấm Save... trước khi Load...</p></TrainingContent> : null}
           </div>
         </div>
       </div>

@@ -45,7 +45,6 @@ export function PmdtSidebar() {
   const mode = useDmePmdtStore((state) => state.mode);
   const securityLevel = useDmePmdtStore((state) => state.securityLevel);
   const loginDialogOpen = useDmePmdtStore((state) => state.loginDialogOpen);
-  const needBackup = useDmePmdtStore((state) => state.needBackup);
   const overrides = useDmePmdtStore((state) => state.overrides);
   const studentFieldStates = useDmePmdtStore((state) => state.studentFieldStates);
   const interactWithSidebar = useDmePmdtStore((state) => state.interactWithSidebar);
@@ -92,11 +91,6 @@ export function PmdtSidebar() {
   const alert = resolveDmeField(data.alert, "alert", overrides);
   const alertStatus = resolveDmeStatus(alert ? "yellow" : "gray", "alert", overrides);
   const local = interactiveState("local", data.local, "yellow");
-  // Raw installed-monitor rows announce alarms even if voting/Bypass keeps
-  // the relay from acting. Unavailable rows are gray, not alarms.
-  const monitorAlarm = [...data.integralData, ...data.standbyData].some((row) =>
-    row.mon1Status === "alarm" || row.mon2Status === "alarm" || row.mon1Status === "red" || row.mon2Status === "red");
-
   return (
     <aside className="pmdt-sidebar dme-pmdt-sidebar">
       <section aria-label="Connection" className="pmdt-sidebar-section">
@@ -106,14 +100,7 @@ export function PmdtSidebar() {
         >
           {loginDialogOpen ? "" : connected ? "Connected" : "Disconnected"}
         </span>
-        <div
-          className={`pmdt-sidebar-spacer ${!loginDialogOpen && (monitorAlarm || needBackup) ? "pmdt-sidebar-spacer--backup" : !loginDialogOpen && data.local ? "pmdt-sidebar-spacer--local" : ""}`}
-          aria-live="polite"
-          title={monitorAlarm ? "Monitor Alarm" : needBackup ? "Configuration đã Apply nhưng chưa Config Backup" : data.local ? "Hệ thống đang ở Local mode" : undefined}
-        >
-          {!loginDialogOpen && data.local && !needBackup && !monitorAlarm ? <span className="pmdt-sidebar-warning-item pmdt-sidebar-warning-item--local">LOCAL</span> : null}
-          {!loginDialogOpen && (monitorAlarm || needBackup) ? <span className="pmdt-sidebar-warning-item pmdt-sidebar-warning-item--backup">{monitorAlarm ? "Alarm" : "Need Backup"}</span> : null}
-        </div>
+        <div className="pmdt-sidebar-spacer" aria-hidden="true" />
         <div className="mt-2 grid grid-cols-2 gap-1">
           <span {...dmeFieldMetadata("alert", "Alert", alert, alertStatus)} className="pmdt-sidebar-state">
             <span aria-hidden className={`pmdt-state-lamp ${indicatorClasses[loginDialogOpen ? "gray" : alertStatus]}`} />

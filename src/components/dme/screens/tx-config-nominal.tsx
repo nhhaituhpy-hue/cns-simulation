@@ -123,7 +123,6 @@ export function TxConfigNominal() {
           <CheckField fieldId="txConfigNominal.operation.squitterEnabled" label="Squitter Enabled" />
           <CheckField fieldId="txConfigNominal.operation.sdesEnabled" label="SDES Enabled" />
           <CheckField fieldId="txConfigNominal.operation.ldesEnabled" label="LDES Enabled" />
-          <CheckField fieldId="txConfigNominal.operation.equalizationPulsesEnabled" label="Equalization Pulses Enabled" />
         </PmdtPanel>
 
         <PmdtPanel title="Ident" className="dme-pmdt-tx-ident">

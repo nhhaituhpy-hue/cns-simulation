@@ -1,6 +1,7 @@
 "use client";
 
 import { PmdtToolbar } from "../pmdt-toolbar";
+import { TrainingContent } from "../training-outlet";
 import { DME_DIAGNOSTIC_DURATIONS_SECONDS } from "@/lib/dme1119a";
 import { useDmePmdtStore } from "@/stores/dme-pmdt-store";
 
@@ -77,9 +78,9 @@ function FaultIsolation() {
       </table>
       <div className="pmdt-diagnostics-fault-results">
         <span>Fault Isolation Results</span>
-        <div className="pmdt-diagnostics-results-box" role="status">{diagnosticState.completed ? diagnosticState.result ?? "NO FAULT FOUND" : diagnosticsOutcome ? diagnosticsOutcome.result : diagnosticsRunState ? `Diagnostics running… ${Math.floor(diagnosticsRunState.elapsedSeconds)} / ${DME_DIAGNOSTIC_DURATIONS_SECONDS[diagnosticsRunState.mode]} s` : "Run a diagnostic to populate the result."}</div>
+        <div className="pmdt-diagnostics-results-box" role="status">{diagnosticState.completed ? diagnosticState.result ?? "NO FAULT FOUND" : diagnosticsOutcome ? diagnosticsOutcome.result : diagnosticsRunState ? `Diagnostics running… ${Math.floor(diagnosticsRunState.elapsedSeconds)} / ${DME_DIAGNOSTIC_DURATIONS_SECONDS[diagnosticsRunState.mode]} s` : null}</div>
       </div>
-      <p className="pmdt-diagnostics-model-note">Lưu ý: kết quả Diagnostics ở bản huấn luyện là mô hình mô phỏng suy ra từ trạng thái thiết bị hiện tại, không phải kết quả BITE thật của thiết bị.</p>
+      <TrainingContent><p className="pmdt-diagnostics-model-note" role="note">Lưu ý: kết quả Diagnostics ở bản huấn luyện là mô hình mô phỏng suy ra từ trạng thái thiết bị hiện tại, không phải kết quả BITE thật của thiết bị.</p></TrainingContent>
       {canFull ? <p className="pmdt-diagnostics-notam-warning">Full Diagnostics changes the radiated signal. Issue a NOTAM before running this test.</p> : null}
       <div className="pmdt-diagnostics-fault-actions">
         <button type="button" disabled={!canFull || diagnosticsRunning} onClick={() => runDiagnostics("full")}>Run Full<br />Diagnostics</button>

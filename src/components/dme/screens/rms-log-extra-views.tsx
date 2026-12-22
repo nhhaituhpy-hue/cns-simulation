@@ -122,14 +122,12 @@ export function RmsParameterChange() {
     <div className="dme-pmdt-log-scroll">
       <table className="dme-pmdt-log-table">
         <caption className="sr-only">Parameter change activity log</caption>
-        <thead><tr><th>Time Tag</th><th>User Name</th><th>File</th><th>Parameter</th><th>State</th></tr></thead>
+        <thead><tr><th>Time Tag</th><th>User Name</th><th>File</th></tr></thead>
         <tbody>{rows.map((row) => (
           <tr key={row.id}>
             <td>{row.timeTag}</td>
             <td>{row.userName}</td>
             <td>{row.file}</td>
-            <td>{row.parameter}</td>
-            <td>{row.state === "normal" ? "Normal" : row.state === "warning" ? "Alert Low" : "Alarm"}</td>
           </tr>
         ))}</tbody>
       </table>

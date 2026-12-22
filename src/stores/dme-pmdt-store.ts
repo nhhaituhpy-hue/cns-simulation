@@ -173,9 +173,10 @@ export interface DmePmdtStoreState {
   /** Stage 2 maintenance lifecycles (G03/G04/G05); session-only state. */
   selfCalibrationRuns: Record<"monitor1" | "monitor2", { running: boolean; elapsedSeconds: number }>;
   lastSelfCalibrationAt: Record<"monitor1" | "monitor2", string | null>;
+  calibrationParametersDisabled: Record<"monitor1" | "monitor2", boolean>;
   savedCalibrationSnapshot: { monitor1: DmeMonitorCalibrationSettings; monitor2: DmeMonitorCalibrationSettings } | null;
   specialTestParameters: { monitor1: DmeSpecialTestParameters; monitor2: DmeSpecialTestParameters };
-  specialTestSelection: "monitor1" | "monitor2" | "both";
+  specialTestSelection: "normal" | "monitor1" | "monitor2" | "both";
   specialTestRun: { targets: readonly (1 | 2)[]; elapsedSeconds: number } | null;
   measuredDecoderResults: { monitor1: DmeMeasuredDecoderResults; monitor2: DmeMeasuredDecoderResults };
   diagnosticsRunState: { mode: "full" | "on-air"; elapsedSeconds: number; startedAtMs: number } | null;
@@ -281,9 +282,10 @@ export interface DmePmdtStoreActions {
   setSpecialTestRunning: (running: boolean) => boolean;
   startSelfCalibration: (monitor: 1 | 2) => boolean;
   stopSelfCalibration: (monitor: 1 | 2) => void;
+  disableCalibrationParameters: (monitor: 1 | 2) => boolean;
   saveCalibrationSnapshot: () => void;
   loadCalibrationSnapshot: () => boolean;
-  setSpecialTestSelection: (selection: "monitor1" | "monitor2" | "both") => void;
+  setSpecialTestSelection: (selection: "normal" | "monitor1" | "monitor2" | "both") => void;
   setSpecialTestParameter: (monitor: 1 | 2, key: keyof DmeSpecialTestParameters, value: number | boolean | string | null) => void;
   resetSpecialTestParameters: () => void;
   startSpecialTests: () => boolean;
@@ -414,6 +416,7 @@ export function createDefaultDmeSpecialTestParameters(): DmeSpecialTestParameter
     recoveryPulseLevelDb: 0,
     cwModeEnabled: false,
     sensitivityTestEnabled: false,
+    cwFloorEnabled: false,
     cwFloorDb: -10.0,
     decoderTestsEnabled: false,
   };
@@ -467,12 +470,13 @@ function initialState(sessionStartTimestamp: string): DmePmdtStoreState {
       monitor2: { running: false, elapsedSeconds: 0 },
     },
     lastSelfCalibrationAt: { monitor1: null, monitor2: null },
+    calibrationParametersDisabled: { monitor1: false, monitor2: false },
     savedCalibrationSnapshot: null,
     specialTestParameters: {
       monitor1: createDefaultDmeSpecialTestParameters(),
       monitor2: createDefaultDmeSpecialTestParameters(),
     },
-    specialTestSelection: "monitor1",
+    specialTestSelection: "normal",
     specialTestRun: null,
     measuredDecoderResults: baselineMeasuredDecoderResults(data, sessionStartTimestamp),
     diagnosticsRunState: null,
@@ -1122,6 +1126,7 @@ export function createDmePmdtStore(
           monitor1: { running: false, elapsedSeconds: 0 },
           monitor2: { running: false, elapsedSeconds: 0 },
         },
+        calibrationParametersDisabled: { monitor1: false, monitor2: false },
         identShutdownLatched: false,
         data,
         configDraft: structuredClone(data),
@@ -1411,6 +1416,7 @@ export function createDmePmdtStore(
           scenarioParametersOpen: false,
           scenarioAuthoringEnabled: false,
           scenarioDraft: createDefaultDme1119aScenarioDefinition(),
+          calibrationParametersDisabled: { monitor1: false, monitor2: false },
           diagnosticsRunning: false, diagnosticsMode: null, diagnosticsRunState: null,
           scenario: { active: false, definition: null, startedAt: null },
           aboutDialogOpen: false,
@@ -1679,6 +1685,7 @@ export function createDmePmdtStore(
             monitor1: { running: false, elapsedSeconds: 0 },
             monitor2: { running: false, elapsedSeconds: 0 },
           },
+          calibrationParametersDisabled: { monitor1: false, monitor2: false },
           specialTestRunning: false,
           specialTestRun: null,
           diagnosticsRunning: false,
@@ -2339,6 +2346,17 @@ export function createDmePmdtStore(
         });
       },
 
+      disableCalibrationParameters: (monitor) => {
+        const state = get();
+        if (state.securityLevel < 3 || state.loginDialogOpen || !state.data.local) return false;
+        const key = monitor === 1 ? "monitor1" : "monitor2";
+        set({
+          calibrationParametersDisabled: { ...state.calibrationParametersDisabled, [key]: true },
+          lastCommand: `Monitor ${monitor} Disable Calibration Parameters`,
+        });
+        return true;
+      },
+
       saveCalibrationSnapshot: () => {
         const state = get();
         set({
@@ -2397,9 +2415,9 @@ export function createDmePmdtStore(
         if (state.specialTestRun) return false;
         const targets: readonly (1 | 2)[] = state.specialTestSelection === "both"
           ? [1, 2]
-          : state.specialTestSelection === "monitor1"
-            ? [1]
-            : [2];
+          : state.specialTestSelection === "monitor2"
+            ? [2]
+            : [1];
         set({
           specialTestRun: { targets, elapsedSeconds: 0 },
           specialTestRunning: true,

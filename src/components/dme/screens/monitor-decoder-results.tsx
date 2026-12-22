@@ -68,14 +68,15 @@ function ThreeColumnResults({
 
 function AlarmLimitResults({ monitorNumber }: { monitorNumber: 1 | 2 }) {
   const alarmLimits = useDmePmdtStore((state) => state.data.alarmLimits);
-  const rows = alarmLimits.map((limit) => {
+  // Station Test Results >> Alarm Limits lists the eight alarm parameters; VSWR stays a Monitor Configuration limit.
+  const rows = alarmLimits.filter((limit) => limit.parameter !== "VSWR").map((limit) => {
     const targets = deriveIntegrityTestTargets(limit);
     const offsetBased = limit.parameter === "Delay" || limit.parameter === "Spacing";
     const absolute = (value: number | null) => value === null ? "" : (offsetBased ? limit.nominal + value : value).toFixed(2);
     const lower = limit.alarmLow === null ? "" : absolute(limit.alarmLow);
     const high = limit.alarmHigh === null ? "" : absolute(limit.alarmHigh);
     return [
-      limit.parameter,
+      limit.parameter === "Tx Frequency Error" ? "Tx Freq Error" : limit.parameter === "Rx Frequency Error" ? "Rx Freq Error" : limit.parameter,
       targets.lowLow === null ? "" : targets.lowLow.toFixed(2),
       lower,
       targets.lowHigh === null ? "" : targets.lowHigh.toFixed(2),
@@ -137,7 +138,6 @@ function DecoderResults({ monitorNumber }: { monitorNumber: 1 | 2 }) {
           ))}
         </tbody>
       </table>
-      <p className="dme-pmdt-decoder-measured">Measured: {measured.measuredAt} (Monitors &gt;&gt; Special Tests)</p>
     </>
   );
 }

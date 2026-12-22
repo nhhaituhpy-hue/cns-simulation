@@ -100,7 +100,6 @@ function monitorItems(monitorNumber: 1 | 2): readonly DmeMenuItem[] {
 
 const rmsCommandItems: readonly DmeMenuItem[] = [
   { id: "rms-command-change-password", label: "Change Password...", enabled: true, action: "open-password-dialog" },
-  { id: "rms-command-set-time", label: "Set Time and Date", enabled: true, action: "rms-command" },
   {
     id: "rms-command-select-audio",
     label: "Select Audio",
@@ -144,8 +143,6 @@ const rmsCommandItems: readonly DmeMenuItem[] = [
   ] },
   { id: "rms-command-reset-intrusion", label: "Reset Intrusion Detector", enabled: true, action: "rms-command" },
   { id: "rms-command-reset-smoke", label: "Reset Smoke Detector", enabled: true, action: "rms-command" },
-  { id: "rms-command-reset-rms-cpu", label: "Reset RMS CPU", enabled: true, action: "rms-command" },
-  { id: "rms-command-reset-station-hardware", label: "Reset Station Hardware", enabled: true, action: "rms-command" },
   { id: "rms-command-enable-mode", label: "Enable Command Mode", enabled: true, action: "rms-command" },
   { id: "rms-command-disable-mode", label: "Disable Command Mode", enabled: true, action: "rms-command" },
 ];
@@ -202,7 +199,6 @@ export const dmeMenuStructure: readonly DmeMenuGroup[] = [
         // item stays disabled with this specific reason (not a generic stub).
         disabledReason: "PMDT Setup cấu hình cổng truyền thông của terminal thật; bản mô phỏng không có cổng vật lý để cấu hình",
       },
-      { id: "system-simulation-parameters", label: "Simulation Parameters...", enabled: true, action: "open-config" },
       { id: "system-print-setup", label: "Print Setup...", enabled: true, action: "open-print-setup" },
       { id: "system-exit", label: "Exit PMDT", enabled: true, action: "exit-pmdt" },
     ],

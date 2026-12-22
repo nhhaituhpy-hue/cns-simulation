@@ -20,6 +20,7 @@ import { PmdtTitleBar } from "./pmdt-title-bar";
 import { DmeConfigPanel } from "./dme-config-panel";
 import { Dme1119aScenarioParametersPanel } from "./dme-scenario-parameters";
 import { Dme1119aTrainingHud } from "./dme1119a-training-hud";
+import { TrainingOutlet } from "./training-outlet";
 import { Dme1119aHardwareStage } from "./dme1119a-hardware-stage";
 import { dmeAcceptedActionControlIds, evaluateDme1119aScenario } from "@/lib/dme1119a";
 import { AboutPmdtDialog } from "./about-pmdt-dialog";
@@ -291,6 +292,7 @@ export function PmdtLayout({
           {mode === "preview" && !practiceRequested ? <SimulatorToolbarBackButton /> : null}
           {/* Back would remount a source URL and reload it over the unsaved draft. */}
           {mode === "preview" && !requestedScenarioId && !examSnapshot ? diagramLink : null}
+          {mode === "preview" && !practiceRequested && !examSnapshot ? <button type="button" onClick={() => setConfigPanelOpen(true)}>Simulation Parameters</button> : null}
           {canAuthorScenario ? <button type="button" onClick={() => { setConfigPanelOpen(false); setScenarioParametersOpen(true); }}>Scenario Parameters</button> : null}
           {canAuthorScenario ? <span className="dme1119a-scenario-role-badge">EXAMINER</span> : null}
           {!practiceRequested ? <Dme1119aTrainingHud examinerView={canAuthorScenario} /> : null}
@@ -310,6 +312,7 @@ export function PmdtLayout({
             {scenarioStage === "pmdt" ? <button type="button" disabled={!scenarioEvaluation.pmdtComplete} onClick={() => setScenarioStage("hardware")}>Tiếp tục: Xác định phần cứng</button> : null}
           </div> : null}
         </nav> : null}
+        <TrainingOutlet>
         <section
         aria-label="DME PMDT Simulator"
         className={`pmdt-classic-window dme-pmdt-window ${
@@ -348,6 +351,7 @@ export function PmdtLayout({
         {mode === "preview" && !practiceRequested && !examSnapshot && simulatorId ? <SimulatorConfigPersistence simulatorId={simulatorId} /> : null}
         <DmeScenarioSessionPersistence />
         </section>
+        </TrainingOutlet>
       </div>
       {(!practiceRequested || practiceReady) && twoStageScenario && scenarioStage !== "pmdt" ? (
         <HardwareDialog onBack={() => setScenarioStage("pmdt")}>

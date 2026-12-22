@@ -111,6 +111,11 @@ function SectionBox({ title, children }: { title: string; children: React.ReactN
 
 function DmeConfigGeneralTab() {
   const data = useDmePmdtStore((state) => state.configDraft.rmsConfigGeneral);
+  const securityLevel = useDmePmdtStore((state) => state.securityLevel);
+  const loginDialogOpen = useDmePmdtStore((state) => state.loginDialogOpen);
+  const local = useDmePmdtStore((state) => state.data.local);
+  const setParameterValue = useDmePmdtStore((state) => state.setParameterValue);
+  const canEdit = securityLevel >= 3 && !loginDialogOpen && local;
 
   return (
     <div className="dme-pmdt-rms-config-general text-[11px]">
@@ -121,9 +126,23 @@ function DmeConfigGeneralTab() {
               <ConfigInput fieldId="rmsConfigGeneral.monitorIntegrityTestsEnabled" value={data.monitorIntegrityTestsEnabled} type="checkbox" />
               Monitor Integrity Tests Enabled
             </label>
-            <div className="flex items-center gap-4">
+            <div className="flex items-center gap-4" data-dme-field-id="rmsConfigGeneral.votingLogic">
               <span>Voting Logic:</span>
-              <ConfigInput fieldId="rmsConfigGeneral.votingLogic" value={data.votingLogic} className="min-w-20" />
+              {(["OR", "AND"] as const).map((option) => (
+                <label key={option} className="flex items-center gap-1.5">
+                  <input
+                    id={`dme-rms-voting-${option.toLowerCase()}`}
+                    name="rmsConfigGeneral.votingLogic"
+                    type="radio"
+                    value={option}
+                    checked={data.votingLogic === option}
+                    disabled={!canEdit}
+                    onChange={() => setParameterValue("rmsConfigGeneral.votingLogic", option)}
+                    className="accent-[#22c55e]"
+                  />
+                  {option}
+                </label>
+              ))}
             </div>
             <div className="flex items-center gap-2 mt-1">
               <span>Transfer:</span>
@@ -173,22 +192,22 @@ function DmeConfigGeneralTab() {
             <div className="grid grid-cols-[1.5fr_1fr] gap-2">
               <label className="flex items-center gap-1.5">
                 <ConfigInput fieldId="rmsConfigGeneral.smokeAlarmInstalled" value={data.smokeAlarmInstalled} type="checkbox" />
-                Smoke Alarm Installed
+                Smoke Alarm
               </label>
             </div>
             <div className="grid grid-cols-[1.5fr_1fr] gap-2">
               <label className="flex items-center gap-1.5">
                 <ConfigInput fieldId="rmsConfigGeneral.intrusionAlarmInstalled" value={data.intrusionAlarmInstalled} type="checkbox" />
-                Intrusion Alarm Installed
+                Intrusion Alarm
               </label>
             </div>
             <div className="grid grid-cols-2 gap-3 mt-1">
               <div className="grid grid-cols-[1fr_3.5rem] items-center gap-1">
-                <span>Exit Delay</span>
+                <span>Exit Delay (minutes)</span>
                 <ConfigInput fieldId="rmsConfigGeneral.exitDelay" value={data.exitDelay} type="number" className="text-right" />
               </div>
               <div className="grid grid-cols-[1fr_3.5rem] items-center gap-1">
-                <span>Entry Delay</span>
+                <span>Entry Delay (minutes)</span>
                 <ConfigInput fieldId="rmsConfigGeneral.entryDelay" value={data.entryDelay} type="number" className="text-right" />
               </div>
             </div>
@@ -214,11 +233,11 @@ function DmeConfigGeneralTab() {
               <ConfigInput fieldId="rmsConfigGeneral.dialInRings" value={data.dialInRings} type="number" className="text-right" />
             </div>
             <div className="grid grid-cols-[7rem_1fr] items-center gap-2">
-              <span>Dial Out Status</span>
+              <span>Dial Out on Status Change</span>
               <ConfigInput fieldId="rmsConfigGeneral.dialOutOnStatusChange" value={data.dialOutOnStatusChange} />
             </div>
             <div className="grid grid-cols-[7rem_1fr] items-center gap-2">
-              <span>Dial Out Phone</span>
+              <span>Dial Out Phone Number</span>
               <ConfigInput fieldId="rmsConfigGeneral.dialOutPhoneNumber" value={data.dialOutPhoneNumber} />
             </div>
             <label className="flex items-center gap-2 mt-1">
@@ -323,7 +342,7 @@ function DmeConfigStationTab() {
           </div>
         </SectionBox>
 
-        <SectionBox title="System Components Reference">
+        <SectionBox title="Monitors/RTCs">
           <table className="dme-pmdt-station-reference">
             <thead>
               <tr>{referenceColumns.map((component) => <th key={component} scope="col">{component}</th>)}</tr>
@@ -367,31 +386,25 @@ function DmeConfigStationTab() {
   );
 }
 
-type LimitRow = { parameter: string; enabled: boolean; low: number; preLow: number; preHigh: number; high: number };
-
 function ConfigLimitTable({
-  title,
   rows,
   prefix,
   startIndex = 0,
 }: {
-  title?: string;
-  rows: readonly LimitRow[];
-  prefix: "rmsVoltageData" | "rmsCurrentData";
+  rows: readonly { parameter: string; enabled: boolean; low: number; preLow: number; preHigh: number; high: number }[];
+  prefix: "rmsVoltageData";
   startIndex?: number;
 }) {
   return (
     <section className="dme-pmdt-limit-table-wrap">
-      {title ? <h3>{title}</h3> : null}
       <table>
-        <caption className="sr-only">{title ?? "RMS limits"}</caption>
+        <caption className="sr-only">RMS DC rail limits</caption>
         <thead>
-          <tr><th>Parameter</th><th>Low</th><th>Pre-Low</th><th>Pre-High</th><th>High</th></tr>
+          <tr><th /><th>Low</th><th>Pre-Low</th><th>Pre-High</th><th>High</th></tr>
         </thead>
         <tbody>
           {rows.map((row, index) => {
-            const rowIndex = startIndex + index;
-            const rowPrefix = `${prefix}.${rowIndex}`;
+            const rowPrefix = `${prefix}.${startIndex + index}`;
             return (
               <tr key={`${prefix}-${row.parameter}`}>
                 <th scope="row">
@@ -410,16 +423,60 @@ function ConfigLimitTable({
   );
 }
 
+function ConfigPowerPairedTable() {
+  const data = useDmePmdtStore((state) => state.configDraft);
+  const paired = data.rmsVoltageData.slice(9);
+  return (
+    <section className="dme-pmdt-limit-table-wrap">
+      <table>
+        <caption className="sr-only">RMS AC, battery and 48 V limits</caption>
+        <thead>
+          <tr>
+            <th rowSpan={2} />
+            <th colSpan={4}>Volts</th>
+            <th rowSpan={2} />
+            <th colSpan={4}>Amps</th>
+          </tr>
+          <tr><th>Low</th><th>Pre-Low</th><th>Pre-High</th><th>High</th><th>Low</th><th>Pre-Low</th><th>Pre-High</th><th>High</th></tr>
+        </thead>
+        <tbody>
+          {paired.map((row, index) => {
+            const voltageIndex = index + 9;
+            const currentIndex = data.rmsCurrentData.findIndex((entry) => entry.parameter === row.parameter);
+            const current = currentIndex >= 0 ? data.rmsCurrentData[currentIndex] : null;
+            const vPrefix = `rmsVoltageData.${voltageIndex}`;
+            const aPrefix = `rmsCurrentData.${currentIndex}`;
+            return (
+              <tr key={row.parameter}>
+                <th scope="row"><label><ConfigInput fieldId={`${vPrefix}.enabled`} value={row.enabled} type="checkbox" />{row.parameter}</label></th>
+                <td><ConfigInput fieldId={`${vPrefix}.low`} value={row.low} type="number" /></td>
+                <td><ConfigInput fieldId={`${vPrefix}.preLow`} value={row.preLow} type="number" /></td>
+                <td><ConfigInput fieldId={`${vPrefix}.preHigh`} value={row.preHigh} type="number" /></td>
+                <td><ConfigInput fieldId={`${vPrefix}.high`} value={row.high} type="number" /></td>
+                <td>{current ? <ConfigInput fieldId={`${aPrefix}.enabled`} value={current.enabled} type="checkbox" /> : null}</td>
+                {current ? (
+                  <>
+                    <td><ConfigInput fieldId={`${aPrefix}.low`} value={current.low} type="number" /></td>
+                    <td><ConfigInput fieldId={`${aPrefix}.preLow`} value={current.preLow} type="number" /></td>
+                    <td><ConfigInput fieldId={`${aPrefix}.preHigh`} value={current.preHigh} type="number" /></td>
+                    <td><ConfigInput fieldId={`${aPrefix}.high`} value={current.high} type="number" /></td>
+                  </>
+                ) : <td colSpan={4} />}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
 function DmeConfigPowerLimitsTab() {
   const data = useDmePmdtStore((state) => state.configDraft);
-
   return (
     <div className="dme-pmdt-rms-power-limits">
-      <ConfigLimitTable title="Volts" rows={data.rmsVoltageData.slice(0, 9)} prefix="rmsVoltageData" />
-      <div className="dme-pmdt-rms-power-bottom-grid">
-        <ConfigLimitTable title="Volts" rows={data.rmsVoltageData.slice(9)} prefix="rmsVoltageData" startIndex={9} />
-        <ConfigLimitTable title="Amps" rows={data.rmsCurrentData} prefix="rmsCurrentData" />
-      </div>
+      <ConfigLimitTable rows={data.rmsVoltageData.slice(0, 9)} prefix="rmsVoltageData" />
+      <ConfigPowerPairedTable />
     </div>
   );
 }

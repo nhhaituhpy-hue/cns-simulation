@@ -539,6 +539,7 @@ export interface DmeSpecialTestParameters {
   recoveryPulseLevelDb: number;
   cwModeEnabled: boolean;
   sensitivityTestEnabled: boolean;
+  cwFloorEnabled: boolean;
   cwFloorDb: number;
   decoderTestsEnabled: boolean;
 }

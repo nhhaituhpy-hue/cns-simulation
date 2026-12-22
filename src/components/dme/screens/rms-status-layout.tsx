@@ -111,8 +111,6 @@ function RmsStatusMain() {
             <legend>System</legend>
             <div className="dme-pmdt-rms-readout"><span>PMDT Logon Level</span><DmeValueCell fieldId="rmsStatus.logonLevel" label="PMDT Logon Level" value={data.rmsStatus.logonLevel} status="gray" /></div>
             <div className="dme-pmdt-rms-readout"><span>User Sessions</span><output>{userSessions}</output></div>
-            <div className="dme-pmdt-rms-readout"><span>Audio Select</span><output>TX{data.rmsStatus.audioSelect === "tx1" ? "1" : "2"}</output></div>
-            <div className="dme-pmdt-rms-readout"><span>System Fan</span><output>{data.rmsStatus.fanControl}</output></div>
             <StatusFlag fieldId="rmsStatus.localControlMode" label="Local Control Mode" value={data.rmsStatus.localControlMode} />
             <StatusFlag fieldId="rmsStatus.maintenanceAlert" label="Maintenance Alert" value={data.rmsStatus.maintenanceAlert} activeColor="yellow" />
             <StatusFlag fieldId="rmsStatus.onBattery" label="On Battery" value={data.rmsStatus.onBattery} activeColor="yellow" />

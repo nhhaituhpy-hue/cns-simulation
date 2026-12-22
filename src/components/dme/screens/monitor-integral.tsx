@@ -33,7 +33,7 @@ export function MonitorDataTable({ kind }: { kind: "integral" | "standby" }) {
           <col className="dme-pmdt-monitor-unit-col" />
         </colgroup>
         <thead>
-          <tr><th>Parameter</th><th>Monitor 1</th><th aria-hidden /><th>Monitor 2</th><th /></tr>
+          <tr><th /><th>Monitor 1</th><th aria-hidden /><th>Monitor 2</th><th /></tr>
         </thead>
         <tbody>
           {rows.map((row, index) => {

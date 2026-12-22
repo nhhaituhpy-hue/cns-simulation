@@ -157,7 +157,9 @@ describe("DME PMDT shell", () => {
     render(<PmdtLayout />);
 
     await user.click(screen.getByRole("button", { name: "System" }));
-    await user.click(screen.getByRole("menuitem", { name: "Simulation Parameters..." }));
+    expect(screen.queryByRole("menuitem", { name: "Simulation Parameters..." })).toBeNull();
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "Simulation Parameters" }));
 
     const panel = screen.getByRole("complementary", { name: "DME 1119A simulation parameters" });
     expect(within(panel).getByText("DME 1119A Parameters")).toBeInTheDocument();
@@ -226,8 +228,11 @@ describe("DME PMDT shell", () => {
     await user.click(screen.getByRole("button", { name: "RMS" }));
     await user.click(screen.getByRole("menuitem", { name: "Commands" }));
     const menu = screen.getByRole("menu", { name: "Commands" });
-    for (const label of ["Reset RMS CPU", "Reset Station Hardware", "Enable Command Mode", "Disable Command Mode"]) {
+    for (const label of ["Change Password...", "Select Audio", "System Fan Control", "Set Spare Digital Output", "BCPS 1", "BCPS 2", "Reset Intrusion Detector", "Reset Smoke Detector", "Enable Command Mode", "Disable Command Mode"]) {
       expect(within(menu).getByRole("menuitem", { name: label })).toBeInTheDocument();
+    }
+    for (const label of ["Set Time and Date", "Reset RMS CPU", "Reset Station Hardware"]) {
+      expect(within(menu).queryByRole("menuitem", { name: label })).toBeNull();
     }
   });
 

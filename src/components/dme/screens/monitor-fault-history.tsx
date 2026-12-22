@@ -30,7 +30,6 @@ function cellFor(rows: DmeDualValueRow[], label: string, monitor: 1 | 2): { valu
 function EmptyFaultHistory({ label }: { label: string }) {
   return (
     <div className="dme-pmdt-fault-data">
-      <p className="dme-pmdt-fault-empty">No faults recorded this session.</p>
       <div className="dme-pmdt-fault-footer">
         <span aria-hidden />
         <fieldset><legend>Failed LRUs</legend><output>No Fault Found</output></fieldset>
@@ -131,8 +130,7 @@ function TrendData({ faults, monitor }: { faults: DmeFaultHistorySnapshot[]; mon
   if (availableTrendRecords === 0) {
     return (
       <div className="dme-pmdt-fault-trend">
-        <p className="dme-pmdt-fault-empty">No faults recorded this session.</p>
-        <div className="dme-pmdt-trend-footer">
+          <div className="dme-pmdt-trend-footer">
           <fieldset className="dme-pmdt-failed-lrus"><legend>Failed LRUs</legend><output>No Fault Found</output></fieldset>
           <div className="dme-pmdt-trend-controls">
             <span>Available Trend Records: 0, Current: 0</span>

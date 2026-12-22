@@ -8,6 +8,13 @@
 - Đưa Standby, thông tin giới hạn mô phỏng và cấu hình đã áp dụng ra ngoài cửa sổ máy. Test Generator vẫn có đủ cấu hình, bốn ô kết quả theo ảnh trạm; không thay đổi năm hiệu chuẩn hoặc phép tính. Ground Check tách Legend khỏi đồ thị, giữ Run/Cancel, trạng thái chạy, lỗi và cảnh báo an toàn. Diagnostics không chèn hướng dẫn vào ô kết quả trống.
 - Chỉnh nhãn Monitor Antennas, RMS General, bảng Volts/Amps dùng chung tên hàng và Parameter Change chỉ hiện Time Tag, User Name, File. Không thay đổi bản ghi lưu, phép đo hoặc cách chấm.
 
+## DME 1119A — PMDT theo ảnh trạm
+
+- Bỏ khỏi cửa sổ PMDT các hàng/khối chỉ có ở bản mô phỏng: Audio Select và System Fan (RMS Status), BCPS Charger (Power Supply Data), cột Parameter/State (Parameter Change), cột Parameter (All Monitor Data, TX Configuration monitor data), Equalization Pulses Enabled (TX Nominal), cột Condition (TX Data), dòng Measured (Decoder), câu báo không có fault. Menu System bỏ Simulation Parameters; nút **Simulation Parameters** chuyển ra thanh công cụ ngoài cửa sổ. Ba lệnh RMS không có trên ảnh trạm (Set Time and Date, Reset RMS CPU, Reset Station Hardware) bỏ khỏi menu.
+- Ghi chú mô hình Diagnostics/Special Tests, bảng Calibration Data và nhắc Save/Load chuyển ra ngoài cửa sổ bằng `TrainingOutlet`; không đổi engine, số đo hay cách chấm.
+- Khôi phục điều khiển theo ảnh trạm: Voting Logic dùng radio OR/AND; Special Tests có tab Manual Tests, radio chọn một chế độ test, Monitor Selection Normal/Monitor 1/Monitor 2/Both, Interrogation Frequency dạng dropdown, tiêu đề Tx #1/Tx #2; thêm nút Disable Calibration Parameters (cờ phiên `calibrationParametersDisabled`) và đủ 9 dòng self-calibrated; Test Results → Alarm Limits bỏ VSWR và dùng Tx/Rx Freq Error; RMS Configuration → General dùng nhãn Smoke Alarm, Intrusion Alarm, Exit/Entry Delay (minutes); tiêu đề bảng Monitors/RTCs; Power Supply Limits dùng chung nhãn cho Volts/Amps; Home dùng khối logo Selex ES.
+- Sửa bố cục: nhãn Transmitter Frequency không bị nút Display DIP Switch Settings đè; tiêu đề bảng Power Up Results không xuống dòng.
+
 ---
 
 ## Giao diện chung — thanh điều hướng và chân trang
