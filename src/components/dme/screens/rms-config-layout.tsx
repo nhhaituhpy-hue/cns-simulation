@@ -17,6 +17,23 @@ function configInputId(fieldId: string): string {
   return `dme-rms-${fieldId.replace(/[^A-Za-z0-9_-]/g, "-")}`;
 }
 
+const dmeSelectOptionLabels: Record<string, string> = { "Not Applicable": "None" };
+
+function dmeConfigDecimals(fieldId: string): number | undefined {
+  if (fieldId.startsWith("rmsAdData.")) return 2;
+  if (fieldId.startsWith("rmsCurrentData.")) return 1;
+  if (fieldId.startsWith("rmsTemperatureData.")) return 0;
+  const voltageMatch = fieldId.match(/^rmsVoltageData\.(\d+)\./);
+  if (voltageMatch) return Number(voltageMatch[1]) < 9 ? 2 : 1;
+  return undefined;
+}
+
+function formatDmeConfigValue(fieldId: string, value: string | number | boolean): string {
+  if (typeof value !== "number") return String(value);
+  const decimals = dmeConfigDecimals(fieldId);
+  return decimals === undefined ? String(value) : value.toFixed(decimals);
+}
+
 // ReadOnly or editable input helper
 function ConfigInput({
   fieldId,
@@ -40,6 +57,7 @@ function ConfigInput({
   const fieldDefinition = dmeParameterFieldCatalog.find((field) => field.id === fieldId);
   const canEdit = securityLevel >= 3 && !loginDialogOpen && local && !fieldDefinition?.readOnly && !fieldId.startsWith("channelAllocation.");
   const inputId = configInputId(fieldId);
+  const [editing, setEditing] = useState(false);
 
   function update(rawValue: string | boolean) {
     if (!canEdit) return;
@@ -81,8 +99,42 @@ function ConfigInput({
         onChange={(event) => update(event.currentTarget.value)}
         className={`h-7 border border-[#475569] bg-[var(--cns-surface-card)] px-2 font-mono text-[11px] text-[var(--cns-text-primary)] outline-none ${className}`}
       >
-        {fieldDefinition.options?.map((option) => <option key={option} value={option}>{option}</option>)}
+        {fieldDefinition.options?.map((option) => <option key={option} value={option}>{dmeSelectOptionLabels[option] ?? option}</option>)}
       </select>
+    );
+  }
+
+  if (type === "number") {
+    const decimals = dmeConfigDecimals(fieldId);
+    const step = decimals === undefined ? 1 : 1 / 10 ** decimals;
+    const numeric = typeof resolved === "number" ? resolved : Number(resolved);
+    const displayValue = editing ? String(resolved) : formatDmeConfigValue(fieldId, resolved);
+    const bump = (direction: 1 | -1) => {
+      if (!canEdit || !Number.isFinite(numeric)) return;
+      setParameterValue(fieldId, Number((numeric + direction * step).toFixed(decimals ?? 2)));
+    };
+    return (
+      <span className={`pmdt-rms-config-number-wrap${canEdit ? " pmdt-rms-config-number-wrap--editable" : ""}`}>
+        <input
+          id={inputId}
+          name={fieldId}
+          type={canEdit ? "number" : "text"}
+          step={canEdit ? step : undefined}
+          data-dme-field-id={fieldId}
+          readOnly={!canEdit}
+          value={displayValue}
+          onFocus={() => setEditing(true)}
+          onBlur={() => setEditing(false)}
+          onChange={(event) => update(event.currentTarget.value)}
+          className={`h-7 border border-[#475569] bg-[var(--cns-surface-card)] px-2 font-mono text-[11px] text-[var(--cns-text-primary)] outline-none ${className}`}
+        />
+        {canEdit ? (
+          <>
+            <button type="button" tabIndex={-1} aria-label={`Increase ${fieldId}`} onClick={() => bump(1)}>▲</button>
+            <button type="button" tabIndex={-1} aria-label={`Decrease ${fieldId}`} onClick={() => bump(-1)}>▼</button>
+          </>
+        ) : null}
+      </span>
     );
   }
 
@@ -90,10 +142,10 @@ function ConfigInput({
     <input
       id={inputId}
       name={fieldId}
-      type={type === "number" && canEdit ? "number" : "text"}
+      type={type}
       data-dme-field-id={fieldId}
       readOnly={!canEdit}
-      value={String(resolved)}
+      value={formatDmeConfigValue(fieldId, resolved)}
       onChange={(event) => update(event.currentTarget.value)}
       className={`h-7 border border-[#475569] bg-[var(--cns-surface-card)] px-2 font-mono text-[11px] text-[var(--cns-text-primary)] outline-none ${className}`}
     />

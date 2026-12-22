@@ -3672,3 +3672,45 @@
   color: #4b5563;
   font: 11px Arial, sans-serif;
 }
+
+
+/* RMS configuration numeric fields keep the station spinner column. */
+.pmdt-classic-window .dme-pmdt-rms-config-content .pmdt-rms-config-number-wrap {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 20px;
+}
+.pmdt-classic-window .dme-pmdt-rms-config-content .pmdt-rms-config-number-wrap > input {
+  box-sizing: border-box;
+  width: 100% !important;
+  height: 20px !important;
+  padding-right: 15px !important;
+}
+.pmdt-classic-window .dme-pmdt-rms-config-content .pmdt-rms-config-number-wrap::after {
+  top: 1px;
+  right: 1px;
+  height: 18px;
+}
+.pmdt-classic-window .dme-pmdt-rms-config-content .pmdt-rms-config-number-wrap--editable::after {
+  content: none;
+}
+.pmdt-classic-window .dme-pmdt-rms-config-content .pmdt-rms-config-number-wrap--editable > button {
+  position: absolute;
+  right: 1px;
+  width: 13px;
+  height: 9px;
+  padding: 0;
+  border: 1px solid #a0a0a0;
+  background: #e0e0e0;
+  color: #222;
+  font-size: 7px;
+  line-height: 7px;
+  cursor: pointer;
+}
+.pmdt-classic-window .dme-pmdt-rms-config-content .pmdt-rms-config-number-wrap--editable > button:first-of-type {
+  top: 1px;
+}
+.pmdt-classic-window .dme-pmdt-rms-config-content .pmdt-rms-config-number-wrap--editable > button:last-of-type {
+  top: 10px;
+}

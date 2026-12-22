@@ -14,6 +14,7 @@
 - Ghi chú mô hình Diagnostics/Special Tests, bảng Calibration Data và nhắc Save/Load chuyển ra ngoài cửa sổ bằng `TrainingOutlet`; không đổi engine, số đo hay cách chấm.
 - Khôi phục điều khiển theo ảnh trạm: Voting Logic dùng radio OR/AND; Special Tests có tab Manual Tests, radio chọn một chế độ test, Monitor Selection Normal/Monitor 1/Monitor 2/Both, Interrogation Frequency dạng dropdown, tiêu đề Tx #1/Tx #2; thêm nút Disable Calibration Parameters (cờ phiên `calibrationParametersDisabled`) và đủ 9 dòng self-calibrated; Test Results → Alarm Limits bỏ VSWR và dùng Tx/Rx Freq Error; RMS Configuration → General dùng nhãn Smoke Alarm, Intrusion Alarm, Exit/Entry Delay (minutes); tiêu đề bảng Monitors/RTCs; Power Supply Limits dùng chung nhãn cho Volts/Amps; Home dùng khối logo Selex ES.
 - Sửa bố cục: nhãn Transmitter Frequency không bị nút Display DIP Switch Settings đè; tiêu đề bảng Power Up Results không xuống dòng.
+- Ô số trong RMS Configuration hiển thị đúng số chữ số như ảnh trạm (A/D 2 chữ số, dòng điện 1, nhiệt độ nguyên) kèm nút tăng/giảm; ô chỉ đọc dùng mũi tên trang trí. Interlock Control hiển thị “None” nhưng vẫn lưu “Not Applicable” để không đổi cấu hình cũ.
 
 ---
 

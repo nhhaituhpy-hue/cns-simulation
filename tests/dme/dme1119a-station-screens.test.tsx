@@ -109,6 +109,27 @@ describe("DME 1119A station screens (photo alignment)", () => {
     expect(screen.queryByText("System Components Reference")).toBeNull();
   });
 
+  it("formats RMS configuration numbers and shows working spin controls", () => {
+    render(<PmdtLayout />);
+    act(() => state().openView("rms-config", "rms-config-ad-limits", ["RMS", "Configuration"], "A/D Limits"));
+    const low = document.getElementById("dme-rms-rmsAdData-0-low") as HTMLInputElement;
+    expect(low.value).toBe("-5.00");
+    const increase = screen.getByRole("button", { name: "Increase rmsAdData.0.low" });
+    fireEvent.click(increase);
+    expect(state().configDraft.rmsAdData[0].low).toBe(-4.99);
+    const high = document.getElementById("dme-rms-rmsAdData-0-high") as HTMLInputElement;
+    expect(high.value).toBe("5.00");
+  });
+
+  it("shows None for the station interlock control option without changing its stored value", () => {
+    render(<PmdtLayout />);
+    act(() => state().openView("rms-config", "rms-config-general", ["RMS", "Configuration"], "General"));
+    const select = document.getElementById("dme-rms-rmsConfigGeneral-interlockControl") as HTMLSelectElement;
+    expect(select.value).toBe("Not Applicable");
+    expect(select.selectedOptions[0].textContent).toBe("None");
+    expect(state().configDraft.rmsConfigGeneral.interlockControl).toBe("Not Applicable");
+  });
+
   it("keeps simulator-only sidebar banners out of the window", () => {
     useDmePmdtStore.setState({ needBackup: true });
     render(<PmdtLayout />);
