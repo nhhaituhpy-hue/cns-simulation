@@ -237,6 +237,17 @@ const hpaReplyWaveform: Dme320WaveformReference = {
   observedReadings: ["Ảnh chụp 26/09/2026: trigger CH1 4.48 V; bộ đếm 2.15 kHz. Không có ô Measure Ampl/Vpp."],
 };
 
+const txuDetectedVideoWaveform: Dme320WaveformReference = {
+  src: "/equipment/dme-320/waveforms/camranh-txu-detected-video.webp",
+  width: 800,
+  height: 450,
+  alt: "Ảnh chụp tại đài Cam Ranh: Detected Video tại khối TXU",
+  caption: "TXU — Detected Video",
+  source: "Báo cáo kiểm tra kỹ thuật định kỳ đài DVOR/DME/ADS-B Cam Ranh (26/09/2026), mục DẠNG SÓNG CỦA THIẾT BỊ — Khối TXU: Detected Video.",
+  scopeSettings: ["CH1 2.00 V/div; 4.00 µs/div; 1.00 GS/s; 5M points"],
+  observedReadings: ["Ảnh chụp 26/09/2026: trigger CH1 4.48 V; bộ đếm 2.22 kHz. Không có ô Measure Ampl/Vpp."],
+};
+
 const noIndicators: readonly string[] = [];
 const noControls: readonly string[] = [];
 const noTestPoints: readonly Dme320TestPoint[] = [];
@@ -623,7 +634,8 @@ export const DME_320_BLOCKS: readonly Dme320BlockDefinition[] = [
         nominal: "Reply pulse-pair rate: 700 pp/s (bảng §6.5.6)", tolerance: ">700 pp/s",
         instrument: "Frequency counter ≥1.5 GHz, Keysight 53131A option 015 hoặc tương đương; cáp BNC 50 Ω",
         conditions: ["Nối DETECTED VIDEO tới counter; lấy số đếm xung chia 2 để ra pulse-pair rate theo PDF 305.", "§6.5.6 chỉ định TXU J2; không tự chuyển pulse-count sang HPA J7. Riêng shape/spacing high-power đo HPA, TXU J2 trong các mục đó là DME 310 low-power.", "700 pp/s là standard của check; >700 pp/s là tolerance in nguyên văn, không đổi thành ≥. 800 pp/s ở startup PDF 402 chỉ là khuyến nghị, không thay giới hạn này.", "Không có nominal điện áp hoặc hàm V→W được xác minh tại BNC."],
-        source: "MOPIENS 310/320 DME Technical Manual, Figure 3-15, trang 3-17 (PDF 97), Rev. B/2022-05-10; §6.5.6, trang 6-18–6-19 (PDF 304–305), Rev. B/2019-08-19.",
+        source: "MOPIENS 310/320 DME Technical Manual, Figure 3-15, trang 3-17 (PDF 97), Rev. B/2022-05-10; §6.5.6, trang 6-18–6-19 (PDF 304–305), Rev. B/2019-08-19. Báo cáo KTĐK đài Cam Ranh (26/09/2026), mục DẠNG SÓNG CỦA THIẾT BỊ — Khối TXU: Detected Video.",
+        waveforms: [txuDetectedVideoWaveform],
       },
       {
         id: "FREQ.", label: "Transmit Frequency", description: "BNC FREQ. trên Figure 3-15; §6.5.10 gọi TX FREQ.",

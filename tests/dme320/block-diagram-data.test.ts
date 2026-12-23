@@ -86,6 +86,10 @@ describe("DME 320 block diagram catalog", () => {
     expect(waveform.observedReadings?.join(" ")).toContain("26/09/2026");
     expect(waveform.source).toContain("Cam Ranh");
     expect(waveform.caption).toContain("CH1");
+    const txuDetected = DME_320_BLOCK_BY_ID.get("txu")!.testPoints.find((point) => point.id === "DETECTED VIDEO")!;
+    expect(txuDetected.waveforms).toHaveLength(1);
+    expect(txuDetected.waveforms![0].src).toBe("/equipment/dme-320/waveforms/camranh-txu-detected-video.webp");
+    expect(txuDetected.waveforms![0].source).toContain("Cam Ranh");
     const hpa = DME_320_BLOCK_BY_ID.get("hpa")!.testPoints.find((point) => point.id === "REPLY ENV")!;
     expect(hpa.waveforms).toHaveLength(1);
     expect(hpa.waveforms![0].src).toBe("/equipment/dme-320/waveforms/camranh-hpa-detected-video.webp");
@@ -138,7 +142,7 @@ describe("DME 320 block diagram catalog", () => {
     expect(rfg[0].conditions?.join(" ")).toContain("63 MHz");
     for (const point of rfg) expect(point.tolerance).toContain("Chưa");
     const waveformPoints = DME_320_BLOCKS.flatMap((block) => block.testPoints.filter((point) => point.waveforms?.length));
-    expect(waveformPoints.map((point) => point.id)).toEqual(["LOG VIDEO", "REPLY ENV"]);
+    expect(waveformPoints.map((point) => point.id)).toEqual(["LOG VIDEO", "REPLY ENV", "DETECTED VIDEO"]);
   });
 
   it("documents all ten calibration steps as readonly references with the manual prerequisites", () => {
