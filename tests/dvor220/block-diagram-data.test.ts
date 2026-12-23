@@ -160,5 +160,25 @@ describe("DVOR 220 block diagram catalog", () => {
     });
     const measuredSidebands = Object.fromEntries(synPoints.filter((point) => point.stationMeasurement).map((point) => [point.id, point.stationMeasurement!.value]));
     expect(measuredSidebands).toEqual({ J1: "116.50000 MHz", TP33: "116.50989 MHz", TP34: "116.50990 MHz", TP35: "116.49009 MHz", TP36: "116.49007 MHz" });
+    const allMeasured: Record<string, string> = {};
+    for (const block of DVOR_220_BLOCKS) for (const point of block.testPoints) if (point.stationMeasurement) allMeasured[`${block.id}:${point.id}`] = point.stationMeasurement.value;
+    expect(allMeasured).toEqual({
+      "syn:J1": "116.50000 MHz",
+      "syn:TP33": "116.50989 MHz",
+      "syn:TP34": "116.50990 MHz",
+      "syn:TP35": "116.49009 MHz",
+      "syn:TP36": "116.49007 MHz",
+      "dcdc-aux:+5 V": "5.12 V",
+      "dcdc-aux:+15 V": "15.10 V",
+      "dcdc-aux:-15 V": "-15.05 V",
+      "dcdc-tx:+5 V": "5.05 V",
+      "dcdc-tx:+8 V": "8.10 V",
+      "dcdc-tx:+15 V": "15.05 V",
+      "dcdc-tx:-15 V": "-15.05 V",
+      "dcdc-tx:+28 V": "28.15 V",
+      "dcdc-tx:+50 V": "50.23 V",
+      "pmu:Battery Voltage": "26.46 Vdc",
+      "pmu:AC/DC Voltage": "27.71 Vdc",
+    });
   });
 });

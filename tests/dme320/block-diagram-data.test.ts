@@ -303,6 +303,14 @@ describe("DME 320 block diagram catalog", () => {
       "txu:DETECTED VIDEO": "1071 pp/s",
       "txu:FREQ.": "1199.0000 MHz",
       "pmu:ACDC VOLT": "28.15 V",
+      "dcdc-a:+5V_TP": "5.07 V",
+      "dcdc-a:+15V_TP": "15.07 V",
+      "dcdc-a:-15V_TP": "-15.07 V",
+      "dcdc:+5V_TP": "5.02 V",
+      "dcdc:+8V_TP": "8.07 V",
+      "dcdc:+15V_TP": "15.1 V",
+      "dcdc:-15V_TP": "-15.02 V",
+      "dcdc:+50V_TP": "50.16 V",
     });
   });
 });

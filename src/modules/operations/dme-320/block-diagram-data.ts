@@ -258,11 +258,12 @@ const noIndicators: readonly string[] = [];
 const noControls: readonly string[] = [];
 const noTestPoints: readonly Dme320TestPoint[] = [];
 
-const powerRail = (id: string, label: string, tolerance: string, source: string): Dme320TestPoint => ({
+const powerRail = (id: string, label: string, tolerance: string, source: string, stationMeasurement?: Dme320StationMeasurement): Dme320TestPoint => ({
   id, label,
   description: "2 mm tip jack đỏ; đo điện áp rail so với GND của chính module.",
   signalType: "Điện áp DC", nominal: `${label}DC`, tolerance,
   instrument: "DMM/DVM và test leads (§6.5.9)",
+  ...(stationMeasurement ? { stationMeasurement } : {}),
   conditions: ["Đầu đen vào GND, đầu đỏ vào tip jack rail; đo riêng từng module/TX.",
     ...(id === "+28V_TP" ? ["Bảng DC/DC tại PDF 310 không có hàng +28 V; ±1.4 V thuộc AC/DC VOLT trên PMU, không chuyển sang rail này."] : [])],
   source,
@@ -497,9 +498,9 @@ export const DME_320_BLOCKS: readonly Dme320BlockDefinition[] = [
     indicators: ["POWER - xanh", "FAULT - đỏ", "BITE OK - xanh theo nhãn vật lý Figure 3-45"],
     controls: noControls,
     testPoints: [
-      powerRail("+5V_TP", "+5 V", "±0.25 V", auxiliaryPowerSource),
-      powerRail("+15V_TP", "+15 V", "±0.75 V", auxiliaryPowerSource),
-      powerRail("-15V_TP", "-15 V", "±0.75 V", auxiliaryPowerSource),
+      powerRail("+5V_TP", "+5 V", "±0.25 V", auxiliaryPowerSource, { value: "5.07 V", source: "Báo cáo KTĐK tháng 09/2026 đài DVOR/DME/ADS-B Cam Ranh (26/09/2026) — mục *DC/DC-A" }),
+      powerRail("+15V_TP", "+15 V", "±0.75 V", auxiliaryPowerSource, { value: "15.07 V", source: "Báo cáo KTĐK tháng 09/2026 đài DVOR/DME/ADS-B Cam Ranh (26/09/2026) — mục *DC/DC-A" }),
+      powerRail("-15V_TP", "-15 V", "±0.75 V", auxiliaryPowerSource, { value: "-15.07 V", source: "Báo cáo KTĐK tháng 09/2026 đài DVOR/DME/ADS-B Cam Ranh (26/09/2026) — mục *DC/DC-A" }),
       { ...commonPoint(auxiliaryPowerSource), description: "2 mm tip jack đen cho common (GND)." },
     ],
     faceplate: "dcdc-a",
@@ -673,12 +674,12 @@ export const DME_320_BLOCKS: readonly Dme320BlockDefinition[] = [
     indicators: ["POWER - xanh", "FAULT - đỏ", "BITE OK - xanh"],
     controls: ["ADJ1 - chỉnh +28 V", "ADJ2 - chỉnh +50 V"],
     testPoints: [
-      powerRail("+5V_TP", "+5 V", "±0.25 V", transponderPowerSource),
-      powerRail("+8V_TP", "+8 V", "±0.4 V", transponderPowerSource),
-      powerRail("+15V_TP", "+15 V", "±0.75 V", transponderPowerSource),
-      powerRail("-15V_TP", "-15 V", "±0.75 V", transponderPowerSource),
+      powerRail("+5V_TP", "+5 V", "±0.25 V", transponderPowerSource, { value: "5.02 V", source: "Báo cáo KTĐK tháng 09/2026 đài DVOR/DME/ADS-B Cam Ranh (26/09/2026) — mục *DC/DC" }),
+      powerRail("+8V_TP", "+8 V", "±0.4 V", transponderPowerSource, { value: "8.07 V", source: "Báo cáo KTĐK tháng 09/2026 đài DVOR/DME/ADS-B Cam Ranh (26/09/2026) — mục *DC/DC" }),
+      powerRail("+15V_TP", "+15 V", "±0.75 V", transponderPowerSource, { value: "15.1 V", source: "Báo cáo KTĐK tháng 09/2026 đài DVOR/DME/ADS-B Cam Ranh (26/09/2026) — mục *DC/DC" }),
+      powerRail("-15V_TP", "-15 V", "±0.75 V", transponderPowerSource, { value: "-15.02 V", source: "Báo cáo KTĐK tháng 09/2026 đài DVOR/DME/ADS-B Cam Ranh (26/09/2026) — mục *DC/DC" }),
       powerRail("+28V_TP", "+28 V", "Chưa có dung sai trong bảng bảo dưỡng §6.5.9", transponderPowerSource),
-      powerRail("+50V_TP", "+50 V", "±2.5 V", transponderPowerSource),
+      powerRail("+50V_TP", "+50 V", "±2.5 V", transponderPowerSource, { value: "50.16 V", source: "Báo cáo KTĐK tháng 09/2026 đài DVOR/DME/ADS-B Cam Ranh (26/09/2026) — mục *DC/DC" }),
       { ...commonPoint(transponderPowerSource), description: "2 mm tip jack đen cho common (GND)." },
     ],
     faceplate: "dcdc",

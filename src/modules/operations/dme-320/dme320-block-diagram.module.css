@@ -299,6 +299,7 @@
 .referenceNotice { border-left: 3px solid #8bd5e7; padding-left: 10px; color: #bbdeea; }
 .measurementFacts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 16px 0; }
 .measurementFacts > div { min-width: 0; border-top: 1px solid #3e5d69; padding-top: 8px; }
+.measurementFacts > div.wide { grid-column: 1 / -1; }
 .measurementFacts dt { color: #b4ccd5; font-size: 11px; }
 .measurementFacts dd { margin: 4px 0 0; color: #f1f7f9; font-weight: 650; }
 .referenceSection { margin-top: 16px; }
