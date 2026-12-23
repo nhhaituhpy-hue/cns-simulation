@@ -39,6 +39,25 @@ it("binds real Apply to its immutable native scenario, not a substituted definit
   expect(evaluateScenarioExamResult("dvor-1150a", definition, saved).solved).toBe(true);
   expect(evaluateScenarioExamResult("dvor-1150a", { ...definition, id: "another-scenario" }, saved).solved).not.toBe(true);
 });
+it("keeps the evidence chain monotonic when the host clock steps backwards", () => {
+  const definition = createDefaultDvor1150aScenarioDefinition();
+  definition.startPolicy.startLocal = true;
+  definition.successCriteria.configurationValues = [{ fieldId: "monitor.timers.shutdown", value: 2 }];
+  definition.taskTargets = [{ fieldId: "monitor.timers.shutdown", requirement: "change-applied" }];
+  let tick = Date.parse("2026-10-24T04:00:00.000Z");
+  const store = createVorPmdtStore({ now: () => { const value = new Date(tick); tick -= 5; return value; } });
+  expect(store.getState().startReviewScenario(definition)).toBe(true);
+  expect(store.getState().login("SEC3", "THREE")).toBe(true);
+  store.getState().setConfigValue("monitor.timers.shutdown", 2);
+  expect(store.getState().applyConfigChanges()).toBe(true);
+  store.getState().setConfigValue("simulation.integralMonitorBypass", false);
+  const state = store.getState();
+  const times = state.actionHistory.map(action => Date.parse(action.occurredAt));
+  expect(times.length).toBeGreaterThan(1);
+  expect(times).toEqual([...times].sort((a, b) => a - b));
+  expect(evaluateDvor1150aScenario(state.scenario, state.derived, state.config,
+    { runId: state.scenario.runId, actionHistory: state.actionHistory, evidenceStats: state.evidenceStats }).solved).toBe(true);
+});
 it.each(["missing-scope", "wrong-scenario", "wrong-module", "wrong-run", "wrong-start", "stale", "missing-checkpoint-run", "mixed"])("rejects %s without borrowing scope from the first event", kind => {
   const { definition, store } = fixture();
   const saved = payload(store);

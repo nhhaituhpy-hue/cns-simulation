@@ -703,11 +703,22 @@ export function createVorPmdtStore(
       // business events and must not consume the capped evidence slots.
       if (draftOnly) return;
       const sequence = state.evidenceStats.totalEventCount + 1;
+      // A VM wall clock can step back a few milliseconds between two actions.
+      // The native evidence chain rejects non-monotonic timestamps, so clamp
+      // every event to the run start and the previous event instead of losing
+      // a genuine Apply to clock jitter.
+      const stamp = now().getTime();
+      const previous = state.actionHistory[state.actionHistory.length - 1]?.occurredAt;
+      const floor = Math.max(
+        previous ? Date.parse(previous) : -Infinity,
+        nativeEvidenceScope?.startedAt ? Date.parse(nativeEvidenceScope.startedAt) : -Infinity,
+      );
+      const occurredAt = new Date(Number.isFinite(stamp) ? Math.max(stamp, floor) : stamp).toISOString();
       const event: ScenarioActionEvent = {
         ...(nativeEvidenceScope ? { scope: { ...nativeEvidenceScope } } : {}),
         id: generateId(),
         sequence,
-        occurredAt: now().toISOString(),
+        occurredAt,
         actor: input.actor ?? "student",
         kind: input.kind,
         ...(input.controlId ? { controlId: input.controlId } : {}),
