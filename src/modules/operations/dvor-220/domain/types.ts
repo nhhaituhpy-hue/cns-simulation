@@ -204,6 +204,28 @@ export interface Dvor220OptionalUnitsConfiguration {
   standbyMonitor: boolean;
 }
 
+export type Dvor220EnvironmentalSensorId =
+  | "smoke"
+  | "intrusion"
+  | "temperature1"
+  | "temperature2"
+  | "temperature3";
+
+export interface Dvor220EnvironmentalSensorConfiguration {
+  enabled: boolean;
+  label: string;
+  type: string;
+  i2cAddress: number;
+}
+
+export interface Dvor220EnvironmentalConfiguration {
+  sensors: Record<Dvor220EnvironmentalSensorId, Dvor220EnvironmentalSensorConfiguration>;
+  analogInputs: boolean[];
+  analogOutputsEnabled: boolean[];
+  analogOutputDefaults: Record<string, number>;
+  digitalInputs: boolean[];
+}
+
 export interface Dvor220Configuration {
   station: Dvor220StationConfiguration;
   transmitters: Record<Dvor220TransmitterId, Dvor220TransmitterConfiguration>;
@@ -214,6 +236,7 @@ export interface Dvor220Configuration {
   communication: Dvor220CommunicationConfiguration;
   battery: Dvor220BatteryConfiguration;
   optionalUnits: Dvor220OptionalUnitsConfiguration;
+  environment: Dvor220EnvironmentalConfiguration;
 }
 
 export type Dvor220DeepPartial<T> = T extends readonly unknown[]

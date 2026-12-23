@@ -13,6 +13,7 @@ import {
   DVOR220_TRANSMITTER_IDS,
   type Dvor220AlarmBand,
   type Dvor220AlarmSeverity,
+  type Dvor220EnvironmentalSensorId,
   type Dvor220Command,
   type Dvor220CommandResult,
   type Dvor220Configuration,
@@ -863,17 +864,215 @@ function TransmitterLimitSetup({ configuration, disabled, patch }: { configurati
   );
 }
 
+const ENV_SENSOR_IDS = ["smoke", "intrusion", "temperature1", "temperature2", "temperature3"] as const;
+const ENV_SENSOR_LABELS: Record<(typeof ENV_SENSOR_IDS)[number], string> = {
+  smoke: "Smoke",
+  intrusion: "Intrusion",
+  temperature1: "Temperature #1",
+  temperature2: "Temperature #2",
+  temperature3: "Temperature #3",
+};
+const ENV_TEMPERATURE_TYPES = ["DHT22", "LM75B"] as const;
+const ENV_I2C_ADDRESSES = [0, 1, 2, 3, 4, 5, 6, 7] as const;
+const ENV_PORT_COUNT = 8;
+const ENV_DIGITAL_INPUT_COUNT = 16;
+
 function EnvironmentalSetup({ configuration, disabled, patch }: { configuration: Dvor220Configuration; disabled: boolean; patch: (patch: Dvor220DeepPartial<Dvor220Configuration>) => void }) {
   const units = configuration.optionalUnits;
+  const environment = configuration.environment;
+
+  function patchSensor(sensorId: Dvor220EnvironmentalSensorId, value: Dvor220DeepPartial<Dvor220Configuration["environment"]["sensors"][Dvor220EnvironmentalSensorId]>) {
+    patch({ environment: { sensors: { [sensorId]: value } } } as Dvor220DeepPartial<Dvor220Configuration>);
+  }
+
+  function setAnalogInput(index: number, enabled: boolean) {
+    patch({ environment: { analogInputs: environment.analogInputs.map((current, position) => (position === index ? enabled : current)) } } as Dvor220DeepPartial<Dvor220Configuration>);
+  }
+
+  function setAnalogOutputEnabled(index: number, enabled: boolean) {
+    patch({ environment: { analogOutputsEnabled: environment.analogOutputsEnabled.map((current, position) => (position === index ? enabled : current)) } } as Dvor220DeepPartial<Dvor220Configuration>);
+  }
+
+  function setAnalogOutputDefault(index: number, value: number) {
+    patch({ environment: { analogOutputDefaults: { ...environment.analogOutputDefaults, [String(index + 1)]: value } } } as Dvor220DeepPartial<Dvor220Configuration>);
+  }
+
+  function setDigitalInput(index: number, enabled: boolean) {
+    patch({ environment: { digitalInputs: environment.digitalInputs.map((current, position) => (position === index ? enabled : current)) } } as Dvor220DeepPartial<Dvor220Configuration>);
+  }
+
+  const isTemperature = (sensorId: Dvor220EnvironmentalSensorId) => sensorId.startsWith("temperature");
+
   return (
-    <fieldset className={styles.formSection} disabled={disabled}>
-      <legend>Environmental and Optional Units</legend>
-      <div className={styles.formGridSingle}><FormGridHeader />
-        <FormSwitchRow label="EMU installed" checked={units.emu} disabled={disabled} onCheckedChange={(checked) => patch({ optionalUnits: { emu: checked } })} />
-        <FormSwitchRow label="NIU installed" checked={units.niu} disabled={disabled} onCheckedChange={(checked) => patch({ optionalUnits: { niu: checked } })} />
-        <FormSwitchRow label="VAU installed" checked={units.vau} disabled={disabled} onCheckedChange={(checked) => patch({ optionalUnits: { vau: checked } })} />
-      </div>
-    </fieldset>
+    <div className={styles.setupSections}>
+      <fieldset className={styles.formSection} disabled={disabled}>
+        <legend>Environmental Sensor</legend>
+        <div className={styles.envTableFrame}>
+          <table className={styles.envTable} aria-label="Environmental Sensor">
+            <thead>
+              <tr>
+                <th scope="col" className={styles.envRowLabel} />
+                {ENV_SENSOR_IDS.map((sensorId) => <th key={sensorId} scope="col">{ENV_SENSOR_LABELS[sensorId]}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row" className={styles.envRowLabel}>Setup</th>
+                {ENV_SENSOR_IDS.map((sensorId) => (
+                  <td key={sensorId}>
+                    <label className={styles.envCheck}>
+                      <input type="checkbox" aria-label={`${ENV_SENSOR_LABELS[sensorId]} enable`}
+                        checked={environment.sensors[sensorId].enabled}
+                        onChange={(event) => patchSensor(sensorId, { enabled: event.currentTarget.checked })} />
+                      Enable
+                    </label>
+                  </td>
+                ))}
+              </tr>
+              <tr>
+                <th scope="row" className={styles.envRowLabel}>Label</th>
+                {ENV_SENSOR_IDS.map((sensorId) => (
+                  <td key={sensorId}>
+                    {isTemperature(sensorId) ? (
+                      <input type="text" aria-label={`${ENV_SENSOR_LABELS[sensorId]} label`} maxLength={16}
+                        value={environment.sensors[sensorId].label}
+                        disabled={disabled || !environment.sensors[sensorId].enabled}
+                        onChange={(event) => patchSensor(sensorId, { label: event.currentTarget.value })} />
+                    ) : "—"}
+                  </td>
+                ))}
+              </tr>
+              <tr>
+                <th scope="row" className={styles.envRowLabel}>Type</th>
+                {ENV_SENSOR_IDS.map((sensorId) => (
+                  <td key={sensorId}>
+                    {isTemperature(sensorId) ? (
+                      <select aria-label={`${ENV_SENSOR_LABELS[sensorId]} type`} value={environment.sensors[sensorId].type}
+                        disabled={disabled || !environment.sensors[sensorId].enabled}
+                        onChange={(event) => patchSensor(sensorId, { type: event.currentTarget.value })}>
+                        {ENV_TEMPERATURE_TYPES.map((type) => <option key={type} value={type}>{type}</option>)}
+                      </select>
+                    ) : "—"}
+                  </td>
+                ))}
+              </tr>
+              <tr>
+                <th scope="row" className={styles.envRowLabel}>I2C Addr</th>
+                {ENV_SENSOR_IDS.map((sensorId) => (
+                  <td key={sensorId}>
+                    {isTemperature(sensorId) ? (
+                      <select aria-label={`${ENV_SENSOR_LABELS[sensorId]} I2C address`} value={environment.sensors[sensorId].i2cAddress}
+                        disabled={disabled || !environment.sensors[sensorId].enabled}
+                        onChange={(event) => patchSensor(sensorId, { i2cAddress: Number(event.currentTarget.value) })}>
+                        {ENV_I2C_ADDRESSES.map((address) => <option key={address} value={address}>Address {address}</option>)}
+                      </select>
+                    ) : "—"}
+                  </td>
+                ))}
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </fieldset>
+
+      <fieldset className={styles.formSection} disabled={disabled}>
+        <legend>Analog Input</legend>
+        <div className={styles.envTableFrame}>
+          <table className={styles.envTable} aria-label="Analog Input">
+            <thead>
+              <tr>
+                <th scope="col" className={styles.envRowLabel}>Input Port</th>
+                {Array.from({ length: ENV_PORT_COUNT }, (_, index) => <th key={index} scope="col">#{index + 1}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row" className={styles.envRowLabel}>Enable</th>
+                {Array.from({ length: ENV_PORT_COUNT }, (_, index) => (
+                  <td key={index}>
+                    <input type="checkbox" aria-label={`Analog input ${index + 1} enable`}
+                      checked={environment.analogInputs[index] ?? false}
+                      onChange={(event) => setAnalogInput(index, event.currentTarget.checked)} />
+                  </td>
+                ))}
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </fieldset>
+
+      <fieldset className={styles.formSection} disabled={disabled}>
+        <legend>Analog Output</legend>
+        <div className={styles.envTableFrame}>
+          <table className={styles.envTable} aria-label="Analog Output">
+            <thead>
+              <tr>
+                <th scope="col" className={styles.envRowLabel}>Output Port</th>
+                {Array.from({ length: ENV_PORT_COUNT }, (_, index) => <th key={index} scope="col">#{index + 1}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row" className={styles.envRowLabel}>Enable</th>
+                {Array.from({ length: ENV_PORT_COUNT }, (_, index) => (
+                  <td key={index}>
+                    <input type="checkbox" aria-label={`Analog output ${index + 1} enable`}
+                      checked={environment.analogOutputsEnabled[index] ?? false}
+                      onChange={(event) => setAnalogOutputEnabled(index, event.currentTarget.checked)} />
+                  </td>
+                ))}
+              </tr>
+              <tr>
+                <th scope="row" className={styles.envRowLabel}>Default Value</th>
+                {Array.from({ length: ENV_PORT_COUNT }, (_, index) => (
+                  <td key={index}>
+                    <input type="number" step="0.1" aria-label={`Analog output ${index + 1} default value`}
+                      value={environment.analogOutputDefaults[String(index + 1)] ?? 0}
+                      disabled={disabled || !environment.analogOutputsEnabled[index]}
+                      onChange={(event) => setAnalogOutputDefault(index, numberValue(event.currentTarget.value, environment.analogOutputDefaults[String(index + 1)] ?? 0))} />
+                  </td>
+                ))}
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </fieldset>
+
+      <fieldset className={styles.formSection} disabled={disabled}>
+        <legend>Digital Input</legend>
+        <div className={styles.envTableFrame}>
+          <table className={styles.envTable} aria-label="Digital Input">
+            <thead>
+              <tr>
+                <th scope="col" className={styles.envRowLabel}>Input Port</th>
+                {Array.from({ length: ENV_DIGITAL_INPUT_COUNT }, (_, index) => <th key={index} scope="col">#{index + 1}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row" className={styles.envRowLabel}>Enable</th>
+                {Array.from({ length: ENV_DIGITAL_INPUT_COUNT }, (_, index) => (
+                  <td key={index}>
+                    <input type="checkbox" aria-label={`Digital input ${index + 1} enable`}
+                      checked={environment.digitalInputs[index] ?? false}
+                      onChange={(event) => setDigitalInput(index, event.currentTarget.checked)} />
+                  </td>
+                ))}
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </fieldset>
+
+      <fieldset className={styles.formSection} disabled={disabled}>
+        <legend>Optional Units</legend>
+        <div className={styles.formGridSingle}><FormGridHeader />
+          <FormSwitchRow label="EMU installed" checked={units.emu} disabled={disabled} onCheckedChange={(checked) => patch({ optionalUnits: { emu: checked } })} />
+          <FormSwitchRow label="NIU installed" checked={units.niu} disabled={disabled} onCheckedChange={(checked) => patch({ optionalUnits: { niu: checked } })} />
+          <FormSwitchRow label="VAU installed" checked={units.vau} disabled={disabled} onCheckedChange={(checked) => patch({ optionalUnits: { vau: checked } })} />
+        </div>
+      </fieldset>
+    </div>
   );
 }
 

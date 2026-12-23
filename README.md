@@ -4,6 +4,9 @@
 
 ## Đối chiếu bố cục theo tài liệu Cam Ranh
 
+- **DVOR 220 Environmental Setup**: 4 bảng theo thực tế — Environmental Sensor (Smoke/Intrusion/Temperature #1–#3; dòng Setup, Label, Type, I2C Addr), Analog Input #1–#8 (Enable), Analog Output #1–#8 (Enable, Default Value), Digital Input #1–#16 (Enable); cấu hình lưu ở `configuration.environment` (mảng boolean + `analogOutputDefaults` theo cổng) để hợp với bộ kiểm tra an toàn của trình soạn kịch bản AI; nhãn/kiểu cảm biến được phép để trống.
+- Mẫu DOCX `public/templates/ai-scenario-*.docx` sinh lại bằng `scripts/export-ai-authoring-forms.mts` + `scripts/generate-ai-authoring-templates.py` mỗi khi thêm trường cấu hình.
+
 - **DVOR 220 Setup**: bảng 4 cột `Items | Settings | Units | Helper` (đơn vị tách từ nhãn `X (đơn vị)` hoặc prop `unit`); Monitor Limit Setup 9 cột `Items, Lower Alarm, Lower Warning, Nominal, Upper Warning, Upper Alarm, Units, Helper, Primary/Secondary`.
 - **DME 320 Monitor Limit Setup**: Alarm Delay nhập theo giây (lưu ms trong cấu hình).
 - **History Log (cả 2 thiết bị)**: thêm tab `All | Alarm | Control | Event` trên bảng kết quả.

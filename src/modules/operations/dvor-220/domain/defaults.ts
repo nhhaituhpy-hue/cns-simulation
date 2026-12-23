@@ -206,6 +206,19 @@ export function createDefaultDvor220Configuration(): Dvor220Configuration {
       battery: true,
       standbyMonitor: false,
     },
+    environment: {
+      sensors: {
+        smoke: { enabled: true, label: "", type: "", i2cAddress: 0 },
+        intrusion: { enabled: false, label: "", type: "", i2cAddress: 0 },
+        temperature1: { enabled: true, label: "", type: "DHT22", i2cAddress: 0 },
+        temperature2: { enabled: false, label: "", type: "LM75B", i2cAddress: 3 },
+        temperature3: { enabled: false, label: "", type: "LM75B", i2cAddress: 2 },
+      },
+      analogInputs: Array.from({ length: 8 }, () => false),
+      analogOutputsEnabled: Array.from({ length: 8 }, () => false),
+      analogOutputDefaults: Object.fromEntries(Array.from({ length: 8 }, (_, index) => [String(index + 1), 0])),
+      digitalInputs: Array.from({ length: 16 }, () => false),
+    },
   };
 }
 

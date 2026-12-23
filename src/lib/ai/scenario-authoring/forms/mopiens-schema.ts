@@ -51,6 +51,7 @@ export function mopiensScalarSchema(moduleId: MopiensModule, path: string, value
   if (key === "stationName") schema.maxLength = 31;
   if (key === "runwayDesignator") { schema.maxLength = 3; schema.required = false; }
   if (key === "identCode") { schema.maxLength = 4; schema.required = moduleId === "dvor-220"; }
+  if (moduleId === "dvor-220" && /^configuration\.environment\.sensors\.[^.]+\.(label|type)$/.test(path)) { schema.required = false; schema.help = "Có thể để trống: PMDT thật để trống nhãn/kiểu cảm biến khi chưa gán."; }
   if (key === "unit") { schema.readOnly = true; schema.required = false; schema.help = "Nhãn đơn vị native, chỉ đọc; không chuyển đổi hoặc sửa số đo engine."; }
   if (typeof value === "number" || value === null) {
     if (/Ms$/.test(key)) schema.unit = "ms";
