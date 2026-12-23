@@ -396,6 +396,9 @@ function ModulePanel({ blockId, sidebandAdjustment, occurrenceId }: { blockId: E
                   <dd>
                     <b>{point.label}</b>
                     <span>{point.nominal}</span>
+                    {point.tolerance ? <span>Dung sai: {point.tolerance}</span> : null}
+                    {point.instrument ? <span>Thiết bị đo: {point.instrument}</span> : null}
+                    {point.source ? <span>Nguồn: {point.source}</span> : null}
                     {point.waveform ? (
                       <button
                         type="button"
@@ -485,7 +488,13 @@ function DetailPanel({ blockId, sidebandAdjustment, occurrenceId }: { blockId: D
       {block.id === "lcu" ? <LcuPanel /> : block.assemblyIds.length > 0 ? <ModulePanel blockId={block.id} sidebandAdjustment={sidebandAdjustment} occurrenceId={occurrenceId} /> : null}
       <div className={styles.referenceGrid}>
         <div><strong>Tham chiếu manual</strong><span>{block.manualReference}</span></div>
-        {block.testPoints.map((point) => <div key={point.id}><strong>{point.id} · {point.label}</strong><span>{point.nominal}</span></div>)}
+        {block.testPoints.map((point) => (
+          <div key={point.id}>
+            <strong>{point.id} · {point.label}</strong>
+            <span>{point.nominal}</span>
+            {point.tolerance ? <span>Dung sai: {point.tolerance}</span> : null}
+          </div>
+        ))}
       </div>
     </section>
   );

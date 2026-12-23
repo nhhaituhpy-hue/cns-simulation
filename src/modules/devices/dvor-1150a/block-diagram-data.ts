@@ -60,6 +60,9 @@ export interface DvorTestPoint {
   id: string;
   label: string;
   nominal: string;
+  tolerance?: string;
+  instrument?: string;
+  source?: string;
   waveform?: DvorWaveformReference;
 }
 
@@ -115,9 +118,12 @@ export const DVOR_BLOCKS: readonly DvorBlockDefinition[] = [
     ],
     indicators: ["POWER OK"],
     testPoints: [
-      { id: "TP1", label: "Carrier Phase Error Voltage", nominal: "0.0 ± 0.05 VDC" },
-      { id: "TP2", label: "Carrier Phase Control Voltage", nominal: "2-8 VDC" },
-      { id: "TP3", label: "DVOR Sideband to Carrier Phase Control Voltage", nominal: "Tài liệu không quy định giá trị danh định" },
+      { id: "TP1", label: "Carrier Phase Error Voltage", nominal: "0.0 VDC", tolerance: "±0.05 V (±50 mV)", instrument: "DMM/DVM",
+        source: "HC IV.1 i–l (PDF 9 / in 8); TM §6.4.12 (PDF 212 / 6-12), Table 3-13, Figure 3-69" },
+      { id: "TP2", label: "Carrier Phase Control Voltage", nominal: "2–8 VDC", tolerance: "Dải 2–8 V khi vòng khóa; nguồn không ghi dung sai ± riêng", instrument: "DMM/DVM",
+        source: "HC IV.1 i–l (PDF 9 / in 8); TM §6.4.12 (PDF 212 / 6-12), Table 3-13, Figure 3-69" },
+      { id: "TP3", label: "DVOR Sideband to Carrier Phase Control Voltage", nominal: "Tài liệu không quy định giá trị danh định",
+        source: "TM Table 3-13, Figure 3-69" },
     ],
     faceImage: { src: "/equipment/dvor-1150a/modules/synthesizer.png", width: 480, height: 1948, figure: "Figure 3-69" },
   },
@@ -201,12 +207,16 @@ export const DVOR_BLOCKS: readonly DvorBlockDefinition[] = [
     ],
     indicators: ["DC POWER OK"],
     testPoints: [
-      { id: "TP0", label: "Ground", nominal: "Điểm mass cho máy đo/dao động ký" },
-      { id: "TP1 / TP7", label: "Phase Detector Voltage", nominal: "0.90-0.95 VDC khi vòng khóa" },
+      { id: "TP0", label: "Ground", nominal: "Điểm mass cho máy đo/dao động ký", source: "TM Table 3-14 (PDF 192 / 3-74)" },
+      { id: "TP1 / TP7", label: "Phase Detector Voltage", nominal: "0.90–0.95 VDC", tolerance: "0.90–0.95 VDC khi vòng khóa", instrument: "DMM/DVM",
+        source: "HC IV.3.1 g,l (PDF 16 / in 15); TM §6.4.24 (PDF 215 / 6-15)" },
       {
         id: "TP2 / TP8",
         label: "Detected Sideband Output",
         nominal: "Dạng sóng chỉnh lưu 360 Hz ở chế độ DVOR; không phải mức DC cố định",
+        tolerance: "Không quy định dung sai biên độ số; so dạng Proper/Improper",
+        instrument: "Oscilloscope",
+        source: "HC IV.3.1 h (PDF 16 / in 15); TM §6.4.24 (PDF 215 / 6-15)",
         waveform: {
           src: "/equipment/dvor-1150a/waveforms/sideband-tp2-tp8.png",
           width: 456,
@@ -215,10 +225,14 @@ export const DVOR_BLOCKS: readonly DvorBlockDefinition[] = [
           caption: "TP2 / TP8 · Detected Sideband Output — ảnh đo tham khảo thực tế",
         },
       },
-      { id: "TP3 / TP9", label: "Manual Phase Control Voltage", nominal: "Điện áp DC điều khiển pha; manual không quy định giá trị danh định" },
-      { id: "TP4 / TP10", label: "Mean Phase Control Voltage", nominal: "2-9 VDC khi alignment (Table 3-14 nêu dải chung 2-10 VDC)" },
-      { id: "TP5 / TP11", label: "Phase Error Voltage", nominal: "0.89-0.91 VDC khi vòng khóa" },
-      { id: "TP6", label: "Sideband-to-Sideband Phase Error Voltage", nominal: "HC IV.3.1: 0.0 ± 0.05 VDC (±50 mV); TM nêu ±0.1 VDC, ưu tiên HC theo Q14" },
+      { id: "TP3 / TP9", label: "Manual Phase Control Voltage", nominal: "Điện áp DC điều khiển pha; manual không quy định giá trị danh định",
+        source: "HC IV.3.1 (PDF 16 / in 15); TM §6.4.24 (PDF 215 / 6-15)" },
+      { id: "TP4 / TP10", label: "Mean Phase Control Voltage", nominal: "2–9 VDC", tolerance: "2–9 VDC theo HC; TM Table 3-14 ghi dải chung 2–10 VDC", instrument: "DMM/DVM",
+        source: "HC IV.3.1 i,m (PDF 16 / in 15); TM Table 3-14 (PDF 192 / 3-74), §6.4.24 (PDF 215 / 6-15)" },
+      { id: "TP5 / TP11", label: "Phase Error Voltage", nominal: "0.89–0.91 VDC", tolerance: "0.89–0.91 VDC khi vòng khóa", instrument: "DMM/DVM",
+        source: "HC IV.3.1 j,n (PDF 16 / in 15); TM §6.4.24 (PDF 215 / 6-15)" },
+      { id: "TP6", label: "Sideband-to-Sideband Phase Error Voltage", nominal: "0.0 VDC", tolerance: "±50 mV theo HC; TM §6.4.24 ghi ±0.1 VDC (ưu tiên HC theo Q14)", instrument: "DMM/DVM + PMDT",
+        source: "HC IV.3.1 k (PDF 16 / in 15); TM §6.4.24 m (PDF 215 / 6-15)" },
     ],
     faceImage: { src: "/equipment/dvor-1150a/modules/sideband-generator.png", width: 476, height: 2266, figure: "Figure 3-70" },
   },
