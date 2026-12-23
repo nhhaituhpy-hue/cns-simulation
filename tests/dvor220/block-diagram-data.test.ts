@@ -106,8 +106,11 @@ describe("DVOR 220 block diagram catalog", () => {
   it("keeps captured scope readings separate from nominal limits and matches the served asset dimensions", () => {
     const points = DVOR_220_BLOCKS.flatMap((block) => block.testPoints);
     const waves = [...new Map(points.flatMap((point) => point.waveforms ?? []).map((wave) => [wave.src, wave])).values()];
-    expect(waves).toHaveLength(12);
-    expect(waves.every((wave) => wave.width === 800 && wave.height === 480)).toBe(true);
+    expect(waves).toHaveLength(19);
+    expect(waves.every((wave) => wave.width === 800 && (wave.height === 480 || wave.height === 450))).toBe(true);
+    const camRanh = waves.filter((wave) => wave.src.includes("/camranh-"));
+    expect(camRanh).toHaveLength(11);
+    expect(camRanh.every((wave) => wave.source.includes("Cam Ranh"))).toBe(true);
     const msgCarrier = waves.find((wave) => wave.caption === "TP49 Carrier")!;
     expect(msgCarrier.scopeSettings).toContain("CH2 1.00 V/div; 10.0 ms/div; probe 10X");
     expect(msgCarrier.observedReadings).toContain("Ảnh chụp: Ampl 2.73 V; Freq 29.9 Hz (Cur). Không phải Vpp hoặc dung sai.");

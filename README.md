@@ -2,7 +2,12 @@
 
 Ứng dụng web phục vụ xây dựng kịch bản, thực hành chẩn đoán sự cố kỹ thuật và sát hạch/đánh giá kỹ thuật viên trên các nhóm thiết bị bảo đảm hoạt động bay (CNS): **VOR**, **DME** và **ADS-B**.
 
-## Đối chiếu bố cục theo tài liệu Cam Ranh
+## Dạng sóng sơ đồ khối theo báo cáo đài Cam Ranh
+
+- Ảnh cắt từ manual cũ đã được thay bằng ảnh thực tế trong mục “DẠNG SÓNG CỦA THIẾT BỊ” của báo cáo kiểm tra kỹ thuật định kỳ đài DVOR/DME/ADS-B Cam Ranh (26/09/2026):
+  - DVOR 220: CMA TP Carrier ENV; TP LSB SMA (1A2A1) COS/SIN ENV; TP USB SMA (1A3A1) COS/SIN ENV; Card Monitor Composite; PDC Carrier/LSB COS/LSB SIN/USB COS/USB SIN.
+  - DME 320: RXU Log Video; HPA Detected Video (REPLY ENV).
+- Ảnh mới nằm ở `public/equipment/<thiết bị>/waveforms/camranh-*.webp` (800×450), `source` ghi rõ báo cáo Cam Ranh và figure manual cũ bị thay. Các điểm chưa có ảnh thực tế (CMA Ident, MSG TP49/TP61–TP64, MON TP47/TP48/TP51, TXU Detected Video) vẫn giữ ảnh manual hoặc chưa có ảnh.
 
 - **DVOR 220 Environmental Setup**: 4 bảng theo thực tế — Environmental Sensor (Smoke/Intrusion/Temperature #1–#3; dòng Setup, Label, Type, I2C Addr), Analog Input #1–#8 (Enable), Analog Output #1–#8 (Enable, Default Value), Digital Input #1–#16 (Enable); cấu hình lưu ở `configuration.environment` (mảng boolean + `analogOutputDefaults` theo cổng) để hợp với bộ kiểm tra an toàn của trình soạn kịch bản AI; nhãn/kiểu cảm biến được phép để trống.
 - Mẫu DOCX `public/templates/ai-scenario-*.docx` sinh lại bằng `scripts/export-ai-authoring-forms.mts` + `scripts/generate-ai-authoring-templates.py` mỗi khi thêm trường cấu hình.

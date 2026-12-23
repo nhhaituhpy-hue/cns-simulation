@@ -216,14 +216,25 @@ const rear = {
 } as const;
 
 const systemDelayWaveform: Dme320WaveformReference = {
-  src: "/equipment/dme-320/waveforms/figure-6-4-interrogation-reply.webp",
-  width: 880,
-  height: 500,
-  alt: "Ảnh manual: LOG VIDEO tại RXU trên CH1, hai cặp interrogation/reply khi RF loopback On; CH2 là trigger từ MON",
-  caption: "RXU LOG VIDEO — CH1, interrogation/reply khi loopback; ảnh tham chiếu một phép đo, không phải waveform của pin trigger MON",
-  source: "MOPIENS 310/320 DME Technical Manual, Figure 6-4, trang 6-8 (PDF 294), Rev. B/2019-08-19; đấu đo tại PDF 291–293.",
-  scopeSettings: ["Ảnh: Diagram2: Ch1 / Ch1Wfm1; 10 µs/div; 1 V/div; DC 1 MΩ.", "Ảnh: Trigger Auto / Edge, source Ch2. Thủ tục PDF 293 yêu cầu Single, 2 V/div: không đồng nhất setup ảnh với thủ tục."],
-  observedReadings: ["Cursor t1 = 4.32 µs; t2 = 54.32 µs; Δt = 50 µs; 1/Δt = 20 kHz (nghịch đảo khoảng cursor, không phải PRF).", "V1 = 4.8435 V; V2 = 7.6453 V; ΔV = 2.8018 V. Chỉ là số đọc trên ảnh, không phải nominal/dung sai hoặc số đo live."],
+  src: "/equipment/dme-320/waveforms/camranh-rxu-log-video.webp",
+  width: 800,
+  height: 450,
+  alt: "Ảnh chụp tại đài Cam Ranh: Log Video tại khối RXU trên CH1",
+  caption: "RXU LOG VIDEO — CH1, ảnh chụp tại đài Cam Ranh; ảnh tham chiếu một phép đo, không phải waveform của pin trigger MON",
+  source: "Báo cáo kiểm tra kỹ thuật định kỳ đài DVOR/DME/ADS-B Cam Ranh (26/09/2026), mục DẠNG SÓNG CỦA THIẾT BỊ — Khối RXU: Log Video. Thay cho ảnh cắt Manual Figure 6-4 (PDF 294).",
+  scopeSettings: ["CH1 500 mV/div; 20.0 µs/div; 1.00 GS/s; 5M points"],
+  observedReadings: ["Ảnh chụp 11:19:49 26/09/2026: trigger CH1 2.78 V; bộ đếm 428 Hz. Không có ô Measure Ampl/Vpp."],
+};
+
+const hpaReplyWaveform: Dme320WaveformReference = {
+  src: "/equipment/dme-320/waveforms/camranh-hpa-detected-video.webp",
+  width: 800,
+  height: 450,
+  alt: "Ảnh chụp tại đài Cam Ranh: Detected Video tại khối HPA",
+  caption: "HPA — Detected Video (REPLY ENV)",
+  source: "Báo cáo kiểm tra kỹ thuật định kỳ đài DVOR/DME/ADS-B Cam Ranh (26/09/2026), mục DẠNG SÓNG CỦA THIẾT BỊ — Khối HPA: Detected Video.",
+  scopeSettings: ["CH1 2.00 V/div; 10.0 µs/div; 1.00 GS/s; 5M points"],
+  observedReadings: ["Ảnh chụp 26/09/2026: trigger CH1 4.48 V; bộ đếm 2.15 kHz. Không có ô Measure Ampl/Vpp."],
 };
 
 const noIndicators: readonly string[] = [];
@@ -585,6 +596,7 @@ export const DME_320_BLOCKS: readonly Dme320BlockDefinition[] = [
       instrument: "Oscilloscope Tektronix TDS 3012 hoặc tương đương; cáp BNC 50 Ω; probe 10X/100 MHz trong danh mục",
       conditions: ["DME 320 high-power dùng HPA J7; TXU J2 cho phép đo pulse shape/spacing là nhánh low-power DME 310, không tráo điểm đo.", "Shape: CH1, 1 µs/div; chỉnh vertical để vừa lưới. Rise 10%→90%, duration 50% cạnh lên→50% cạnh xuống, decay 90%→10%.", "Spacing: CH1, 2 µs/div; giữa hai điểm 50% trên cạnh lên của hai xung trong cặp.", "Bảng spacing in <0.10 µs ở cột tolerance; giữ nguyên, không tự đổi sang ±0.10 µs. PDF 300 gọi nhầm dòng duration là rise time; giữ định nghĩa 50%→50% đúng ngữ cảnh.", "Không có nominal điện áp envelope hoặc hệ số V→W được xác minh."],
       source: "MOPIENS 310/320 DME Technical Manual, §3.2.4 / Figure 3-11, trang 3-11–3-12 (PDF 91–92), Rev. B/2022-05-10; §§6.5.4–6.5.5, trang 6-12–6-17 (PDF 298–303), Rev. B/2019-08-19.",
+      waveforms: [hpaReplyWaveform],
     }],
     faceplate: "hpa",
     notes: ["Trang này cố định cấu hình DME 320 high-power; không dùng tuyến TXU/J2 trực tiếp của DME 310.", "Figure 1-6 ghi P/N 0330-7150; Figure 3-1/3-2 của revision kỹ thuật mới hơn ghi 0332-7150. Faceplate giữ nhãn cabinet để khớp vị trí vật lý."],

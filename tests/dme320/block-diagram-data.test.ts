@@ -80,11 +80,16 @@ describe("DME 320 block diagram catalog", () => {
     expect(rx.conditions?.join(" ")).toContain("0.7 V");
     expect(rx.waveforms).toHaveLength(1);
     const waveform = rx.waveforms![0];
-    expect(waveform.src).toBe("/equipment/dme-320/waveforms/figure-6-4-interrogation-reply.webp");
-    expect(waveform.scopeSettings?.join(" ")).toContain("1 V/div");
-    expect(waveform.scopeSettings?.join(" ")).toContain("Ch2");
-    expect(waveform.observedReadings?.join(" ")).toContain("50 µs");
+    expect(waveform.src).toBe("/equipment/dme-320/waveforms/camranh-rxu-log-video.webp");
+    expect(waveform.scopeSettings?.join(" ")).toContain("500 mV/div");
+    expect(waveform.scopeSettings?.join(" ")).toContain("20.0 µs/div");
+    expect(waveform.observedReadings?.join(" ")).toContain("26/09/2026");
+    expect(waveform.source).toContain("Cam Ranh");
     expect(waveform.caption).toContain("CH1");
+    const hpa = DME_320_BLOCK_BY_ID.get("hpa")!.testPoints.find((point) => point.id === "REPLY ENV")!;
+    expect(hpa.waveforms).toHaveLength(1);
+    expect(hpa.waveforms![0].src).toBe("/equipment/dme-320/waveforms/camranh-hpa-detected-video.webp");
+    expect(hpa.waveforms![0].source).toContain("Cam Ranh");
     const mon = DME_320_BLOCK_BY_ID.get("mon")!;
     expect(mon.testPoints.flatMap((point) => point.waveforms ?? [])).toEqual([]);
     const trigger = mon.testPoints.find((point) => point.id === "INTERROGATION TRIGGER")!;
@@ -133,7 +138,7 @@ describe("DME 320 block diagram catalog", () => {
     expect(rfg[0].conditions?.join(" ")).toContain("63 MHz");
     for (const point of rfg) expect(point.tolerance).toContain("Chưa");
     const waveformPoints = DME_320_BLOCKS.flatMap((block) => block.testPoints.filter((point) => point.waveforms?.length));
-    expect(waveformPoints).toHaveLength(1);
+    expect(waveformPoints.map((point) => point.id)).toEqual(["LOG VIDEO", "REPLY ENV"]);
   });
 
   it("documents all ten calibration steps as readonly references with the manual prerequisites", () => {
