@@ -4,22 +4,20 @@ import type { ReactNode } from "react";
 import {
   MopiensBeveledButton,
   MopiensGauge,
-  MopiensLimitGrid,
   MopiensPropertyGrid,
   MopiensStatusIndicator,
   MopiensTable,
   type MopiensVisualTone,
 } from "@/modules/operations/mopiens-pmdt";
 import {
-  DME320_MONITOR_PARAMETERS,
   type Dme320MonitorChannel,
   type Dme320MonitorId,
+  type Dme320MonitorParameter,
   type Dme320TransponderId,
 } from "../domain/types";
 import type { Dme320ScreenProps } from "./screen-types";
 import {
   DME320_PARAMETER_LABELS,
-  formatReading,
   formatStatus,
   gaugeRange,
   gaugeSegments,
@@ -29,6 +27,7 @@ import {
   toneForOverallStatus,
   toneForServiceStatus,
 } from "./presentation";
+import { ReadingBar, ReadingIdentity, ReadingSection } from "./reading-section";
 import styles from "./dme320-ui.module.css";
 
 const TRANSPONDER_IDS = ["tx1", "tx2"] as const;
@@ -390,8 +389,34 @@ function TransponderScreen({ simulation, openDialog }: Dme320ScreenProps) {
   );
 }
 
+const MONITOR_READING_GROUPS: readonly {
+  id: string;
+  title: string;
+  parameters: readonly Dme320MonitorParameter[];
+}[] = [
+  { id: "system", title: "System Parameters", parameters: ["timeDelayUs", "replyEfficiencyPct", "transmissionRatePps"] },
+  { id: "pulse", title: "Pulse Shape and Spacing", parameters: ["pulseRiseUs", "pulseDurationUs", "pulseDecayUs", "pulseSpacingUs"] },
+  { id: "frequency", title: "Frequency and Power", parameters: ["frequencyMhz", "peakPowerWatts", "vswr", "erpDb"] },
+];
+
+const MONITOR_READING_DIGITS: Record<Dme320MonitorParameter, number> = {
+  timeDelayUs: 2,
+  replyEfficiencyPct: 1,
+  transmissionRatePps: 0,
+  pulseRiseUs: 2,
+  pulseDurationUs: 2,
+  pulseDecayUs: 2,
+  pulseSpacingUs: 2,
+  frequencyMhz: 3,
+  peakPowerWatts: 0,
+  vswr: 2,
+  erpDb: 2,
+  identCode: 0,
+};
+
 function MonitorReadingsScreen({ simulation, channel }: Dme320ScreenProps & { channel: Dme320MonitorChannel }) {
   const title = channel === "executive" ? "Executive Monitor Readings" : "Standby Monitor Readings";
+  const limits = simulation.config.running.monitor.limits;
 
   return (
     <div className={styles.screenStack}>
@@ -413,34 +438,50 @@ function MonitorReadingsScreen({ simulation, channel }: Dme320ScreenProps & { ch
           );
         })}
       </div>
-      <div className={styles.monitorGrid}>
-        {MONITOR_IDS.map((monitorId) => {
-          const channelState = simulation.monitors[monitorId].channels[channel];
-          return (
-            <MopiensLimitGrid
-              key={monitorId}
-              caption={`${monitorId.toUpperCase()} ${channel} readings`}
-              rows={DME320_MONITOR_PARAMETERS.map((parameter) => {
-                const reading = channelState.readings[parameter];
-                const alarm = channelState.alarms[parameter];
-                const limit = simulation.config.running.monitor.limits[parameter];
-                return {
-                  id: parameter,
-                  label: DME320_PARAMETER_LABELS[parameter],
-                  alarmLow: limit.alarmLow,
-                  warningLow: limit.warningLow,
-                  nominal: limit.nominal,
-                  value: reading.masked ? "MASKED" : formatReading(reading.value),
-                  warningHigh: limit.warningHigh,
-                  alarmHigh: limit.alarmHigh,
-                  unit: limit.unit,
-                  tone: !reading.valid ? ("inactive" as const) : toneForAlarmPhase(alarm.phase),
-                };
-              })}
-            />
-          );
-        })}
-      </div>
+      {MONITOR_READING_GROUPS.map((group) => (
+        <ReadingSection key={group.id} title={group.title}>
+          <div className={styles.readingRows}>
+            {group.parameters.map((parameter) => (
+              <div key={parameter} className={styles.readingPair}>
+                {MONITOR_IDS.map((monitorId) => {
+                  const state = simulation.monitors[monitorId].channels[channel];
+                  const reading = state.readings[parameter];
+                  return (
+                    <ReadingBar
+                      key={monitorId}
+                      label={DME320_PARAMETER_LABELS[parameter]}
+                      source={monitorId.toUpperCase()}
+                      reading={reading}
+                      limit={limits[parameter]}
+                      tone={!reading.valid || reading.masked ? "inactive" : toneForAlarmPhase(state.alarms[parameter].phase)}
+                      digits={MONITOR_READING_DIGITS[parameter]}
+                    />
+                  );
+                })}
+              </div>
+            ))}
+          </div>
+        </ReadingSection>
+      ))}
+      <ReadingSection title="Identification" defaultOpen={false}>
+        <div className={styles.readingRows}>
+          <div className={styles.readingPair}>
+            {MONITOR_IDS.map((monitorId) => {
+              const state = simulation.monitors[monitorId].channels[channel];
+              const reading = state.readings.identCode;
+              return (
+                <ReadingIdentity
+                  key={monitorId}
+                  label={DME320_PARAMETER_LABELS.identCode}
+                  source={monitorId.toUpperCase()}
+                  value={reading.masked ? "MASKED" : String(reading.value ?? "N/A") || "N/A"}
+                  tone={!reading.valid || reading.masked ? "inactive" : toneForAlarmPhase(state.alarms.identCode.phase)}
+                />
+              );
+            })}
+          </div>
+        </div>
+      </ReadingSection>
     </div>
   );
 }

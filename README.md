@@ -2,7 +2,11 @@
 
 Ứng dụng web phục vụ xây dựng kịch bản, thực hành chẩn đoán sự cố kỹ thuật và sát hạch/đánh giá kỹ thuật viên trên các nhóm thiết bị bảo đảm hoạt động bay (CNS): **VOR**, **DME** và **ADS-B**.
 
-## DME 320 — sửa lỗi bố cục PMDT (MOPIENS)
+## Đối chiếu bố cục theo tài liệu Cam Ranh
+
+- **DME 320 Executive/Standby Monitor**: bỏ bảng 8 cột kèm giới hạn, dựng lại theo mẫu thực tế — `ReadingSection` (details/summary) cho từng nhóm (System Parameters, Pulse Shape and Spacing, Frequency and Power, Identification) và cặp `ReadingBar` MON1 | MON2 cạnh nhau (đèn trạng thái, thang giới hạn, con trỏ, giá trị) trong `ui/reading-section.tsx`.
+- **DVOR 220 Home**: `.homeStatusPanel` bỏ cột cố định (150/112/220/235 → 120/100/minmax(0,1fr)/minmax(170px,210px), gap 8, padding 8); `.stationFacts` dùng `repeat(2, minmax(0,1fr))` — hết tràn 14px, “Control available” hiện đủ.
+
 
 - **Executive Monitor / Standby Monitor**: `.monitorGrid` xếp MON1/MON2 một cột (mỗi bảng 736px trong khung 738px) — không còn cuộn ngang, hiện đủ 8 cột (Alarm High, Unit).
 - **Monitor Limit Setup**: bỏ `min-width: 920px` của `.editTable`, input 52px, select Class 96px, cột Parameter 96px — bảng 736px, đủ 9 cột.
