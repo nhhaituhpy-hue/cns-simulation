@@ -7,6 +7,7 @@
 - Ảnh cắt từ manual cũ đã được thay bằng ảnh thực tế trong mục “DẠNG SÓNG CỦA THIẾT BỊ” của báo cáo kiểm tra kỹ thuật định kỳ đài DVOR/DME/ADS-B Cam Ranh (26/09/2026):
   - DVOR 220: CMA TP Carrier ENV; TP LSB SMA (1A2A1) COS/SIN ENV; TP USB SMA (1A3A1) COS/SIN ENV; Card Monitor Composite; PDC Carrier/LSB COS/LSB SIN/USB COS/USB SIN.
   - DME 320: RXU Log Video; HPA Detected Video (REPLY ENV); TXU Detected Video.
+- Giá trị đo thực tế của đài Cam Ranh (báo cáo KTĐK quý 3/2026 VOR và tháng 09/2026 DME) được ghi riêng ở trường `stationMeasurement` và hiển thị thành dòng “Đo tại đài Cam Ranh” trong hộp thoại điểm đo, không thay nominal/dung sai: DVOR 220 — SYN J1 và TP33–TP36; DME 320 — RXU LOG VIDEO, HPA REPLY ENV, TXU DETECTED VIDEO, TXU FREQ., PMU ACDC VOLT.
 - Ảnh mới nằm ở `public/equipment/<thiết bị>/waveforms/camranh-*.webp` (800×450), `source` ghi rõ báo cáo Cam Ranh và figure manual cũ bị thay. Các điểm chưa có ảnh thực tế (CMA Ident, MSG TP49/TP61–TP64, MON TP47/TP48/TP51) vẫn giữ ảnh manual.
 
 - **DVOR 220 Environmental Setup**: 4 bảng theo thực tế — Environmental Sensor (Smoke/Intrusion/Temperature #1–#3; dòng Setup, Label, Type, I2C Addr), Analog Input #1–#8 (Enable), Analog Output #1–#8 (Enable, Default Value), Digital Input #1–#16 (Enable); cấu hình lưu ở `configuration.environment` (mảng boolean + `analogOutputDefaults` theo cổng) để hợp với bộ kiểm tra an toàn của trình soạn kịch bản AI; nhãn/kiểu cảm biến được phép để trống.

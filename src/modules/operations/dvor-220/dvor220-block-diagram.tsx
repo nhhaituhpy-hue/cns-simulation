@@ -98,6 +98,7 @@ function MeasurementReferenceDialog({ point, initialWaveform, fallbackSource, on
         {point.signalType ? <div><dt>Loại tín hiệu</dt><dd>{point.signalType}</dd></div> : null}
         <div><dt>Giá trị tham chiếu</dt><dd>{point.nominal ?? "Chưa có giá trị danh định được xác minh cho điểm này."}</dd></div>
         <div><dt>Dung sai / giới hạn</dt><dd>{point.tolerance ?? "Chưa có dung sai được xác minh; không suy ra giới hạn từ ảnh chụp."}</dd></div>
+        {point.stationMeasurement ? <div><dt>Đo tại đài Cam Ranh</dt><dd>{point.stationMeasurement.value} · {point.stationMeasurement.source}</dd></div> : null}
       </dl>
       {point.conditions?.length ? <section className={styles.referenceSection}><h4>Điều kiện đo</h4><ul>{point.conditions.map((item) => <li key={item}>{item}</li>)}</ul></section> : null}
       <p className={styles.pointSource}>Nguồn điểm đo: <cite>{point.source ?? fallbackSource}</cite></p>

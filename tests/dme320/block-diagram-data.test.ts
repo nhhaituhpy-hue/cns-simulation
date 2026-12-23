@@ -294,4 +294,15 @@ describe("DME 320 block diagram catalog", () => {
     expect(targetsFor("monitor-mon1")).toEqual(["front-tx1-mon"]);
     expect(targetsFor("monitor-mon2")).toEqual(["front-tx2-mon"]);
   });
+  it("records the Cam Ranh report measurements without touching nominal limits", () => {
+    const measured: Record<string, string> = {};
+    for (const block of DME_320_BLOCKS) for (const point of block.testPoints) if (point.stationMeasurement) measured[`${block.id}:${point.id}`] = point.stationMeasurement.value;
+    expect(measured).toEqual({
+      "rxu:LOG VIDEO": "50.00 µs (X Ch.)",
+      "hpa:REPLY ENV": "12.00 µs (X Ch.)",
+      "txu:DETECTED VIDEO": "1071 pp/s",
+      "txu:FREQ.": "1199.0000 MHz",
+      "pmu:ACDC VOLT": "28.15 V",
+    });
+  });
 });

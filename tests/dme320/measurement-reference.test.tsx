@@ -44,6 +44,10 @@ describe("DME 320 source-backed measurement references", () => {
       for (const value of [point.instrument, point.signalType, point.nominal, point.tolerance, point.source ?? block.manualReference, ...(point.conditions ?? [])].filter((item): item is string => !!item)) {
         expect(within(dialog).getAllByText(value).length).toBeGreaterThan(0);
       }
+      if (point.stationMeasurement) {
+        expect(dialog).toHaveTextContent("Đo tại đài Cam Ranh");
+        expect(dialog).toHaveTextContent(point.stationMeasurement.value);
+      }
       if (!point.waveforms?.length) expect(within(dialog).queryByRole("img")).not.toBeInTheDocument();
       fireEvent.click(within(dialog).getByRole("button", { name: "Đóng ×" }));
     }

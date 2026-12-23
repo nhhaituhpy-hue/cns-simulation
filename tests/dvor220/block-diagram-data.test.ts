@@ -152,4 +152,13 @@ describe("DVOR 220 block diagram catalog", () => {
       expect(block?.cabinetHotspots.some((item) => item.id.includes("tx2"))).toBe(true);
     }
   });
+  it("records the Cam Ranh report measurements without touching nominal limits", () => {
+    const synPoints = DVOR_220_BLOCKS.find((block) => block.id === "syn")!.testPoints;
+    expect(synPoints.find((point) => point.id === "J1")!.stationMeasurement).toEqual({
+      value: "116.50000 MHz",
+      source: expect.stringContaining("Cam Ranh"),
+    });
+    const measuredSidebands = Object.fromEntries(synPoints.filter((point) => point.stationMeasurement).map((point) => [point.id, point.stationMeasurement!.value]));
+    expect(measuredSidebands).toEqual({ J1: "116.50000 MHz", TP33: "116.50989 MHz", TP34: "116.50990 MHz", TP35: "116.49009 MHz", TP36: "116.49007 MHz" });
+  });
 });

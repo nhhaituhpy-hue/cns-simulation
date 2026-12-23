@@ -33,6 +33,17 @@ describe("DVOR 220 source-backed measurement references", () => {
     }
     expect(within(procedures).queryByRole("button")).not.toBeInTheDocument();
   });
+  it("shows the Cam Ranh report measurement on the SYN carrier frequency point", () => {
+    render(<Dvor220BlockDiagram />);
+    const block = DVOR_220_BLOCK_BY_ID.get("syn")!;
+    const hotspot = block.cabinetHotspots[0];
+    fireEvent.click(screen.getAllByRole("button", { name: `${hotspot.shortLabel}, ${hotspot.assemblyId}` })[0]);
+    fireEvent.click(screen.getByRole("button", { name: "Xem tín hiệu J1 CSB MON / Carrier Frequency" }));
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent("Đo tại đài Cam Ranh");
+    expect(dialog).toHaveTextContent("116.50000 MHz");
+    expect(dialog).toHaveTextContent("Báo cáo KTĐK quý 3/2026 đài DVOR/DME/ADS-B Cam Ranh (26/09/2026) — mục 1, SYN 1A2A6 (TX1) tại J1");
+  });
   it("clears stale references and restores body overflow on block/occurrence switch and unmount", () => {
     document.body.style.overflow = "auto";
     const view = render(<StrictMode><Dvor220BlockDiagram /></StrictMode>);

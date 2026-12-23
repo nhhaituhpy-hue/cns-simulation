@@ -99,6 +99,12 @@ export interface Dvor220WaveformReference {
   observedReadings?: readonly string[];
 }
 
+export interface Dvor220StationMeasurement {
+  /** Giá trị đo thực tế tại đài Cam Ranh trong báo cáo KTĐK; không phải telemetry mô phỏng. */
+  value: string;
+  source: string;
+}
+
 export interface Dvor220TestPoint {
   id: string;
   label: string;
@@ -110,6 +116,7 @@ export interface Dvor220TestPoint {
   conditions?: readonly string[];
   source?: string;
   waveforms?: readonly Dvor220WaveformReference[];
+  stationMeasurement?: Dvor220StationMeasurement;
 }
 
 export interface Dvor220AdjustmentReference {
@@ -752,9 +759,10 @@ export const DVOR_220_BLOCKS: readonly Dvor220BlockDefinition[] = [
     indicators: ["POWER LED6 - xanh", "PLL FAIL LED7 - đỏ", "ERROR LED8 - đỏ"],
     controls: ["SW2–SW6 · frequency coded switches", "14-pin header · không gắn chức năng trong Fig. 7-16"],
     testPoints: [
-      { id: "J1", label: "CSB MON / Carrier Frequency", description: "Tần số sóng mang theo Station Setup và rotary coded switches.", signalType: "RF carrier", nominal: "Theo tần số đài đã cấu hình", tolerance: "Mức RF tham khảo −5 dBm ±4 dB; không phải dung sai tần số.", instrument: "Frequency counter / RF power sensor", conditions: ["Transmitter ON; LED SYN bình thường.", "SW2–SW6 phải khớp PMDT → Station Setup → Carrier Frequency."], source: "Manual §7.2.16, PDF 481 (7-21)." },
+      { id: "J1", label: "CSB MON / Carrier Frequency", description: "Tần số sóng mang theo Station Setup và rotary coded switches.", signalType: "RF carrier", nominal: "Theo tần số đài đã cấu hình", tolerance: "Mức RF tham khảo −5 dBm ±4 dB; không phải dung sai tần số.", instrument: "Frequency counter / RF power sensor", conditions: ["Transmitter ON; LED SYN bình thường.", "SW2–SW6 phải khớp PMDT → Station Setup → Carrier Frequency."], stationMeasurement: { value: "116.50000 MHz", source: "Báo cáo KTĐK quý 3/2026 đài DVOR/DME/ADS-B Cam Ranh (26/09/2026) — mục 1, SYN 1A2A6 (TX1) tại J1" },
+        source: "Manual §7.2.16, PDF 481 (7-21)." },
       { id: "J6", label: "40 MHz MON", description: "Reference 40 MHz từ TCXO.", signalType: "RF reference clock", nominal: "40 MHz", tolerance: "Mức RF tham khảo −5 dBm ±4 dB; manual không nêu dung sai Hz tại bước này.", instrument: "Frequency counter / RF power sensor", conditions: ["Transmitter ON; LED SYN bình thường."], source: "Manual §7.2.16, PDF 481 (7-21)." },
-      ...([ ["TP33", "USB COS FREQ"], ["TP34", "USB SIN FREQ"], ["TP35", "LSB COS FREQ"], ["TP36", "LSB SIN FREQ"] ] as const).map(([id, label]) => ({ id, label, description: "Chân đo tần số nhánh sideband; đo bằng cáp BNC-to-hook, không phải ổ cắm BNC.", signalType: "Frequency test signal · format unresolved", instrument: "Frequency counter", conditions: ["MAINT; hệ thống ở điều kiện bình thường.", "Dùng frequency counter, ghi số đo riêng cho TX1 và TX2.", "§6.5.7 gọi đây là điểm kiểm tra RF; §3.2.18 mô tả phép đo tần số hiệu sideband–carrier nội bộ. Dạng tín hiệu tại TP33–TP36 chưa xác minh: không khẳng định RF thô hoặc gán tần số danh định.", "Mức −5 dBm ±4 dB chỉ được nêu cho J1/J6, không áp cho các TP33–TP36."], source: "Manual §6.5.7, Figure 6-2, PDF 436–437 (6-14–6-15); §3.2.18, PDF 145 (3-53)." })),
+      ...([ ["TP33", "USB COS FREQ", "116.50989 MHz"], ["TP34", "USB SIN FREQ", "116.50990 MHz"], ["TP35", "LSB COS FREQ", "116.49009 MHz"], ["TP36", "LSB SIN FREQ", "116.49007 MHz"] ] as const).map(([id, label, measured]) => ({ id, label, description: "Chân đo tần số nhánh sideband; đo bằng cáp BNC-to-hook, không phải ổ cắm BNC.", signalType: "Frequency test signal · format unresolved", instrument: "Frequency counter", conditions: ["MAINT; hệ thống ở điều kiện bình thường.", "Dùng frequency counter, ghi số đo riêng cho TX1 và TX2.", "§6.5.7 gọi đây là điểm kiểm tra RF; §3.2.18 mô tả phép đo tần số hiệu sideband–carrier nội bộ. Dạng tín hiệu tại TP33–TP36 chưa xác minh: không khẳng định RF thô hoặc gán tần số danh định.", "Mức −5 dBm ±4 dB chỉ được nêu cho J1/J6, không áp cho các TP33–TP36."], source: "Manual §6.5.7, Figure 6-2, PDF 436–437 (6-14–6-15); §3.2.18, PDF 145 (3-53).", stationMeasurement: { value: measured, source: "Báo cáo KTĐK quý 3/2026 đài DVOR/DME/ADS-B Cam Ranh (26/09/2026) — mục 1, SYN 1A2A6 (TX1)" } })),
     ],
     faceplate: "syn",
   },

@@ -91,6 +91,12 @@ export interface Dme320WaveformReference {
   observedReadings?: readonly string[];
 }
 
+export interface Dme320StationMeasurement {
+  /** Giá trị đo thực tế tại đài Cam Ranh trong báo cáo KTĐK; không phải telemetry mô phỏng. */
+  value: string;
+  source: string;
+}
+
 export interface Dme320TestPoint {
   id: string;
   label: string;
@@ -101,7 +107,7 @@ export interface Dme320TestPoint {
   instrument?: string;
   conditions?: readonly string[];
   source?: string;
-  waveforms?: readonly Dme320WaveformReference[];
+  waveforms?: readonly Dme320WaveformReference[];  stationMeasurement?: Dme320StationMeasurement;
 }
 
 export interface Dme320AdjustmentReference {
@@ -570,6 +576,7 @@ export const DME_320_BLOCKS: readonly Dme320BlockDefinition[] = [
         nominal: "System delay: X 50 µs; Y 56 µs", tolerance: "System delay: ±0.5 µs",
         instrument: "Oscilloscope Tektronix TDS 3012 hoặc tương đương; probe 10X/100 MHz; cáp BNC 50 Ω",
         conditions: ["RXU LOG VIDEO → CH1; MON INTERROGATION TRIGGER → CH2 (Rev. C/prior: Sync Random Trigger; Rev. D/later: Interrogation Trigger).", "PMDT RF Loopback (TX to RX) On/Apply trong phép đo, Off/Apply sau khi đo.", "Thủ tục: 10 µs/div, 2 V/div, trigger CH2/Single; thu đồng thời hai cặp xung.", "Đo giữa điểm trên cạnh lên thấp hơn peak 0.7 V của xung đầu mỗi cặp; không đo peak-to-peak hoặc từ pin trigger đến reply.", "Dung sai chỉ cho khoảng thời gian theo thủ tục; ảnh Figure 6-4 không quy định mức điện áp nominal, không đại diện mọi trạng thái."],
+        stationMeasurement: { value: "50.00 µs (X Ch.)", source: "Báo cáo KTĐK tháng 09/2026 đài DVOR/DME/ADS-B Cam Ranh (26/09/2026) — mục 5 — VIDEO LOG của RXU" },
         source: "MOPIENS 310/320 DME Technical Manual, Figure 3-8, trang 3-9 (PDF 89), Rev. B/2022-05-10; §6.5.2 / Figures 6-1–6-4, trang 6-5–6-8 (PDF 291–294), Rev. B/2019-08-19.",
         waveforms: [systemDelayWaveform],
       },
@@ -606,7 +613,8 @@ export const DME_320_BLOCKS: readonly Dme320BlockDefinition[] = [
       tolerance: "Rise <3.0 µs; duration ±0.5 µs; decay <3.5 µs; spacing <0.10 µs (ký hiệu gốc)",
       instrument: "Oscilloscope Tektronix TDS 3012 hoặc tương đương; cáp BNC 50 Ω; probe 10X/100 MHz trong danh mục",
       conditions: ["DME 320 high-power dùng HPA J7; TXU J2 cho phép đo pulse shape/spacing là nhánh low-power DME 310, không tráo điểm đo.", "Shape: CH1, 1 µs/div; chỉnh vertical để vừa lưới. Rise 10%→90%, duration 50% cạnh lên→50% cạnh xuống, decay 90%→10%.", "Spacing: CH1, 2 µs/div; giữa hai điểm 50% trên cạnh lên của hai xung trong cặp.", "Bảng spacing in <0.10 µs ở cột tolerance; giữ nguyên, không tự đổi sang ±0.10 µs. PDF 300 gọi nhầm dòng duration là rise time; giữ định nghĩa 50%→50% đúng ngữ cảnh.", "Không có nominal điện áp envelope hoặc hệ số V→W được xác minh."],
-      source: "MOPIENS 310/320 DME Technical Manual, §3.2.4 / Figure 3-11, trang 3-11–3-12 (PDF 91–92), Rev. B/2022-05-10; §§6.5.4–6.5.5, trang 6-12–6-17 (PDF 298–303), Rev. B/2019-08-19.",
+      stationMeasurement: { value: "12.00 µs (X Ch.)", source: "Báo cáo KTĐK tháng 09/2026 đài DVOR/DME/ADS-B Cam Ranh (26/09/2026) — mục 2 — Điểm đo J7 của HPA" },
+        source: "MOPIENS 310/320 DME Technical Manual, §3.2.4 / Figure 3-11, trang 3-11–3-12 (PDF 91–92), Rev. B/2022-05-10; §§6.5.4–6.5.5, trang 6-12–6-17 (PDF 298–303), Rev. B/2019-08-19.",
       waveforms: [hpaReplyWaveform],
     }],
     faceplate: "hpa",
@@ -634,6 +642,7 @@ export const DME_320_BLOCKS: readonly Dme320BlockDefinition[] = [
         nominal: "Reply pulse-pair rate: 700 pp/s (bảng §6.5.6)", tolerance: ">700 pp/s",
         instrument: "Frequency counter ≥1.5 GHz, Keysight 53131A option 015 hoặc tương đương; cáp BNC 50 Ω",
         conditions: ["Nối DETECTED VIDEO tới counter; lấy số đếm xung chia 2 để ra pulse-pair rate theo PDF 305.", "§6.5.6 chỉ định TXU J2; không tự chuyển pulse-count sang HPA J7. Riêng shape/spacing high-power đo HPA, TXU J2 trong các mục đó là DME 310 low-power.", "700 pp/s là standard của check; >700 pp/s là tolerance in nguyên văn, không đổi thành ≥. 800 pp/s ở startup PDF 402 chỉ là khuyến nghị, không thay giới hạn này.", "Không có nominal điện áp hoặc hàm V→W được xác minh tại BNC."],
+        stationMeasurement: { value: "1071 pp/s", source: "Báo cáo KTĐK tháng 09/2026 đài DVOR/DME/ADS-B Cam Ranh (26/09/2026) — mục 3 — Điểm đo J2 của TXU" },
         source: "MOPIENS 310/320 DME Technical Manual, Figure 3-15, trang 3-17 (PDF 97), Rev. B/2022-05-10; §6.5.6, trang 6-18–6-19 (PDF 304–305), Rev. B/2019-08-19. Báo cáo KTĐK đài Cam Ranh (26/09/2026), mục DẠNG SÓNG CỦA THIẾT BỊ — Khối TXU: Detected Video.",
         waveforms: [txuDetectedVideoWaveform],
       },
@@ -642,6 +651,7 @@ export const DME_320_BLOCKS: readonly Dme320BlockDefinition[] = [
         signalType: "RF frequency sample", nominal: "Tần số được ấn định cho trạm", tolerance: "±0.001%",
         instrument: "Frequency counter ≥1.5 GHz, Keysight 53131A option 015 hoặc tương đương; cáp BNC 50 Ω",
         conditions: ["Nối TX FREQ trên TXU tới đầu vào counter phù hợp; đọc riêng TX1/TX2.", "Dải PLL 960–1215 MHz, bước 0.1 MHz ở PDF 96 là khả năng synthesizer, không phải nominal cố định của mọi trạm hoặc mức RF tại BNC."],
+        stationMeasurement: { value: "1199.0000 MHz", source: "Báo cáo KTĐK tháng 09/2026 đài DVOR/DME/ADS-B Cam Ranh (26/09/2026) — mục 2 — TX FREQ của TXU" },
         source: "MOPIENS 310/320 DME Technical Manual, §3.2.5 / Figure 3-15, trang 3-16–3-17 (PDF 96–97), Rev. B/2022-05-10; §6.5.10 / Figure 6-20, trang 6-28–6-29 (PDF 314–315), Rev. B/2019-08-19.",
       },
     ],
@@ -848,7 +858,8 @@ export const DME_320_BLOCKS: readonly Dme320BlockDefinition[] = [
         id: "ACDC VOLT", label: "AC/DC Voltage", description: "Tip jack ACDC VOLT tại đầu vào giám sát AC/DC của PMU, không phải rail +5/±15 V.",
         signalType: "Điện áp DC", nominal: "+28 VDC", tolerance: "±1.4 V",
         instrument: "DMM/DVM và test leads (§6.5.9)",
-        conditions: ["Đầu đen vào GND trên PMU, đầu đỏ vào ACDC VOLT theo PDF 311.", "Không nhầm test jack với nút chọn ACDC VOLT/DC V của display; không phải telemetry mô phỏng."], source: pmuPowerSource,
+        conditions: ["Đầu đen vào GND trên PMU, đầu đỏ vào ACDC VOLT theo PDF 311.", "Không nhầm test jack với nút chọn ACDC VOLT/DC V của display; không phải telemetry mô phỏng."], stationMeasurement: { value: "28.15 V", source: "Báo cáo KTĐK tháng 09/2026 đài DVOR/DME/ADS-B Cam Ranh (26/09/2026) — mục Kiểm tra nguồn cung cấp DC — AC/DC VOLT trên PMU" },
+        source: pmuPowerSource,
       },
       {
         id: "BATT VOLT", label: "Battery Voltage", description: "Test point BATT VOLT theo Figure 6-16; không phải nút chọn display BATT V.",
