@@ -2,7 +2,13 @@
 
 Ứng dụng web phục vụ xây dựng kịch bản, thực hành chẩn đoán sự cố kỹ thuật và sát hạch/đánh giá kỹ thuật viên trên các nhóm thiết bị bảo đảm hoạt động bay (CNS): **VOR**, **DME** và **ADS-B**.
 
-## DVOR 1150A — PMDT theo ảnh trạm
+## DVOR 1150 — sửa lỗi bố cục PMDT
+
+- **RMS Data → A/D Data**: bảng Temperature dùng `table-layout: fixed` và độ rộng cột cố định nên nằm gọn trong cột phải; không còn bị `overflow-x: hidden` cắt mất cột Hi Limit và Unit. Hai bảng Transmitter 1/2 giữ nguyên.
+- **RMS Configuration → General**: cột nhãn mở rộng từ 96px lên 110px (`.dvor1150-rms-general-columns` 264px + 355px) để nhãn “Shutdown Delay (seconds)” không bị cắt chữ; Station grid giữ cùng bề rộng cột.
+- **Monitors → Data → Notch / Sideband Antenna VSWR**: nhãn trong toolbar dùng inline-flex và ô số rộng 58px, nên nút ▲▼ không đè lên chữ “Executive Alarm” và checkbox không đè lên ô Tolerance.
+- **Monitors → Data → Test Data**: khung Test Results mở rộng từ 160px lên 330px, nhãn Monitor 1/2 nằm một dòng và các ô giá trị không tràn viền khung.
+
 
 - Transmitter Data kết thúc ở VSWR. Tab **Transmitters → Configuration → Integral Monitor Data** xem cùng lúc hai monitor, không thay đổi draft. Ghi nhận lượt xem riêng `tx-config-integral`, không tính thay thao tác kiểm tra ở menu Monitors.
 - Đưa Standby, thông tin giới hạn mô phỏng và cấu hình đã áp dụng ra ngoài cửa sổ máy. Test Generator vẫn có đủ cấu hình, bốn ô kết quả theo ảnh trạm; không thay đổi năm hiệu chuẩn hoặc phép tính. Ground Check tách Legend khỏi đồ thị, giữ Run/Cancel, trạng thái chạy, lỗi và cảnh báo an toàn. Diagnostics không chèn hướng dẫn vào ô kết quả trống.

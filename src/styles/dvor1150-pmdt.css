@@ -1881,8 +1881,8 @@ input[type="checkbox"].dvor1150-control {
 .dvor1150-pmdt-window .dvor1150-rms-general-columns,
 .dvor1150-pmdt-window .dvor1150-station-grid {
   display: grid;
-  grid-template-columns: 250px 355px;
-  width: 620px;
+  grid-template-columns: 264px 355px;
+  width: 634px;
   max-width: 100%;
   align-items: start;
   gap: 5px;
@@ -2129,7 +2129,7 @@ input[type="checkbox"].dvor1150-control {
   position: absolute;
   top: 48px;
   left: 390px;
-  width: 160px;
+  width: 330px;
 }
 
 .dvor1150-pmdt-window .dvor1150-test-result-columns {
@@ -3429,4 +3429,43 @@ input[type="checkbox"].dvor1150-control {
   .dvor1150a-pmdt-page .dvor1150a-simulator-frame {
     width: 900px;
   }
+}
+
+
+/* DVOR 1150 layout fixes: keep the Temperature table inside its narrow column,
+ * keep toolbar labels next to their numeric controls and let long General labels
+ * fit without being clipped. */
+.dvor1150-pmdt-window .dvor1150-temperature-panel .dvor1150-table {
+  width: 100%;
+  table-layout: fixed;
+}
+.dvor1150-pmdt-window .dvor1150-temperature-panel .dvor1150-table th {
+  white-space: normal;
+}
+.dvor1150-pmdt-window .dvor1150-temperature-panel .dvor1150-table th:nth-child(2),
+.dvor1150-pmdt-window .dvor1150-temperature-panel .dvor1150-table th:nth-child(4) {
+  width: 52px;
+}
+.dvor1150-pmdt-window .dvor1150-temperature-panel .dvor1150-table th:nth-child(3) {
+  width: 34px;
+}
+.dvor1150-pmdt-window .dvor1150-temperature-panel .dvor1150-table th:nth-child(5) {
+  width: 26px;
+}
+.dvor1150-pmdt-window .dvor1150-temperature-panel .dvor1150-table td {
+  padding-right: 1px;
+  padding-left: 1px;
+}
+.dvor1150-pmdt-window .dvor1150-notch-toolbar > label,
+.dvor1150-pmdt-window .dvor1150-vswr-toolbar > label {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+}
+.dvor1150-pmdt-window .dvor1150-notch-toolbar > label > .dvor1150-number-control,
+.dvor1150-pmdt-window .dvor1150-vswr-toolbar > label > .dvor1150-number-control {
+  width: 58px;
+  flex: 0 0 58px;
 }
