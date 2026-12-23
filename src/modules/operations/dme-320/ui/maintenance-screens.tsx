@@ -3,6 +3,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import {
   MopiensBeveledButton,
+  MopiensModal,
   MopiensPropertyGrid,
   MopiensSlideSwitch,
   MopiensStatusIndicator,
@@ -392,30 +393,67 @@ function FaultControlScreen({ props }: { props: Dme320ScreenProps }) {
 }
 
 function UserManagementScreen({ props }: { props: Dme320ScreenProps }) {
+  const [addOpen, setAddOpen] = useState(false);
   const [userId, setUserId] = useState("");
   const [password, setPassword] = useState("");
   const [level, setLevel] = useState<Exclude<Dme320SecurityLevel, 0>>(1);
+  const [selected, setSelected] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  function execute(command: Parameters<typeof props.dispatch>[0]) { const result = props.dispatch(command); setMessage(result.message); if (result.accepted && command.type === "add-account") { setUserId(""); setPassword(""); } }
-  return <MaintenanceFrame props={props} access="level3" subtitle="PMDT user accounts and security levels 1 through 3">
-    <div className={styles.setupGrid}><section className={`${styles.setupSection} ${styles.setupSectionWide}`}><h3>Add User</h3>
-      <Field label="User ID"><input className={styles.textInput} autoComplete="off" value={userId} onChange={(event) => setUserId(event.currentTarget.value)} /></Field>
-      <Field label="Password"><input className={styles.textInput} type="password" autoComplete="new-password" value={password} onChange={(event) => setPassword(event.currentTarget.value)} /></Field>
-      <Field label="Security Level"><select className={styles.selectInput} value={level} onChange={(event) => setLevel(Number(event.currentTarget.value) as Exclude<Dme320SecurityLevel, 0>)}><option value={1}>Level 1 - Read only</option><option value={2}>Level 2 - Operation / setup</option><option value={3}>Level 3 - Maintenance / users</option></select></Field>
-      <MopiensBeveledButton tone="primary" disabled={!userId.trim() || !password} onClick={() => execute({ type: "add-account", account: { userId: userId.trim(), password, level } })}>Add User</MopiensBeveledButton>
-    </section><section className={styles.setupSection}><h3>Access Privileges</h3><MopiensPropertyGrid ariaLabel="DME access privileges" sections={[{ id: "levels", rows: [
-      { id: "level1", label: "Level 1", value: "Read-only access" },
-      { id: "level2", label: "Level 2", value: "Basic controls and setup" },
-      { id: "level3", label: "Level 3", value: "Calibration, diagnostics, user management" },
-    ]}]} /></section></div>
-    {message ? <div className={styles.inlineNotice}>{message}</div> : null}
-    <MopiensTable caption="Configured security accounts" rows={props.simulation.accounts} dense getRowId={(row) => row.userId} columns={[
-      { id: "user", label: "User ID", render: (row) => <strong>{row.userId}</strong> },
-      { id: "level", label: "Security Level", width: "20%", render: (row) => `Level ${row.level}` },
-      { id: "session", label: "Session", width: "20%", render: (row) => props.simulation.session.userId === row.userId ? "LOGGED IN" : "-" },
-      { id: "delete", label: "Control", align: "right", width: "16%", render: (row) => <MopiensBeveledButton tone="danger" disabled={props.simulation.session.userId === row.userId} onClick={() => execute({ type: "delete-account", userId: row.userId })}>Delete</MopiensBeveledButton> },
-    ]} />
-  </MaintenanceFrame>;
+  const accounts = props.simulation.accounts;
+  const selectedAccount = accounts.find((account) => account.userId === selected) ?? null;
+  const ownSession = selectedAccount !== null && props.simulation.session.userId === selectedAccount.userId;
+
+  function execute(command: Parameters<typeof props.dispatch>[0]) {
+    const result = props.dispatch(command);
+    setMessage(result.message);
+    if (result.accepted && command.type === "add-account") { setUserId(""); setPassword(""); setAddOpen(false); }
+    if (result.accepted && command.type === "delete-account") setSelected(null);
+  }
+
+  return (
+    <MaintenanceFrame props={props} access="level3" subtitle="PMDT user accounts and security levels 1 through 3">
+      <div className={styles.actionRow}>
+        <MopiensBeveledButton onClick={() => setAddOpen(true)}>Add User</MopiensBeveledButton>
+        <MopiensBeveledButton tone="danger" disabled={!selectedAccount || ownSession} onClick={() => selectedAccount && execute({ type: "delete-account", userId: selectedAccount.userId })}>Delete User</MopiensBeveledButton>
+      </div>
+      {message ? <div className={styles.inlineNotice}>{message}</div> : null}
+      <MopiensTable
+        caption="PMDT user accounts"
+        rows={accounts}
+        dense
+        getRowId={(row) => row.userId}
+        columns={[
+          { id: "select", label: "", width: "8%", render: (row) => <input type="checkbox" aria-label={`Select ${row.userId}`} checked={selected === row.userId} onChange={(event) => setSelected(event.currentTarget.checked ? row.userId : null)} /> },
+          { id: "no", label: "No.", width: "8%", align: "right", render: (row) => accounts.indexOf(row) + 1 },
+          { id: "user", label: "User Name", render: (row) => <strong>{row.userId}</strong> },
+          { id: "level", label: "Access Level", width: "24%", render: (row) => `Level ${row.level}` },
+        ]}
+      />
+      <MopiensModal
+        open={addOpen}
+        title="Add User"
+        brandLabel="MOPIENS 320 DME"
+        size="medium"
+        onClose={() => setAddOpen(false)}
+        actions={[
+          { id: "cancel", label: "Cancel", onClick: () => setAddOpen(false) },
+          { id: "add", label: "Add User", tone: "primary", disabled: !userId.trim() || !password, onClick: () => execute({ type: "add-account", account: { userId: userId.trim(), password, level } }) },
+        ]}
+      >
+        <div className={styles.dialogStack}>
+          <Field label="User ID"><input className={styles.textInput} autoComplete="off" value={userId} onChange={(event) => setUserId(event.currentTarget.value)} /></Field>
+          <Field label="Password"><input className={styles.textInput} type="password" autoComplete="new-password" value={password} onChange={(event) => setPassword(event.currentTarget.value)} /></Field>
+          <Field label="Security Level">
+            <select className={styles.selectInput} value={level} onChange={(event) => setLevel(Number(event.currentTarget.value) as Exclude<Dme320SecurityLevel, 0>) }>
+              <option value={1}>Level 1 - Read only</option>
+              <option value={2}>Level 2 - Operation / setup</option>
+              <option value={3}>Level 3 - Maintenance / users</option>
+            </select>
+          </Field>
+        </div>
+      </MopiensModal>
+    </MaintenanceFrame>
+  );
 }
 
 function TimeScreen({ props }: { props: Dme320ScreenProps }) {

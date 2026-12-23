@@ -102,7 +102,8 @@ function Dme320EventHistoryScreen(props: Dme320ScreenProps) {
         <label><span>Contains</span><input value={draft.text} placeholder="Detail or User ID" onChange={(event) => setDraft({ ...draft, text: event.currentTarget.value })} /></label>
         <div className={styles.actionRow}>
           <MopiensBeveledButton tone="primary" disabled={!draft.categories.length} onClick={() => setApplied(draft)}>Search</MopiensBeveledButton>
-          <MopiensBeveledButton onClick={() => { setDraft(initialFilter); setApplied(initialFilter); }}>Reset Filters</MopiensBeveledButton>
+          <MopiensBeveledButton disabled title="Not available in simulation">Save CSV</MopiensBeveledButton>
+          <MopiensBeveledButton disabled title="Not available in simulation">Save PDF</MopiensBeveledButton>
         </div>
       </section>
 
@@ -114,11 +115,10 @@ function Dme320EventHistoryScreen(props: Dme320ScreenProps) {
         getRowId={(row) => `${row.sequence}`}
         rowTone={(row) => logTone(row.category)}
         columns={[
-          { id: "sequence", label: "No.", width: "8%", align: "right", render: (row) => row.sequence },
-          { id: "time", label: "Time Tag", width: "22%", render: (row) => new Date(row.timestampMs).toLocaleString("en-GB", { hour12: false }) },
-          { id: "class", label: "Class", width: "15%", render: (row) => formatStatus(row.category) },
+          { id: "time", label: "Time", width: "24%", render: (row) => new Date(row.timestampMs).toLocaleString("en-GB", { hour12: false }) },
           { id: "detail", label: "Detail", render: (row) => row.message },
-          { id: "user", label: "User ID", width: "15%", render: (row) => row.userId },
+          { id: "class", label: "Type", width: "16%", render: (row) => formatStatus(row.category) },
+          { id: "user", label: "UserID", width: "16%", render: (row) => row.userId },
         ]}
       />
     </div>
