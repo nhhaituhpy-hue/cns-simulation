@@ -398,7 +398,7 @@ function UserManagementScreen({ props }: { props: Dme320ScreenProps }) {
   const [message, setMessage] = useState<string | null>(null);
   function execute(command: Parameters<typeof props.dispatch>[0]) { const result = props.dispatch(command); setMessage(result.message); if (result.accepted && command.type === "add-account") { setUserId(""); setPassword(""); } }
   return <MaintenanceFrame props={props} access="level3" subtitle="PMDT user accounts and security levels 1 through 3">
-    <div className={styles.setupGrid}><section className={styles.setupSection}><h3>Add User</h3>
+    <div className={styles.setupGrid}><section className={`${styles.setupSection} ${styles.setupSectionWide}`}><h3>Add User</h3>
       <Field label="User ID"><input className={styles.textInput} autoComplete="off" value={userId} onChange={(event) => setUserId(event.currentTarget.value)} /></Field>
       <Field label="Password"><input className={styles.textInput} type="password" autoComplete="new-password" value={password} onChange={(event) => setPassword(event.currentTarget.value)} /></Field>
       <Field label="Security Level"><select className={styles.selectInput} value={level} onChange={(event) => setLevel(Number(event.currentTarget.value) as Exclude<Dme320SecurityLevel, 0>)}><option value={1}>Level 1 - Read only</option><option value={2}>Level 2 - Operation / setup</option><option value={3}>Level 3 - Maintenance / users</option></select></Field>

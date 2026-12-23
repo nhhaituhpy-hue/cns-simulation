@@ -596,13 +596,15 @@
   min-width: 0;
   min-height: 0;
   display: grid;
-  grid-template-rows: 30px minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
   overflow: hidden;
 }
 
 .tabList {
   display: flex;
+  flex-wrap: wrap;
   align-items: end;
+  min-height: 30px;
   overflow: hidden;
   border-bottom: 1px solid #7c8d9a;
   background: linear-gradient(#f8f8f8, #e3e6e8);
@@ -1044,7 +1046,7 @@
   height: 27px;
   align-items: center;
   justify-content: flex-end;
-  padding: 0 9px 0 24px;
+  padding: 0 5px 0 24px;
 }
 
 .slideSwitchVertical {
@@ -1108,11 +1110,11 @@
 }
 
 .slideSwitchLabel {
-  max-width: 100px;
-  overflow: hidden;
+  max-width: 150px;
   font-size: 10px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .statusIndicator {

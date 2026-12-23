@@ -2,7 +2,15 @@
 
 Ứng dụng web phục vụ xây dựng kịch bản, thực hành chẩn đoán sự cố kỹ thuật và sát hạch/đánh giá kỹ thuật viên trên các nhóm thiết bị bảo đảm hoạt động bay (CNS): **VOR**, **DME** và **ADS-B**.
 
-## DVOR 1150 — sửa lỗi bố cục PMDT
+## DME 320 — sửa lỗi bố cục PMDT (MOPIENS)
+
+- **Executive Monitor / Standby Monitor**: `.monitorGrid` xếp MON1/MON2 một cột (mỗi bảng 736px trong khung 738px) — không còn cuộn ngang, hiện đủ 8 cột (Alarm High, Unit).
+- **Monitor Limit Setup**: bỏ `min-width: 920px` của `.editTable`, input 52px, select Class 96px, cột Parameter 96px — bảng 736px, đủ 9 cột.
+- **History Log (PMDT/LMI)**: `.historyFilters` chuyển sang flex-wrap (label 170–340px, fieldset 200px) — hàng lọc xuống 2 dòng, không còn tràn `main` 934/770.
+- **Nhãn công tắc**: `.slideSwitchLabel` bỏ nowrap/ellipsis, max-width 150px, cho xuống dòng; Environmental Setup dùng `.setupGridTwo` (2 cột); rãnh công tắc bớt padding phải để chữ BYPASS không bị cắt.
+- **Thanh tab**: `.tabList` flex-wrap, `.tabHost` hàng đầu `auto` — tab xuống dòng thay vì bị cắt từ tab thứ 6.
+- **User Management**: section Add User dùng `.setupSectionWide` (span 2 cột) — select Security Level hiện đủ nhãn.
+
 
 - **RMS Data → A/D Data**: bảng Temperature dùng `table-layout: fixed` và độ rộng cột cố định nên nằm gọn trong cột phải; không còn bị `overflow-x: hidden` cắt mất cột Hi Limit và Unit. Hai bảng Transmitter 1/2 giữ nguyên.
 - **RMS Configuration → General**: cột nhãn mở rộng từ 96px lên 110px (`.dvor1150-rms-general-columns` 264px + 355px) để nhãn “Shutdown Delay (seconds)” không bị cắt chữ; Station grid giữ cùng bề rộng cột.

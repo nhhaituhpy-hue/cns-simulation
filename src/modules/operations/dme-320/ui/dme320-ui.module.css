@@ -155,7 +155,10 @@
   gap: 8px;
 }
 
-.monitorGrid { align-items: start; }
+.monitorGrid {
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
 
 .statusPanel,
 .setupSection,
@@ -238,6 +241,14 @@
   align-items: start;
 }
 
+.setupGridTwo {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.setupSectionWide {
+  grid-column: span 2;
+}
+
 .formField {
   display: grid;
   grid-template-columns: minmax(125px, 42%) minmax(0, 1fr);
@@ -297,7 +308,7 @@
 
 .editTable {
   width: 100%;
-  min-width: 920px;
+  min-width: 0;
   border-collapse: collapse;
   background: var(--mopiens-surface-raised, #fbfbfb);
   font-size: 10px;
@@ -319,8 +330,9 @@
 }
 
 .editTable thead th { background: #dbe5ed; }
-.editTable tbody th { min-width: 130px; color: #2d5f7d; }
-.editTable input { min-width: 72px; }
+.editTable tbody th { min-width: 96px; color: #2d5f7d; }
+.editTable input { min-width: 52px; }
+.editTable select { min-width: 96px; }
 
 .calibrationHeader {
   padding: 7px;
@@ -456,8 +468,8 @@
 .clockPanel small { margin-top: 5px; color: #8bd692; }
 
 .historyFilters {
-  display: grid;
-  grid-template-columns: 180px 180px minmax(250px, 1fr) minmax(170px, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
   align-items: end;
   gap: 8px;
   padding: 8px;
@@ -467,9 +479,21 @@
 }
 
 .historyFilters > label {
+  flex: 1 1 170px;
+  min-width: 0;
+  max-width: 340px;
   display: flex;
   flex-direction: column;
   gap: 3px;
+}
+
+.historyFilters > fieldset {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.historyFilters > .actionRow {
+  flex: 0 0 auto;
 }
 
 .historyFilters fieldset {
@@ -580,6 +604,9 @@
   .advancedTxGrid {
     grid-template-columns: 1fr;
   }
+
+  .setupGridTwo { grid-template-columns: 1fr; }
+  .setupSectionWide { grid-column: auto; }
 
   .currentStepPanel { grid-template-columns: 1fr; }
   .quickControls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
