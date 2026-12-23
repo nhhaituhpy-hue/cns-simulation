@@ -69,6 +69,16 @@ export interface AdsbLimit {
   description: string;
 }
 
+export interface AdsbTestPoint {
+  id: string;
+  label: string;
+  description: string;
+  nominal: string;
+  tolerance: string;
+  instrument: string;
+  source: string;
+}
+
 export interface AdsbBlockDefinition {
   id: AdsbBlockId;
   shortName: string;
@@ -79,6 +89,7 @@ export interface AdsbBlockDefinition {
   diagramOccurrences: readonly AdsbDiagramOccurrence[];
   connectors: readonly AdsbConnector[];
   limits: readonly AdsbLimit[];
+  testPoints?: readonly AdsbTestPoint[];
   notes: readonly string[];
   sources: readonly AdsbSourceReference[];
   visualCaption: string;
@@ -264,8 +275,21 @@ export const ADSB_BLOCKS: readonly AdsbBlockDefinition[] = [
       { id: "sensor-clearance", label: "Không gian lắp", value: "80 cm", description: "Không gian cần cho lắp đặt; không phải độ cao so với mặt đất." },
       { id: "sensor-lan-limit", label: "Sensor → LAN", value: "≤ 100 m", description: "Giới hạn cáp từ Sensor tới nguồn LAN." },
       { id: "sensor-power-limit", label: "Sensor → nguồn", value: "≤ 100 m", description: "Áp dụng cho cả bước đấu AC và 24 VDC." },
+      { id: "sensor-rf-level", label: "Mức công suất phát (SNMP)", value: "−13,5 / −10,5 / −7,5 / −4,5 dBm", description: "Bốn mức chọn qua SNMP: Minimum, Intermediate, Elevated, Maximum (mặc định)." },
     ],
-    notes: ["Manual mô tả AC và 24 VDC là hai lựa chọn thay thế, nhưng cũng nói có thể nối cả hai; không suy diễn cơ chế redundancy hoặc OR-ing.", "Trên Sensor giao trước tháng 09/2009, cổng 2 (GPS) và 4 (LAN) có dạng lục giác theo footnote Figure 4."],
+    testPoints: [
+      { id: "VINT+", label: "Intermediate Voltage Positive", description: "Điện áp trung gian dương trong Sensor.", nominal: "11.1 V", tolerance: "9.5–13.5 V", instrument: "Giao diện Maintenance của Sensor (Display system status)", source: "Quy trình khai thác trạm ADS-B (File ADS-B.docx), mục Kiểm tra trạng thái máy thu — ảnh chụp 18/07/2026" },
+      { id: "VINT-", label: "Intermediate Voltage Negative", description: "Điện áp trung gian âm trong Sensor.", nominal: "−11.8 V", tolerance: "−13.5…−9.5 V", instrument: "Giao diện Maintenance của Sensor (Display system status)", source: "Quy trình khai thác trạm ADS-B (File ADS-B.docx), mục Kiểm tra trạng thái máy thu — ảnh chụp 18/07/2026" },
+      { id: "VGPS", label: "GPS Voltage", description: "Nguồn cấp cho khối GPS của Sensor.", nominal: "11.0 V", tolerance: "9.5–13.5 V", instrument: "Giao diện Maintenance của Sensor (Display system status)", source: "Quy trình khai thác trạm ADS-B (File ADS-B.docx), mục Kiểm tra trạng thái máy thu — ảnh chụp 18/07/2026" },
+      { id: "VCORE", label: "FPGA Core Voltage", description: "Nguồn lõi FPGA.", nominal: "1.2 V", tolerance: "1.0–1.4 V", instrument: "Giao diện Maintenance của Sensor (Display system status)", source: "Quy trình khai thác trạm ADS-B (File ADS-B.docx), mục Kiểm tra trạng thái máy thu — ảnh chụp 18/07/2026" },
+      { id: "VAUX", label: "FPGA Auxiliary Voltage", description: "Nguồn phụ FPGA.", nominal: "2.5 V", tolerance: "2.3–2.7 V", instrument: "Giao diện Maintenance của Sensor (Display system status)", source: "Quy trình khai thác trạm ADS-B (File ADS-B.docx), mục Kiểm tra trạng thái máy thu — ảnh chụp 18/07/2026" },
+      { id: "VDSP", label: "DSP-Board Voltage", description: "Nguồn board DSP.", nominal: "3.2 V", tolerance: "3.1–3.5 V", instrument: "Giao diện Maintenance của Sensor (Display system status)", source: "Quy trình khai thác trạm ADS-B (File ADS-B.docx), mục Kiểm tra trạng thái máy thu — ảnh chụp 18/07/2026" },
+      { id: "TEMP", label: "DSP-Board Temperature", description: "Nhiệt độ board DSP.", nominal: "41.0 °C", tolerance: "−20…70 °C", instrument: "Giao diện Maintenance của Sensor (Display system status)", source: "Quy trình khai thác trạm ADS-B (File ADS-B.docx), mục Kiểm tra trạng thái máy thu — ảnh chụp 18/07/2026" },
+      { id: "NTP", label: "Estimated Error of NTP Time", description: "Sai số ước lượng của đồng bộ NTP.", nominal: "0 µs", tolerance: "≤ 4000 µs", instrument: "Giao diện Maintenance của Sensor (Display system status)", source: "Quy trình khai thác trạm ADS-B (File ADS-B.docx), mục Kiểm tra trạng thái máy thu — ảnh chụp 18/07/2026" },
+      { id: "RF-TEST", label: "Signal Strength of Last RF Test Message", description: "Cường độ tín hiệu RF test gần nhất (CBIT), thang 0–255.", nominal: "99", tolerance: "0–255", instrument: "Giao diện Maintenance của Sensor (Display system status)", source: "Quy trình khai thác trạm ADS-B (File ADS-B.docx), mục Kiểm tra trạng thái máy thu — ảnh chụp 18/07/2026" },
+      { id: "RF-SM", label: "Signal Strength of Last RF SiteMonitor Message", description: "Cường độ tín hiệu RF từ Site Monitor gần nhất, thang 0–255.", nominal: "207", tolerance: "0–255", instrument: "Giao diện Maintenance của Sensor (Display system status)", source: "Quy trình khai thác trạm ADS-B (File ADS-B.docx), mục Kiểm tra trạng thái máy thu — ảnh chụp 18/07/2026" },
+    ],
+    notes: ["Manual mô tả AC và 24 VDC là hai lựa chọn thay thế, nhưng cũng nói có thể nối cả hai; không suy diễn cơ chế redundancy hoặc OR-ing.", "Trên Sensor giao trước tháng 09/2009, cổng 2 (GPS) và 4 (LAN) có dạng lục giác theo footnote Figure 4.", "Thông số đo trên giao diện Maintenance là bản chụp trạng thái tại trạm (18/07/2026); dải cho phép do Sensor hiển thị, không phải manual lắp đặt."],
     sources: [source("2.2 Quadrant System Functional Overview", 12, 4, "Figure 2"), source("3.1.2 Quadrant Sensor", 14, 6, "Figure 4"), source("4.2.1 Schematic Overview", 27, 19, "Figure 20"), source("4.15.1 Outdoor version", 44, 36, "Figure 44")],
     visualCaption: "Mặt đáy Sensor và thứ tự năm cổng — Figure 4",
   },

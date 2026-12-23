@@ -107,6 +107,10 @@ export interface Dme1119aTestPoint {
   id: string;
   label: string;
   description: string;
+  nominal?: string;
+  tolerance?: string;
+  instrument?: string;
+  source?: string;
   waveforms?: readonly Dme1119aWaveformReference[];
 }
 
@@ -398,7 +402,14 @@ export const DME_1119A_BLOCKS: readonly Dme1119aBlockDefinition[] = [
     description: "Thu thập trạng thái của RTC/Monitor, điều phối cấu hình và station control, lưu dữ liệu bảo dưỡng và cung cấp giao tiếp PMDT.",
     manualReference: "Figure 2-14; Figure 3-66; Table 3-19; Section 2.3.2.6.", cabinetHotspots: [front.rms], diagramOccurrences: [occurrence("rms", [front.rms.id])],
     indicators: ["CPU OK / RMS OK (xanh): processor hoạt động bình thường.", "PWR OK (xanh): nguồn DC của RMS nằm trong dung sai."],
-    controls: ["J2 AUX USB: dự phòng mở rộng.", "J1 PMDT USB: kết nối máy tính PMDT."], testPoints: [], faceplate: "rms",
+    controls: ["J2 AUX USB: dự phòng mở rộng.", "J1 PMDT USB: kết nối máy tính PMDT."],
+    testPoints: [
+      { id: "TP14", label: "+5V supply", description: "Nguồn +5V sau DC-DC converter U39, đo tại TP14.", nominal: "+5 VDC", instrument: "DMM", source: "TM §2.3.2.6.1 (PDF 69–70 / 2-25–26)" },
+      { id: "TP7", label: "DVCC (+3.3V)", description: "Đầu ra linear regulator U40 cấp DVCC cho vi điều khiển U8 và ngoại vi, đo tại TP7.", nominal: "+3.3 VDC", instrument: "DMM", source: "TM §2.3.2.6.1 (PDF 69–70 / 2-25–26)" },
+      { id: "TP3", label: "+1.2V core (VDDINT)", description: "Lõi U8 do DC-DC PWM (U8-4/5, Q1, CR2, L1) tạo ra, đo tại TP3.", nominal: "+1.2 VDC", instrument: "DMM", source: "TM §2.3.2.6.1 (PDF 69–70 / 2-25–26)" },
+      { id: "TP15", label: "+10V precision", description: "Nguồn +10V chính xác dùng cho mạch window, đo tại TP15.", nominal: "+10 VDC", instrument: "DMM", source: "TM §2.3.2.6.1 (PDF 69–70 / 2-25–26)" },
+      { id: "TP1", label: "System clock", description: "Clock hệ thống của U8 (Y2 sau buffer), đo tại TP1.", instrument: "Oscilloscope / frequency counter", source: "TM §2.3.2.6.1 (PDF 69–70 / 2-25–26)" },
+    ], faceplate: "rms",
   },
   {
     id: "lcu", shortName: "LCU", name: "Local Control Unit", assemblyIds: ["1A1", "030801-0001"],
@@ -463,7 +474,12 @@ export const DME_1119A_BLOCKS: readonly Dme1119aBlockDefinition[] = [
     id: "interface-card", shortName: "IF CARD", name: "Interface Circuit Card", assemblyIds: ["1A19", "012167-0001"],
     description: "Bảo vệ và kết nối các tín hiệu Facilities/RMS/backplane với thiết bị ngoài: analog/digital I/O, sensors, RCSU, PMDT và Ethernet.",
     manualReference: "Figure 1-4; Figure 2-16; Section 1.2.1.8; replacement procedure 7.7.8.", cabinetHotspots: [rear.interface], diagramOccurrences: [occurrence("interface-card", [rear.interface.id])],
-    indicators: [], controls: ["Spare analog/digital I/O", "RCSU RS232", "PMDT terminal", "Ethernet module", "Earth ground"], testPoints: [], faceplate: "interface",
+    indicators: [], controls: ["Spare analog/digital I/O", "RCSU RS232", "PMDT terminal", "Ethernet module", "Earth ground"],
+    testPoints: [
+      { id: "TP3", label: "+24VDC from Facilities CCA", description: "Đo qua R28 tại TP3; cấp opto-interlock, EXT_KEY_IN, Ethernet module và modem ngoài (TB2-9).", nominal: "+24 VDC", instrument: "DMM", source: "TM §2.3.2.8.1 (PDF 77 / 2-33)" },
+      { id: "TP4", label: "Circuit/analog ground", description: "Điểm mass mạch/analog trên Interface CCA.", source: "TM §2.3.2.8.1 (PDF 76 / 2-32)" },
+      { id: "TP5", label: "Circuit/analog ground", description: "Điểm mass mạch/analog trên Interface CCA.", source: "TM §2.3.2.8.1 (PDF 76 / 2-32)" },
+    ], faceplate: "interface",
   },
   {
     id: "co-located", shortName: "ILS / VOR", name: "Co-located ILS / VOR Interface", assemblyIds: [],

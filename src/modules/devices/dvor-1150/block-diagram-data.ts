@@ -86,6 +86,10 @@ export interface Dvor1150TestPoint {
   id: string;
   label: string;
   description: string;
+  nominal?: string;
+  tolerance?: string;
+  instrument?: string;
+  source?: string;
   waveform?: Dvor1150WaveformReference;
 }
 
@@ -254,12 +258,18 @@ export const DVOR_1150_BLOCKS: readonly Dvor1150BlockDefinition[] = [
     indicators: [],
     controls: ["R81 - adjustment shown on the front panel", "J8 - Carrier Frequency, 10 mW typical"],
     testPoints: [
-      { id: "TP1", label: "Lower Sideband Quadrature Signal", description: "Dạng tam giác khi Sideband 1 và 2 bằng biên độ và đồng pha.", waveform: wf.synthesizerQuadrature },
-      { id: "TP2", label: "Upper Sideband Quadrature Signal", description: "Dạng tam giác khi Sideband 3 và 4 bằng biên độ và đồng pha.", waveform: wf.synthesizerQuadrature },
-      { id: "TP3", label: "Carrier Phase Error Voltage", description: "Điện áp sai lệch pha carrier." },
-      { id: "TP4", label: "Carrier Phase Control Voltage", description: "Điện áp điều khiển pha carrier." },
-      { id: "TP5", label: "DVOR Sideband Manual Phase Control Voltage", description: "Điện áp điều khiển pha sideband bằng tay." },
-      { id: "GND", label: "Measurement ground", description: "Điểm mass cho oscilloscope hoặc voltmeter." },
+      { id: "TP1", label: "Lower Sideband Quadrature Signal", description: "Dạng tam giác khi Sideband 1 và 2 bằng biên độ và đồng pha.",
+        tolerance: "Không quy định dung sai biên độ số; so dạng tam giác", instrument: "Oscilloscope", source: "TM Table 3-9 (PDF 230 / 3-52), Figure 3-40 (PDF 229 / 3-51)", waveform: wf.synthesizerQuadrature },
+      { id: "TP2", label: "Upper Sideband Quadrature Signal", description: "Dạng tam giác khi Sideband 3 và 4 bằng biên độ và đồng pha.",
+        tolerance: "Không quy định dung sai biên độ số; so dạng tam giác", instrument: "Oscilloscope", source: "TM Table 3-9 (PDF 230 / 3-52), Figure 3-40 (PDF 229 / 3-51)", waveform: wf.synthesizerQuadrature },
+      { id: "TP3", label: "Carrier Phase Error Voltage", description: "Điện áp sai lệch pha carrier.", nominal: "0.0 VDC",
+        tolerance: "±0.05 VDC (§9.7.17.1); ±0.1 VDC khi chỉnh tạm trên extender (§6.4.13)", instrument: "DMM/DDM",
+        source: "TM §9.7.17.1 e (PDF 313 / 9-25); §6.4.13 e (PDF 249 / 6-13); TM Table 3-9 (PDF 230 / 3-52), Figure 3-40 (PDF 229 / 3-51)" },
+      { id: "TP4", label: "Carrier Phase Control Voltage", description: "Điện áp điều khiển pha carrier.", nominal: "2–8 VDC khi vòng khóa",
+        tolerance: "2–8 V khi vòng khóa; ngoài dải thì chỉnh 1A4R81", instrument: "DMM/DDM",
+        source: "TM §9.7.17.1 d,f (PDF 313 / 9-25); TM Table 3-9 (PDF 230 / 3-52), Figure 3-40 (PDF 229 / 3-51)" },
+      { id: "TP5", label: "DVOR Sideband Manual Phase Control Voltage", description: "Điện áp điều khiển pha sideband bằng tay.", source: "TM Table 3-9 (PDF 230 / 3-52), Figure 3-40 (PDF 229 / 3-51)" },
+      { id: "GND", label: "Measurement ground", description: "Điểm mass cho oscilloscope hoặc voltmeter.", source: "TM Table 3-9 (PDF 230 / 3-52), Figure 3-40 (PDF 229 / 3-51)" },
     ],
     notes: [
       "Table 3-9 gọi điểm mass là TP6; Figure 3-40 in nhãn GND trên panel.",
@@ -296,11 +306,18 @@ export const DVOR_1150_BLOCKS: readonly Dvor1150BlockDefinition[] = [
       "A1/A3 R102 - Dynamic Phase Control Voltage Set",
     ],
     testPoints: [
-      { id: "TP1 / TP10", label: "Dynamic Phase Control Voltage", description: "TP1 cho SB1/SB3; TP10 cho SB2/SB4.", waveform: wf.sidebandDynamic },
-      { id: "TP2 / TP9", label: "Sideband Manual Phase Control Voltage", description: "Điện áp DC đại diện cho phaser control voltage." },
-      { id: "TP3 / TP8", label: "Mean Phase Control Voltage", description: "Điện áp DC điều khiển pha mean (slow)." },
-      { id: "TP4 / TP7", label: "Mean Phase Error Voltage", description: "Khi vòng điều khiển khóa, điện áp phải gần 0 V." },
-      { id: "TP5 / TP6", label: "Forward Power Detected", description: "Dạng sóng 360 Hz chỉnh lưu ở chế độ DVOR.", waveform: wf.sidebandForward },
+      { id: "TP1 / TP10", label: "Dynamic Phase Control Voltage", description: "TP1 cho SB1/SB3; TP10 cho SB2/SB4.", nominal: "DC offset đáy 4 V; biên độ 3–6 Vpp",
+        tolerance: "DC offset đáy 4 V (5–6 V nếu waveform không ổn định); biên độ 3–6 Vpp", instrument: "Oscilloscope",
+        source: "TM §6.4.14 f–h, l–n (PDF 250 / 6-14); TM Table 3-10 (PDF 231 / 3-53)", waveform: wf.sidebandDynamic },
+      { id: "TP2 / TP9", label: "Sideband Manual Phase Control Voltage", description: "Điện áp DC đại diện cho phaser control voltage.", source: "TM Table 3-10 (PDF 231 / 3-53)" },
+      { id: "TP3 / TP8", label: "Mean Phase Control Voltage", description: "Điện áp DC điều khiển pha mean (slow).",
+        tolerance: "Điện áp DC khóa (locked dc voltage) sau khi chỉnh 1A5A1R73/A3R73", instrument: "DVM", source: "TM §6.4.14 e (PDF 250 / 6-14); TM Table 3-10 (PDF 231 / 3-53)" },
+      { id: "TP4 / TP7", label: "Mean Phase Error Voltage", description: "Khi vòng điều khiển khóa, điện áp phải gần 0 V.", nominal: "0.00 VDC",
+        tolerance: "±50 mV", instrument: "DVM",
+        source: "TM §6.4.14 i,o (PDF 250 / 6-14); §6.4.14 z,ee (PDF 250–251 / 6-14–15); TM Table 3-10 (PDF 231 / 3-53)" },
+      { id: "TP5 / TP6", label: "Forward Power Detected", description: "Dạng sóng 360 Hz chỉnh lưu ở chế độ DVOR.",
+        tolerance: "Không quy định dung sai biên độ số; so dạng waveform", instrument: "Oscilloscope",
+        source: "TM §6.4.14 j,k,p,q (PDF 250 / 6-14); TM Table 3-10 (PDF 231 / 3-53)", waveform: wf.sidebandForward },
       { id: "GND", label: "Measurement ground", description: "Điểm mass cho oscilloscope hoặc voltmeter." },
     ],
   },
@@ -352,7 +369,9 @@ export const DVOR_1150_BLOCKS: readonly Dvor1150BlockDefinition[] = [
       { id: "TP2", label: "Detected Voice-", description: "Tín hiệu Voice- từ differential transformer driver." },
       { id: "TP3", label: "Detected Audio Signal Level", description: "Mức tín hiệu audio đã tách sóng." },
       { id: "TP4", label: "Detected Notch Data", description: "Bao gồm 720 Hz và 1440 Hz; xuất hiện notch khi một antenna không hoạt động." },
-      { id: "TP5", label: "Composite Audio", description: "Bao gồm DC, 30 Hz, 9960 Hz và Ident.", waveform: wf.monitorComposite },
+      { id: "TP5", label: "Composite Audio", description: "Bao gồm DC, 30 Hz, 9960 Hz và Ident.", nominal: "2.5 VDC (audio R14); 0.25 Vdc (detector AT1)",
+        tolerance: "Điểm chỉnh của §6.4.12: 2.5 VDC audio, 0.25 Vdc detector", instrument: "DMM/Oscilloscope",
+        source: "TM §6.4.12 e,f,l,m (PDF 248 / 6-12); Table 3-8 (PDF 228 / 3-50)", waveform: wf.monitorComposite },
       { id: "TP6", label: "30 Hz AM", description: "Tín hiệu 30 Hz chỉnh lưu bán kỳ dùng đo mức AM." },
       { id: "TP7", label: "30 Hz AM square wave", description: "Đưa vào microprocessor để đo góc." },
       { id: "TP8", label: "Ident Signal Level", description: "1020 Hz sau band-pass filter; xuất hiện khi keying được phát hiện." },
@@ -425,7 +444,8 @@ export const DVOR_1150_BLOCKS: readonly Dvor1150BlockDefinition[] = [
     testPoints: [
       { id: "TP1", label: "Monitor calibration composite", description: "Tín hiệu chuẩn hoặc tín hiệu cấu hình để kiểm tra monitor." },
       { id: "TP2", label: "Sync Signal", description: "Tín hiệu đồng bộ cho đo kiểm." },
-      { id: "TP3", label: "983.04 kHz Clock", description: "Clock của Test Generator." },
+      { id: "TP3", label: "983.04 kHz Clock", description: "Clock của Test Generator.", nominal: "983.04 kHz", tolerance: "±0.04 kHz", instrument: "Frequency counter",
+        source: "TM §2.3.2.14.1 (PDF 133 / 2-83); Figure 7-26 (PDF 269 / 7-17)" },
     ],
   },
   {

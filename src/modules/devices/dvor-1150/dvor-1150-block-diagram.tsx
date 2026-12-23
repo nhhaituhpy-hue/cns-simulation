@@ -269,7 +269,14 @@ function DetailPanel({ block }: { block: Dvor1150BlockDefinition }) {
                 {block.testPoints.map((point) => (
                   <div key={`${point.id}-${point.label}`}>
                     <dt>{point.id}</dt>
-                    <dd><strong>{point.label}</strong><span>{point.description}</span></dd>
+                    <dd>
+                      <strong>{point.label}</strong>
+                      <span>{point.description}</span>
+                      {point.nominal ? <span>Giá trị tham chiếu: {point.nominal}</span> : null}
+                      {point.tolerance ? <span>Dung sai / giới hạn: {point.tolerance}</span> : null}
+                      {point.instrument ? <span>Thiết bị đo: {point.instrument}</span> : null}
+                      {point.source ? <span>Nguồn: {point.source}</span> : null}
+                    </dd>
                   </div>
                 ))}
               </dl>

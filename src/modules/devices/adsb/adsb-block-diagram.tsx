@@ -83,6 +83,21 @@ function DetailPanel({ block, headingRef }: { block: AdsbBlockDefinition; headin
             </section>
           ) : null}
 
+          {block.testPoints?.length ? (
+            <section className={styles.manualSection}>
+              <h3>Thông số đo trên giao diện Maintenance</h3>
+              <ul className={styles.limitList}>
+                {block.testPoints.map((point) => (
+                  <li key={point.id}>
+                    <strong>{point.id} · {point.label}: {point.nominal}</strong>
+                    <span>Dải cho phép: {point.tolerance} · {point.description}</span>
+                    <span>{point.instrument} · {point.source}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
           {block.notes.map((note) => <p key={note} className={styles.manualNote}>{note}</p>)}
 
           <ul className={styles.sourceList}>

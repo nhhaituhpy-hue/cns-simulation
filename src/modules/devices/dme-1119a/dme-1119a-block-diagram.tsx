@@ -95,7 +95,7 @@ function DetailPanel({ block }: { block: Dme1119aBlockDefinition }) {
           {block.testPoints.length > 0 ? (
             <section className={styles.manualSection}>
               <h3>Điểm đo và tín hiệu</h3>
-              <dl>{block.testPoints.map((point) => <div key={`${point.id}-${point.label}`}><dt>{point.id}</dt><dd><strong>{point.label}</strong><span>{point.description}</span></dd></div>)}</dl>
+              <dl>{block.testPoints.map((point) => <div key={`${point.id}-${point.label}`}><dt>{point.id}</dt><dd><strong>{point.label}</strong><span>{point.description}</span>{point.nominal ? <span>Giá trị tham chiếu: {point.nominal}</span> : null}{point.tolerance ? <span>Dung sai / giới hạn: {point.tolerance}</span> : null}{point.instrument ? <span>Thiết bị đo: {point.instrument}</span> : null}{point.source ? <span>Nguồn: {point.source}</span> : null}</dd></div>)}</dl>
             </section>
           ) : null}
           {waveforms.length > 0 ? <section className={styles.manualSection}><h3>Waveform từ Chapter 7</h3><div className={styles.waveformGrid}>{waveforms.map((waveform) => <WaveformButton key={waveform.src} waveform={waveform} onOpen={setActiveWaveform} />)}</div></section> : null}
