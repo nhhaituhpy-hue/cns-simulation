@@ -91,7 +91,7 @@ function MeasurementReferenceDialog({ point, initialWaveform, fallbackSource, on
         <h3 id={titleId}>{point.id} · {point.label}</h3>
         <button ref={closeRef} type="button" onClick={() => dialogRef.current?.close()}>Đóng ×</button>
       </header>
-      <p id={noticeId} className={styles.referenceNotice}>Tham chiếu từ manual · không phải số đo trực tiếp.</p>
+      <p id={noticeId} className={styles.referenceNotice}>Tham chiếu từ manual và báo cáo KTĐK · không phải số đo trực tiếp.</p>
       <p>{point.description}</p>
       <dl className={styles.measurementFacts}>
         <div><dt>Thiết bị đo</dt><dd>{point.instrument ?? "Chưa có thông tin thiết bị đo trong dữ liệu tham chiếu."}</dd></div>
