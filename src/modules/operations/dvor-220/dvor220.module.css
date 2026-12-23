@@ -1780,6 +1780,7 @@
 }
 
 .formGridHeader > span:first-child { width: 34%; }
+.formGridHeader > span:nth-child(3) { width: 12%; }
 .formGridHeader > span:last-child { width: 22%; }
 
 .formField {
@@ -1802,6 +1803,13 @@
   color: #2d5f7d;
   font-weight: 600;
   overflow-wrap: anywhere;
+}
+
+.formField > .formFieldUnit {
+  width: 12%;
+  color: #5a666e;
+  font-size: 10px;
+  white-space: nowrap;
 }
 
 .formField > .formFieldHint {
@@ -1838,3 +1846,26 @@
 }
 
 .settingsSwitch:disabled { cursor: default; opacity: 0.7; }
+
+.historyTabRow {
+  display: flex;
+  gap: 2px;
+  border-bottom: 1px solid #9aa4ab;
+}
+
+.historyTabButton {
+  border: 1px solid #9aa4ab;
+  border-bottom: 0;
+  background: linear-gradient(#f2f5f7, #dfe6ea);
+  padding: 3px 14px;
+  color: #3a586c;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.historyTabButton[data-active="true"] {
+  background: #fff;
+  color: #125078;
+  font-weight: 700;
+}

@@ -12,6 +12,7 @@ import {
   DVOR220_MONITOR_PARAMETERS,
   DVOR220_TRANSMITTER_IDS,
   type Dvor220AlarmBand,
+  type Dvor220AlarmSeverity,
   type Dvor220Command,
   type Dvor220CommandResult,
   type Dvor220Configuration,
@@ -59,24 +60,35 @@ function FormGridHeader() {
     <div className={styles.formGridHeader} aria-hidden>
       <span>Items</span>
       <span>Settings</span>
+      <span>Units</span>
       <span>Helper</span>
     </div>
   );
+}
+
+function splitLabelUnit(label: string): { label: string; unit: string } {
+  const match = /^(.*?)\s*\(([^()]{1,10})\)$/.exec(label);
+  return match ? { label: match[1], unit: match[2] } : { label, unit: "" };
 }
 
 function FormField({
   label,
   children,
   hint,
+  unit,
 }: {
   label: string;
   children: ReactNode;
   hint?: string;
+  unit?: string;
 }) {
+  const parts = splitLabelUnit(label);
+  const displayUnit = unit ?? parts.unit;
   return (
     <label className={styles.formField}>
-      <span className={styles.formFieldLabel}>{label}</span>
+      <span className={styles.formFieldLabel}>{parts.label}</span>
       <span className={styles.formFieldValue}>{children}</span>
+      <span className={styles.formFieldUnit}>{displayUnit}</span>
       <span className={styles.formFieldHint}>{hint ?? ""}</span>
     </label>
   );
@@ -110,6 +122,7 @@ function FormSwitchRow({
           {checked ? "On" : "Off"}
         </button>
       </span>
+      <span className={styles.formFieldUnit} />
       <span className={styles.formFieldHint} />
     </label>
   );
@@ -241,16 +254,16 @@ function StationSetup({
               <option value="dual">Dual Equipment</option>
             </select>
           </FormField>
-          <FormField label="Frequency" hint="108.000 to 117.950 MHz, 50 kHz spacing">
+          <FormField label="Frequency" unit="MHz" hint="108.000 to 117.950 MHz, 50 kHz spacing">
             <input type="number" step="0.05" min="108" max="117.95" value={station.frequencyMHz} onChange={(event) => patch({ station: { frequencyMHz: numberValue(event.target.value, station.frequencyMHz) } })} />
           </FormField>
-          <FormField label="Carrier Power" hint="PMDT input 0 to 150 W; specified operation 25 to 125 W">
+          <FormField label="Carrier Power" unit="W" hint="PMDT input 0 to 150 W; specified operation 25 to 125 W">
             <input type="number" step="1" min="0" max="150" value={station.carrierPowerW} onChange={(event) => patch({ station: { carrierPowerW: numberValue(event.target.value, station.carrierPowerW) } })} />
           </FormField>
           <FormField label="IDENT Code">
             <input maxLength={4} value={station.identCode} onChange={(event) => patch({ station: { identCode: event.target.value.toUpperCase() } })} />
           </FormField>
-          <FormField label="Azimuth Offset">
+          <FormField label="Azimuth Offset" unit="°">
             <input type="number" step="0.01" min="-40" max="40" value={station.azimuthOffsetDeg} onChange={(event) => patch({ station: { azimuthOffsetDeg: numberValue(event.target.value, station.azimuthOffsetDeg) } })} />
           </FormField>
         </div>
@@ -693,12 +706,23 @@ function MonitorLimitSetup({ configuration, disabled, patch, channelId, onChanne
     patch({ monitor: { channels: { [channelId]: { limits: { [parameter]: { [field]: parsed } } } } } } as Dvor220DeepPartial<Dvor220Configuration>);
   }
   const fields: { id: BandField; label: string }[] = [
-    { id: "lowerAlarm", label: "Alarm Low" },
-    { id: "lowerWarning", label: "Warning Low" },
+    { id: "lowerAlarm", label: "Lower Alarm" },
+    { id: "lowerWarning", label: "Lower Warning" },
     { id: "nominal", label: "Nominal" },
-    { id: "upperWarning", label: "Warning High" },
-    { id: "upperAlarm", label: "Alarm High" },
+    { id: "upperWarning", label: "Upper Warning" },
+    { id: "upperAlarm", label: "Upper Alarm" },
   ];
+  const limitUnits: Record<Dvor220MonitorParameter, string> = {
+    bearingError: "°",
+    fmIndex: "",
+    am30Hz: "%",
+    am9960Hz: "%",
+    ident1020Hz: "%",
+    rfLevel: "dB",
+    distortion9960Hz: "%",
+    carrierFrequency: "MHz",
+    subcarrierFrequency: "Hz",
+  };
   return (
     <fieldset className={styles.formSection} disabled={disabled}>
       <legend>Channel Limits</legend>
@@ -710,7 +734,7 @@ function MonitorLimitSetup({ configuration, disabled, patch, channelId, onChanne
       <div className={styles.editorTableFrame}>
         <table className={styles.editorTable}>
           <caption>{channelId.toUpperCase()} warning and alarm limits</caption>
-          <thead><tr><th>Parameter</th>{fields.map((field) => <th key={field.id}>{field.label}</th>)}</tr></thead>
+          <thead><tr><th>Items</th>{fields.map((field) => <th key={field.id}>{field.label}</th>)}<th>Units</th><th>Helper</th><th>Primary<br />Secondary</th></tr></thead>
           <tbody>
             {DVOR220_MONITOR_PARAMETERS.map((parameter) => {
               const band = configuration.monitor.channels[channelId].limits[parameter];
@@ -718,6 +742,14 @@ function MonitorLimitSetup({ configuration, disabled, patch, channelId, onChanne
                 <tr key={parameter}>
                   <th scope="row">{monitorParameterLabels[parameter]}</th>
                   {fields.map((field) => <td key={field.id}><input aria-label={`${monitorParameterLabels[parameter]} ${field.label}`} type="number" step="any" value={band[field.id] ?? ""} onChange={(event) => updateBand(parameter, field.id, event.target.value)} /></td>)}
+                  <td>{limitUnits[parameter] || "-"}</td>
+                  <td />
+                  <td>
+                    <select aria-label={`${monitorParameterLabels[parameter]} Primary Secondary`} value={band.severity} onChange={(event) => patch({ monitor: { channels: { [channelId]: { limits: { [parameter]: { severity: event.target.value as Dvor220AlarmSeverity } } } } } } as Dvor220DeepPartial<Dvor220Configuration>) }>
+                      <option value="primary">Primary</option>
+                      <option value="secondary">Secondary</option>
+                    </select>
+                  </td>
                 </tr>
               );
             })}

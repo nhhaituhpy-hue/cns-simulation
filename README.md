@@ -4,6 +4,10 @@
 
 ## Đối chiếu bố cục theo tài liệu Cam Ranh
 
+- **DVOR 220 Setup**: bảng 4 cột `Items | Settings | Units | Helper` (đơn vị tách từ nhãn `X (đơn vị)` hoặc prop `unit`); Monitor Limit Setup 9 cột `Items, Lower Alarm, Lower Warning, Nominal, Upper Warning, Upper Alarm, Units, Helper, Primary/Secondary`.
+- **DME 320 Monitor Limit Setup**: Alarm Delay nhập theo giây (lưu ms trong cấu hình).
+- **History Log (cả 2 thiết bị)**: thêm tab `All | Alarm | Control | Event` trên bảng kết quả.
+
 - **Setup (cả 2 thiết bị)**: bảng `Items | Settings | Units | Helper` với dòng nhóm gập được; công tắc là ô chữ `On`/`Off`. DME 320: `SettingsTable`/`SettingsGroup`/`Field`/`SwitchRow` trong `dme-320/ui/setup-screens.tsx`; DVOR 220: `FormGridHeader`/`FormField`/`FormSwitchRow` dạng bảng CSS trong `dvor-220/ui/setup-screens.tsx`.
 - **DME 320 Monitor Limit Setup**: cột `Items, Lower Alarm, Lower Warning, Nominal, Upper Warning, Upper Alarm, Units, Primary/Secondary, Alarm Delay, Units`.
 - **DME 320 History Log**: nút `Search`, `Save CSV`, `Save PDF` (hai nút lưu tắt trong mô phỏng); bảng `Time | Detail | Type | UserID`.

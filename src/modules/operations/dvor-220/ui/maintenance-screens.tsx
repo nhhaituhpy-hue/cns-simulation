@@ -654,6 +654,7 @@ function HistoryScreen({ screenId, device }: Dvor220MaintenanceScreenProps) {
   const [username, setUsername] = useState("");
   const [showDetail, setShowDetail] = useState(false);
   const [result, setResult] = useState<Dvor220LogEntry[] | null>(null);
+  const [tab, setTab] = useState<"all" | Dvor220LogCategory>("all");
   const rows = isLmi ? device.history.lmi : device.history.pmdt;
   const fromMs = parseDvor220TimeInput(from);
   const toMs = parseDvor220TimeInput(to);
@@ -697,7 +698,14 @@ function HistoryScreen({ screenId, device }: Dvor220MaintenanceScreenProps) {
         </fieldset>
       </div>
       {!validRange ? <p role="alert">Enter a From date and time no later than To.</p> : null}
-      <MopiensTable caption={`${isLmi ? "LMI" : "PMDT"} history records`} rows={result ?? []} dense getRowId={(row) => `${row.id}`}
+      <div className={styles.historyTabRow} role="tablist" aria-label="History record type">
+        {(["all", "alarm", "control", "event"] as const).map((id) => (
+          <button key={id} type="button" role="tab" aria-selected={tab === id} className={styles.historyTabButton} data-active={tab === id} onClick={() => setTab(id)}>
+            {id === "all" ? "All" : formatDvor220Status(id)}
+          </button>
+        ))}
+      </div>
+      <MopiensTable caption={`${isLmi ? "LMI" : "PMDT"} history records`} rows={(result ?? []).filter((row) => tab === "all" || row.category === tab)} dense getRowId={(row) => `${row.id}`}
         emptyLabel={result === null ? "Select a date range and run Search." : "No matching records."}
         rowTone={(row) => row.category === "alarm" ? "alarm" : row.category === "control" ? "info" : undefined} columns={[
           { id: "time", label: "Time", width: "21%", render: (row) => formatDvor220DateTime(row.timestampMs) },

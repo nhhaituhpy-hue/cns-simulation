@@ -55,6 +55,7 @@ function Dme320EventHistoryScreen(props: Dme320ScreenProps) {
   };
   const [draft, setDraft] = useState<HistoryFilter>(initialFilter);
   const [applied, setApplied] = useState<HistoryFilter>(initialFilter);
+  const [tab, setTab] = useState<"all" | Dme320LogCategory>("all");
 
   const rows = useMemo(() => {
     const fromMs = new Date(applied.from).getTime();
@@ -67,6 +68,7 @@ function Dme320EventHistoryScreen(props: Dme320ScreenProps) {
       .filter((entry) => !needle || entry.message.toLocaleLowerCase().includes(needle) || entry.userId.toLocaleLowerCase().includes(needle))
       .reverse();
   }, [applied, props.simulation.logs]);
+  const visibleRows = tab === "all" ? rows : rows.filter((entry) => entry.category === tab);
 
   function toggleCategory(category: Dme320LogCategory, checked: boolean) {
     setDraft((current) => ({
@@ -107,9 +109,16 @@ function Dme320EventHistoryScreen(props: Dme320ScreenProps) {
         </div>
       </section>
 
+      <div className={styles.historyTabRow} role="tablist" aria-label="History record type">
+        {(["all", "alarm", "control", "event"] as const).map((id) => (
+          <button key={id} type="button" role="tab" aria-selected={tab === id} className={styles.historyTabButton} data-active={tab === id} onClick={() => setTab(id)}>
+            {id === "all" ? "All" : formatStatus(id)}
+          </button>
+        ))}
+      </div>
       <MopiensTable
         caption={isLmi ? "LMI history log" : "PMDT history log"}
-        rows={rows}
+        rows={visibleRows}
         dense
         emptyLabel="No history records match the selected time and class filters"
         getRowId={(row) => `${row.sequence}`}

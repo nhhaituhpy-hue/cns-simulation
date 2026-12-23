@@ -312,8 +312,8 @@ function MonitorLimitsSetup({ props }: { props: Dme320ScreenProps }) {
                   <td><input aria-label={`${parameter} alarm high`} type="number" value={limit.alarmHigh ?? ""} onChange={(event) => setLimit(parameter, { alarmHigh: nullableNumber(event.currentTarget.value) })} /></td>
                   <td>{limit.unit || "-"}</td>
                   <td><select aria-label={`${parameter} classification`} value={limit.classification} onChange={(event) => setLimit(parameter, { classification: event.currentTarget.value as "primary" | "secondary" })}><option value="primary">Primary</option><option value="secondary">Secondary</option></select></td>
-                  <td><input aria-label={`${parameter} alarm delay`} type="number" min={0} step={100} value={limit.alarmDelayMs} onChange={(event) => setLimit(parameter, { alarmDelayMs: Number(event.currentTarget.value) })} /></td>
-                  <td>ms</td>
+                  <td><input aria-label={`${parameter} alarm delay`} type="number" min={0} step={0.1} value={limit.alarmDelayMs / 1000} onChange={(event) => setLimit(parameter, { alarmDelayMs: Math.round(Number(event.currentTarget.value) * 1000) })} /></td>
+                  <td>sec</td>
                 </tr>
               );
             })}

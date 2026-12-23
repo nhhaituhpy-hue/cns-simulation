@@ -940,3 +940,26 @@
   .currentStepPanel { grid-template-columns: 1fr; }
   .quickControls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+.historyTabRow {
+  display: flex;
+  gap: 2px;
+  border-bottom: 1px solid #9aa4ab;
+}
+
+.historyTabButton {
+  border: 1px solid #9aa4ab;
+  border-bottom: 0;
+  background: linear-gradient(#f2f5f7, #dfe6ea);
+  padding: 3px 14px;
+  color: #3a586c;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.historyTabButton[data-active="true"] {
+  background: #fff;
+  color: #125078;
+  font-weight: 700;
+}
