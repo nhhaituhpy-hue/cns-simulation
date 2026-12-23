@@ -1735,3 +1735,106 @@
   .txTopologyUnit,
   .tableLink { scroll-behavior: auto; transition: none; }
 }
+
+/* Cam Ranh PMDT setup tables: Items | Settings | Helper */
+.formSection,
+.testConsole,
+.lmiControlGroup {
+  padding: 0;
+  background: #fbfbfb;
+}
+
+.formSection > legend,
+.lmiControlGroup > legend {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  border-bottom: 1px solid #9aa4ab;
+  background: linear-gradient(#dce8f1, #c6d8e6);
+  padding: 3px 8px;
+  color: #1e4a66;
+  font-weight: 700;
+}
+
+.formGrid,
+.formGridSingle {
+  display: table;
+  width: 100%;
+  border-collapse: collapse;
+  border-collapse: collapse;
+  table-layout: fixed;
+  gap: 0;
+}
+
+.formGridHeader { display: table-row; }
+
+.formGridHeader > span {
+  display: table-cell;
+  border: 1px solid #9aa4ab;
+  background: linear-gradient(#eef2f5, #dbe3e9);
+  padding: 3px 6px;
+  color: #2d5f7d;
+  font-size: 10px;
+  font-weight: 700;
+  text-align: left;
+}
+
+.formGridHeader > span:first-child { width: 34%; }
+.formGridHeader > span:last-child { width: 22%; }
+
+.formField {
+  display: table-row;
+  gap: 0;
+}
+
+.formField > span {
+  display: table-cell;
+  border: 1px solid #cfd5da;
+  padding: 2px 6px;
+  vertical-align: middle;
+  color: #1f2f3a;
+  font-weight: 400;
+}
+
+.formField > .formFieldLabel {
+  width: 34%;
+  background: #f2f5f7;
+  color: #2d5f7d;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.formField > .formFieldHint {
+  width: 22%;
+  color: #6d7a82;
+  font-size: 10px;
+  overflow-wrap: anywhere;
+}
+
+.formField > .formFieldValue { min-width: 0; }
+
+.formField > .formFieldValue input,
+.formField > .formFieldValue select {
+  width: 100%;
+  min-width: 0;
+}
+
+.formField small { grid-column: auto; }
+
+.settingsSwitch {
+  border: 1px solid #b6bec4;
+  background: #f4f6f7;
+  padding: 1px 14px;
+  color: #6a757c;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.settingsSwitch[data-on="true"] {
+  border-color: #1f8b4d;
+  background: #e2f3e8;
+  color: #0d6b34;
+}
+
+.settingsSwitch:disabled { cursor: default; opacity: 0.7; }

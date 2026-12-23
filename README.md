@@ -4,6 +4,11 @@
 
 ## Đối chiếu bố cục theo tài liệu Cam Ranh
 
+- **Setup (cả 2 thiết bị)**: bảng `Items | Settings | Units | Helper` với dòng nhóm gập được; công tắc là ô chữ `On`/`Off`. DME 320: `SettingsTable`/`SettingsGroup`/`Field`/`SwitchRow` trong `dme-320/ui/setup-screens.tsx`; DVOR 220: `FormGridHeader`/`FormField`/`FormSwitchRow` dạng bảng CSS trong `dvor-220/ui/setup-screens.tsx`.
+- **DME 320 Monitor Limit Setup**: cột `Items, Lower Alarm, Lower Warning, Nominal, Upper Warning, Upper Alarm, Units, Primary/Secondary, Alarm Delay, Units`.
+- **DME 320 History Log**: nút `Search`, `Save CSV`, `Save PDF` (hai nút lưu tắt trong mô phỏng); bảng `Time | Detail | Type | UserID`.
+- **DME 320 User Management**: nút `Add User` (mở hộp thoại) / `Delete User`, bảng `No. | User Name | Access Level` có ô chọn.
+
 - **DME 320 Executive/Standby Monitor**: bỏ bảng 8 cột kèm giới hạn, dựng lại theo mẫu thực tế — `ReadingSection` (details/summary) cho từng nhóm (System Parameters, Pulse Shape and Spacing, Frequency and Power, Identification) và cặp `ReadingBar` MON1 | MON2 cạnh nhau (đèn trạng thái, thang giới hạn, con trỏ, giá trị) trong `ui/reading-section.tsx`.
 - **DVOR 220 Home**: `.homeStatusPanel` bỏ cột cố định (150/112/220/235 → 120/100/minmax(0,1fr)/minmax(170px,210px), gap 8, padding 8); `.stationFacts` dùng `repeat(2, minmax(0,1fr))` — hết tràn 14px, “Control available” hiện đủ.
 

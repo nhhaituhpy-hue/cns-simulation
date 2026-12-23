@@ -4,7 +4,6 @@ import { useId, useState, type ChangeEvent, type ReactNode } from "react";
 import {
   MopiensBeveledButton,
   MopiensModal,
-  MopiensSlideSwitch,
   type MopiensVisualTone,
 } from "@/modules/operations/mopiens-pmdt";
 import { getDvor220PermissionDecision } from "../domain/permissions";
@@ -55,6 +54,16 @@ function SetupHeader({ title, children }: { title: string; children?: ReactNode 
   );
 }
 
+function FormGridHeader() {
+  return (
+    <div className={styles.formGridHeader} aria-hidden>
+      <span>Items</span>
+      <span>Settings</span>
+      <span>Helper</span>
+    </div>
+  );
+}
+
 function FormField({
   label,
   children,
@@ -66,9 +75,42 @@ function FormField({
 }) {
   return (
     <label className={styles.formField}>
-      <span>{label}</span>
-      {children}
-      {hint ? <small>{hint}</small> : null}
+      <span className={styles.formFieldLabel}>{label}</span>
+      <span className={styles.formFieldValue}>{children}</span>
+      <span className={styles.formFieldHint}>{hint ?? ""}</span>
+    </label>
+  );
+}
+
+function FormSwitchRow({
+  label,
+  checked,
+  disabled,
+  onCheckedChange,
+}: {
+  label: string;
+  checked: boolean;
+  disabled?: boolean;
+  onCheckedChange: (checked: boolean) => void;
+}) {
+  return (
+    <label className={styles.formField}>
+      <span className={styles.formFieldLabel}>{label}</span>
+      <span className={styles.formFieldValue}>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={checked}
+          aria-label={label}
+          disabled={disabled}
+          className={styles.settingsSwitch}
+          data-on={checked}
+          onClick={() => onCheckedChange(!checked)}
+        >
+          {checked ? "On" : "Off"}
+        </button>
+      </span>
+      <span className={styles.formFieldHint} />
     </label>
   );
 }
@@ -189,7 +231,7 @@ function StationSetup({
     <div className={styles.setupSections}>
       <fieldset className={styles.formSection} disabled={disabled}>
         <legend>Station</legend>
-        <div className={styles.formGrid}>
+        <div className={styles.formGrid}><FormGridHeader />
           <FormField label="Station Name" hint="Maximum 31 characters">
             <input value={station.stationName} onChange={(event) => patch({ station: { stationName: event.target.value } })} />
           </FormField>
@@ -215,7 +257,7 @@ function StationSetup({
       </fieldset>
       <fieldset className={styles.formSection} disabled={disabled}>
         <legend>Modulation and Startup</legend>
-        <div className={styles.formGrid}>
+        <div className={styles.formGrid}><FormGridHeader />
           <FormField label="30 Hz AM (%)"><input type="number" step="0.1" min="0" max="40" value={station.am30HzPercent} onChange={(event) => patch({ station: { am30HzPercent: numberValue(event.target.value, station.am30HzPercent) } })} /></FormField>
           <FormField label="IDENT Modulation (%)"><input type="number" step="0.1" min="0" max="20" value={station.identModulationPercent} onChange={(event) => patch({ station: { identModulationPercent: numberValue(event.target.value, station.identModulationPercent) } })} /></FormField>
           <FormField label="Voice Modulation (%)"><input type="number" step="0.1" min="0" max="40" value={station.voiceModulationPercent} onChange={(event) => patch({ station: { voiceModulationPercent: numberValue(event.target.value, station.voiceModulationPercent) } })} /></FormField>
@@ -224,8 +266,8 @@ function StationSetup({
               <option value="hot">Hot Standby</option><option value="cold">Cold Standby</option>
             </select>
           </FormField>
-          <MopiensSlideSwitch label="Bypass monitors on boot" checked={station.bypassMonitorsOnBoot} disabled={disabled} onCheckedChange={(checked) => patch({ station: { bypassMonitorsOnBoot: checked } })} />
-          <MopiensSlideSwitch label="Transmitter output on boot" checked={station.transmitterOutputOnBoot} disabled={disabled} onCheckedChange={(checked) => patch({ station: { transmitterOutputOnBoot: checked } })} />
+          <FormSwitchRow label="Bypass monitors on boot" checked={station.bypassMonitorsOnBoot} disabled={disabled} onCheckedChange={(checked) => patch({ station: { bypassMonitorsOnBoot: checked } })} />
+          <FormSwitchRow label="Transmitter output on boot" checked={station.transmitterOutputOnBoot} disabled={disabled} onCheckedChange={(checked) => patch({ station: { transmitterOutputOnBoot: checked } })} />
         </div>
       </fieldset>
     </div>
@@ -616,7 +658,7 @@ function MonitorSetup({ configuration, disabled, patch }: { configuration: Dvor2
     <div className={styles.setupSections}>
       <fieldset className={styles.formSection} disabled={disabled}>
         <legend>Executive Monitor</legend>
-        <div className={styles.formGrid}>
+        <div className={styles.formGrid}><FormGridHeader />
           <FormField label="Voting Logic"><select value={monitor.votingLogic} onChange={(event) => patch({ monitor: { votingLogic: event.target.value as "AND" | "OR" } })}><option value="AND">AND</option><option value="OR">OR</option></select></FormField>
           <FormField label="Executive Alarm Delay (s)"><input type="number" min="0.2" max="51" step="0.2" value={monitor.executiveAlarmDelayMs / 1000} onChange={(event) => patch({ monitor: { executiveAlarmDelayMs: numberValue(event.target.value, monitor.executiveAlarmDelayMs / 1000) * 1000 } })} /></FormField>
           <FormField label="Post Changeover Delay (s)"><input type="number" min="0" max="100" step="0.1" value={monitor.postChangeoverHoldoffMs / 1000} onChange={(event) => patch({ monitor: { postChangeoverHoldoffMs: numberValue(event.target.value, monitor.postChangeoverHoldoffMs / 1000) * 1000 } })} /></FormField>
@@ -633,7 +675,7 @@ function MonitorSetup({ configuration, disabled, patch }: { configuration: Dvor2
               <legend>{channelId.toUpperCase()}</legend>
               <FormField label="Type"><select value={channel.type} onChange={(event) => channelPatch(channelId, { type: event.target.value as "FFM" | "NFM" | "disabled" })}><option value="FFM">FFM</option><option value="NFM">NFM</option><option value="disabled">Disabled</option></select></FormField>
               <FormField label="Reference Azimuth"><input type="number" min="-40" max="40" step="0.01" value={channel.referenceAzimuthDeg} onChange={(event) => channelPatch(channelId, { referenceAzimuthDeg: numberValue(event.target.value, channel.referenceAzimuthDeg) })} /></FormField>
-              <MopiensSlideSwitch label="Executive Action" checked={channel.executiveAction} disabled={disabled} onCheckedChange={(checked) => channelPatch(channelId, { executiveAction: checked })} />
+              <FormSwitchRow label="Executive Action" checked={channel.executiveAction} disabled={disabled} onCheckedChange={(checked) => channelPatch(channelId, { executiveAction: checked })} />
             </fieldset>
           );
         })}
@@ -692,20 +734,20 @@ function SystemSetup({ configuration, disabled, patch }: { configuration: Dvor22
     <div className={styles.twoColumnLayout}>
       <fieldset className={styles.formSection} disabled={disabled}>
         <legend>Login and Settings</legend>
-        <div className={styles.formGridSingle}>
-          <MopiensSlideSwitch label="Allow simultaneous login" checked={system.allowSimultaneousLogin} disabled={disabled} onCheckedChange={(checked) => patch({ system: { allowSimultaneousLogin: checked } })} />
-          <MopiensSlideSwitch label="Allow guest access" checked={system.allowGuestAccess} disabled={disabled} onCheckedChange={(checked) => patch({ system: { allowGuestAccess: checked } })} />
+        <div className={styles.formGridSingle}><FormGridHeader />
+          <FormSwitchRow label="Allow simultaneous login" checked={system.allowSimultaneousLogin} disabled={disabled} onCheckedChange={(checked) => patch({ system: { allowSimultaneousLogin: checked } })} />
+          <FormSwitchRow label="Allow guest access" checked={system.allowGuestAccess} disabled={disabled} onCheckedChange={(checked) => patch({ system: { allowGuestAccess: checked } })} />
           <FormField label="Automatic Logout (min)"><input type="number" min="0" max="1440" value={system.automaticLogoutMinutes} onChange={(event) => patch({ system: { automaticLogoutMinutes: numberValue(event.target.value, system.automaticLogoutMinutes) } })} /></FormField>
-          <MopiensSlideSwitch label="Settings only when monitors bypassed" checked={system.settingsOnlyWhenMonitorBypassed} disabled={disabled} onCheckedChange={(checked) => patch({ system: { settingsOnlyWhenMonitorBypassed: checked } })} />
-          <MopiensSlideSwitch label="Settings only at local" checked={system.settingsOnlyAtLocal} disabled={disabled} onCheckedChange={(checked) => patch({ system: { settingsOnlyAtLocal: checked } })} />
+          <FormSwitchRow label="Settings only when monitors bypassed" checked={system.settingsOnlyWhenMonitorBypassed} disabled={disabled} onCheckedChange={(checked) => patch({ system: { settingsOnlyWhenMonitorBypassed: checked } })} />
+          <FormSwitchRow label="Settings only at local" checked={system.settingsOnlyAtLocal} disabled={disabled} onCheckedChange={(checked) => patch({ system: { settingsOnlyAtLocal: checked } })} />
         </div>
       </fieldset>
       <fieldset className={styles.formSection} disabled={disabled}>
         <legend>Automatic Shutdown</legend>
-        <div className={styles.formGridSingle}>
-          <MopiensSlideSwitch label="Shutdown on RCU fault" checked={system.shutdownOnRcuFault} disabled={disabled} onCheckedChange={(checked) => patch({ system: { shutdownOnRcuFault: checked } })} />
-          <MopiensSlideSwitch label="Shutdown on LMI fault" checked={system.shutdownOnLmiFault} disabled={disabled} onCheckedChange={(checked) => patch({ system: { shutdownOnLmiFault: checked } })} />
-          <MopiensSlideSwitch label="Shutdown on CSP fault" checked={system.shutdownOnCspFault} disabled={disabled} onCheckedChange={(checked) => patch({ system: { shutdownOnCspFault: checked } })} />
+        <div className={styles.formGridSingle}><FormGridHeader />
+          <FormSwitchRow label="Shutdown on RCU fault" checked={system.shutdownOnRcuFault} disabled={disabled} onCheckedChange={(checked) => patch({ system: { shutdownOnRcuFault: checked } })} />
+          <FormSwitchRow label="Shutdown on LMI fault" checked={system.shutdownOnLmiFault} disabled={disabled} onCheckedChange={(checked) => patch({ system: { shutdownOnLmiFault: checked } })} />
+          <FormSwitchRow label="Shutdown on CSP fault" checked={system.shutdownOnCspFault} disabled={disabled} onCheckedChange={(checked) => patch({ system: { shutdownOnCspFault: checked } })} />
           <FormField label="Control Fault Delay (s)"><input type="number" min="0" max="30" step="0.1" value={system.controlFaultShutdownDelayMs / 1000} onChange={(event) => patch({ system: { controlFaultShutdownDelayMs: numberValue(event.target.value, system.controlFaultShutdownDelayMs / 1000) * 1000 } })} /></FormField>
           <FormField label="IDENT when Bypassed"><select value={system.identWhenMonitorBypassed} onChange={(event) => patch({ system: { identWhenMonitorBypassed: event.target.value as "remove" | "itst" | "no-change" } })}><option value="no-change">No Change</option><option value="itst">ITST</option><option value="remove">Remove</option></select></FormField>
         </div>
@@ -719,7 +761,7 @@ function CommunicationSetup({ configuration, disabled, patch }: { configuration:
   return (
     <fieldset className={styles.formSection} disabled={disabled}>
       <legend>PMDT, SCU and RCU Communication</legend>
-      <div className={styles.formGrid}>
+      <div className={styles.formGrid}><FormGridHeader />
         <FormField label="Remote Connection Limit"><input type="number" min="0" max="16" value={communication.remoteConnectionLimit} onChange={(event) => patch({ communication: { remoteConnectionLimit: numberValue(event.target.value, communication.remoteConnectionLimit) } })} /></FormField>
         <FormField label="Local Connection Limit"><input type="number" min="0" max="16" value={communication.localConnectionLimit} onChange={(event) => patch({ communication: { localConnectionLimit: numberValue(event.target.value, communication.localConnectionLimit) } })} /></FormField>
         <FormField label="PMDT RS-232 Baud"><select value={communication.pmdtRs232BaudRate} onChange={(event) => patch({ communication: { pmdtRs232BaudRate: Number(event.target.value) } })}>{[9600, 19200, 38400, 57600, 115200].map((baud) => <option key={baud} value={baud}>{baud}</option>)}</select></FormField>
@@ -780,7 +822,7 @@ function TransmitterLimitSetup({ configuration, disabled, patch }: { configurati
       </fieldset>
       <fieldset className={styles.formSection} disabled={disabled}>
         <legend>VSWR Limits</legend>
-        <div className={styles.formGrid}>
+        <div className={styles.formGrid}><FormGridHeader />
           <FormField label="Upper Warning"><input type="number" min="1" step="0.01" value={limits.vswrUpperWarning} onChange={(event) => patch({ transmitterLimits: { vswrUpperWarning: numberValue(event.target.value, limits.vswrUpperWarning) } })} /></FormField>
           <FormField label="Upper Alarm"><input type="number" min="1" step="0.01" value={limits.vswrUpperAlarm} onChange={(event) => patch({ transmitterLimits: { vswrUpperAlarm: numberValue(event.target.value, limits.vswrUpperAlarm) } })} /></FormField>
         </div>
@@ -794,10 +836,10 @@ function EnvironmentalSetup({ configuration, disabled, patch }: { configuration:
   return (
     <fieldset className={styles.formSection} disabled={disabled}>
       <legend>Environmental and Optional Units</legend>
-      <div className={styles.formGridSingle}>
-        <MopiensSlideSwitch label="EMU installed" checked={units.emu} disabled={disabled} onCheckedChange={(checked) => patch({ optionalUnits: { emu: checked } })} />
-        <MopiensSlideSwitch label="NIU installed" checked={units.niu} disabled={disabled} onCheckedChange={(checked) => patch({ optionalUnits: { niu: checked } })} />
-        <MopiensSlideSwitch label="VAU installed" checked={units.vau} disabled={disabled} onCheckedChange={(checked) => patch({ optionalUnits: { vau: checked } })} />
+      <div className={styles.formGridSingle}><FormGridHeader />
+        <FormSwitchRow label="EMU installed" checked={units.emu} disabled={disabled} onCheckedChange={(checked) => patch({ optionalUnits: { emu: checked } })} />
+        <FormSwitchRow label="NIU installed" checked={units.niu} disabled={disabled} onCheckedChange={(checked) => patch({ optionalUnits: { niu: checked } })} />
+        <FormSwitchRow label="VAU installed" checked={units.vau} disabled={disabled} onCheckedChange={(checked) => patch({ optionalUnits: { vau: checked } })} />
       </div>
     </fieldset>
   );
@@ -818,16 +860,16 @@ function MiscellaneousSetup({ configuration, disabled, patch }: { configuration:
     <div className={styles.setupSections}>
       <fieldset className={styles.formSection} disabled={disabled}>
         <legend>Backup Battery</legend>
-        <div className={styles.formGrid}>
+        <div className={styles.formGrid}><FormGridHeader />
           {fields.map((field) => <FormField key={field.key} label={`${field.label} (${field.unit})`}><input type="number" step={field.step} value={battery[field.key]} onChange={(event) => patch({ battery: { [field.key]: numberValue(event.target.value, battery[field.key]) } })} /></FormField>)}
-          <MopiensSlideSwitch label="Battery installed" checked={configuration.optionalUnits.battery} disabled={disabled} onCheckedChange={(checked) => patch({ optionalUnits: { battery: checked } })} />
-          <MopiensSlideSwitch label="Standby monitor installed" checked={configuration.optionalUnits.standbyMonitor} disabled={disabled} onCheckedChange={(checked) => patch({ optionalUnits: { standbyMonitor: checked }, monitor: { channels: { standby: { type: checked ? "FFM" : "disabled" } } } } as Dvor220DeepPartial<Dvor220Configuration>)} />
+          <FormSwitchRow label="Battery installed" checked={configuration.optionalUnits.battery} disabled={disabled} onCheckedChange={(checked) => patch({ optionalUnits: { battery: checked } })} />
+          <FormSwitchRow label="Standby monitor installed" checked={configuration.optionalUnits.standbyMonitor} disabled={disabled} onCheckedChange={(checked) => patch({ optionalUnits: { standbyMonitor: checked }, monitor: { channels: { standby: { type: checked ? "FFM" : "disabled" } } } } as Dvor220DeepPartial<Dvor220Configuration>)} />
         </div>
       </fieldset>
       {(["mon1", "mon2"] as const).map((monitorId) => (
         <fieldset key={monitorId} className={styles.formSection} disabled={disabled}>
           <legend>{monitorId.toUpperCase()} RF Gain</legend>
-          <div className={styles.formGrid}>
+          <div className={styles.formGrid}><FormGridHeader />
             {(["cha", "chb1", "chb2", "standby", "tsg"] as const).map((channelId) => (
               <FormField key={channelId} label={`${channelId.toUpperCase()} Gain (dB)`}>
                 <input
