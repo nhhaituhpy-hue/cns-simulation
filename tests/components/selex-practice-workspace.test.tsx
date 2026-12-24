@@ -18,7 +18,7 @@ const harness = vi.hoisted(() => ({ query: "review=1&scenarioId=published-row", 
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(harness.query), usePathname: () => "/simulator/test", useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), forward: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }) }));
 vi.mock("@/components/scenario-exams/scenario-exam-snapshot-context", () => ({ useScenarioExamSnapshot: () => harness.snapshot, useScenarioExamAnswer: () => null, useScenarioExamResultReader: () => undefined }));
 vi.mock("@/components/scenario/practice-workspace", () => ({ usePracticeLocked: () => false, PracticeWorkspace: (props: PracticeWorkspaceProps) => { harness.props = props; return <div>{props.enabled && props.scenario ? <aside aria-label="Practice shell"><h1>{props.scenario.name}</h1><p>{props.scenario.description}</p><button disabled={!props.hardware?.available} onClick={props.hardware?.onOpen}>Bước 2 · Xác định phần cứng</button><button>Nộp bài và nhận đánh giá</button></aside> : null}{props.children}</div>; } }));
-vi.mock("@/components/scenario/practice-ai-feedback-button", () => ({ PracticeAiFeedbackButton: () => <button>Legacy feedback</button> }));
+vi.mock("@/components/scenario/practice-feedback-button", () => ({ PracticeFeedbackButton: () => <button>Legacy feedback</button> }));
 vi.mock("@/components/simulator/simulator-config-persistence", () => ({ SimulatorConfigPersistence: () => <span>Free profile persistence</span>, Dvor1150ConfigPersistenceBoundary: () => <span>Free profile persistence</span> }));
 vi.mock("@/components/scenario/scenario-session-persistence", () => ({ VorScenarioSessionPersistence: () => null, DmeScenarioSessionPersistence: () => null }));
 const variants = [

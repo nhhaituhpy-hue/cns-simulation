@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { GradingResult } from "@/components/grading/grading-result";
-import { PracticeAiFeedbackButton } from "@/components/scenario/practice-ai-feedback-button";
+import { PracticeFeedbackButton } from "@/components/scenario/practice-feedback-button";
 import { usePracticeSubmission } from "@/components/scenario/attempt-feedback-client";
 import { completeExamAttemptItemAction } from "@/lib/exams/actions";
 import type { OfficialExamScenarioContext } from "@/lib/exams/client-types";
@@ -201,7 +201,7 @@ export function TerminalSession({
     return (
       <div className="mx-auto w-full max-w-[1200px] px-4 py-6 sm:px-6 lg:px-8">
         <div className="mb-4 flex justify-end">
-          <PracticeAiFeedbackButton
+          <PracticeFeedbackButton
             submission={practice}
             hideSubmit
             moduleId="ads-b"
@@ -250,7 +250,7 @@ export function TerminalSession({
         </div>
         <div className="flex flex-wrap items-center gap-3">
           {!officialExam ? (
-            <PracticeAiFeedbackButton
+            <PracticeFeedbackButton
               submission={practice}
               hideSubmit
               onRestart={retry}

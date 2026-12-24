@@ -5,7 +5,7 @@ import { getDatabasePool } from "@/lib/db";
 import { isScenarioParametersModuleId } from "@/lib/scenario-parameters";
 import { isRecord, sanitizeScenarioExamPayload } from "@/lib/scenario-exams/results";
 import { assertSafeJson } from "../scenario-authoring/forms/helpers";
-import { createPracticeSubmission, readAttemptFeedback, type FeedbackTarget, FeedbackJobError } from "./jobs";
+import { createPracticeSubmission, readAttemptFeedback, type FeedbackTarget, FeedbackError } from "./jobs";
 
 export async function attemptFeedbackResponse(request: Request) {
   const profile = await getCurrentProfile();
@@ -38,8 +38,8 @@ async function boundedJson(request: Request): Promise<Record<string, unknown> | 
   } catch { return null; } finally { reader.releaseLock(); }
 }
 function failure(error: unknown) {
-  const code = error instanceof FeedbackJobError ? error.code : "FEEDBACK_UNAVAILABLE";
-  const status = ({ INVALID_INPUT: 400, ACTOR_FORBIDDEN: 403, NOT_FOUND: 404, IDEMPOTENCY_CONFLICT: 409, PUBLICATION_CHANGED: 409, DAILY_QUOTA: 429, ACTIVE_QUOTA: 429 } as Record<string,number>)[code] ?? 503;
+  const code = error instanceof FeedbackError ? error.code : "FEEDBACK_UNAVAILABLE";
+  const status = ({ INVALID_INPUT: 400, ACTOR_FORBIDDEN: 403, NOT_FOUND: 404, IDEMPOTENCY_CONFLICT: 409, PUBLICATION_CHANGED: 409, DAILY_QUOTA: 429 } as Record<string,number>)[code] ?? 503;
   return json({ code, error: code === "PUBLICATION_CHANGED" ? "Barem đã được công bố lại. Hãy mở lượt ôn tập mới trước khi nộp; bài này không được chấm theo đáp án khác." : "Không thể xử lý yêu cầu nhận xét bài làm." }, status);
 }
 export async function practiceSubmissionResponse(request: Request) {

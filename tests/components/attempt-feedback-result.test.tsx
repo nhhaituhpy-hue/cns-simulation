@@ -1,6 +1,6 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { AttemptFeedbackCard } from "@/components/scenario/practice-ai-feedback-button";
+import { AttemptFeedbackCard } from "@/components/scenario/attempt-feedback-card";
 import type { AttemptFeedbackReport } from "@/lib/ai/feedback/attempt-feedback";
 
 const report: AttemptFeedbackReport = {
@@ -10,7 +10,13 @@ const report: AttemptFeedbackReport = {
 };
 afterEach(cleanup);
 describe("step-by-step submitted report", () => {
-  it("renders evidence-bound AI explanations without replacing the deterministic summary",()=>{
+  it("does not revive provider notices from archived deterministic reports", () => {
+    render(<AttemptFeedbackCard report={{ ...report, notice: "AI đang bận hoặc chưa phản hồi kịp." }} />);
+    expect(screen.getByText(report.summary)).toBeInTheDocument();
+    expect(screen.queryByText(/AI đang bận/)).toBeNull();
+    expect(screen.getByText(/không tự động thay đổi điểm thi chính thức/i)).toBeInTheDocument();
+  });
+  it("keeps evidence-bound explanations from historical reports separate from the deterministic summary",()=>{
     render(<AttemptFeedbackCard report={{...report,sourceMode:"ai-assisted",explanations:[{id:"step:one",stepId:"one",text:"Đối chiếu thao tác với căn cứ đã lưu.",evidenceIds:["event-1"],citationIds:[]}]}}/>);
     expect(screen.getByText("Đối chiếu thao tác với căn cứ đã lưu.")).toBeInTheDocument();
     expect(screen.getByText(report.summary)).toBeInTheDocument();

@@ -1,10 +1,10 @@
 // @vitest-environment node
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { authoringAdapterFor } from "@/lib/ai/scenario-authoring/forms/registry";
 import { DEFAULT_SCENARIOS } from "@/stores/default-scenarios";
 import { parseScenarioParameters } from "@/lib/scenario-parameters";
 
-describe("AI & deterministic attempt feedback across CNS modules", () => {
+describe("Deterministic attempt feedback across CNS modules", () => {
   it("does not ask for RF recovery after the PMDT diagnosis and exact DME card are correct", async () => {
     const { analyzeAttemptEvidence } = await import("@/lib/ai/feedback/attempt-feedback");
     const { createHpaChangeoverDme1119aScenario } = await import("@/lib/dme1119a/scenario");
@@ -194,82 +194,16 @@ describe("AI & deterministic attempt feedback across CNS modules", () => {
     expect(report.suggestedExaminerComment).toContain("Chưa đủ bằng chứng");
   });
 
-  it("accepts only allowlisted step-bound explanations without changing factual report fields", async () => {
-    const { generateAttemptAiFeedback, analyzeAttemptEvidence } = await import("@/lib/ai/feedback/attempt-feedback");
+  it("does not promote supplied explanations, model prose or a claimed score into a new report", async () => {
+    const { analyzeAttemptEvidence } = await import("@/lib/ai/feedback/attempt-feedback");
     const { fixture } = await import("./step-assessment-fixtures");
     const { definition, payload, rubric } = fixture();
-    const base = analyzeAttemptEvidence("dvor-1150a", definition, payload, rubric);
-    const callModel = vi.fn(async (prompt: Record<string, unknown>) => {
-      expect(prompt.stepAssessment).toEqual(base.stepAssessment);
-      expect(prompt.citations).toEqual(rubric.citations);
-      const allowed = prompt.allowedExplanations as Array<{ id: string }>;
-      return { explanationIds: [allowed[0].id, allowed[0].id, "invented-step"], summary: "6/6 bước; 100 điểm", correctActions: ["Đã thay card"] };
-    });
-    const result = await generateAttemptAiFeedback({ moduleId: "dvor-1150a", definition, payload, rubric, mode: "practice" }, {
-      aiEnabled: true, callModel, retrieveKnowledge: async () => ({ documents: [], available: false, notice: "No manual" }),
-    });
-    expect(callModel).toHaveBeenCalledOnce();
-    expect(result.sourceMode).toBe("ai-assisted");
-    expect(result.explanations).toHaveLength(1);
-    expect(result.explanations?.[0]).toMatchObject({ stepId: "inspect", evidenceIds: ["view:monitor-integrity"], citationIds: ["manual-check"] });
-    for (const key of ["summary", "whatToAchieve", "correctActions", "redundantOrWrongAdjustments", "nextSteps", "suggestedExaminerComment", "stepAssessment", "citations"] as const) expect(result[key]).toEqual(base[key]);
-    expect(result.references).toEqual([]);
-  });
-
-  it("rejects unsupported model claims instead of replacing deterministic findings or counts", async () => {
-    const { generateAttemptAiFeedback } = await import("@/lib/ai/feedback/attempt-feedback");
-    const adapter = authoringAdapterFor("dvor-1150a");
-    const definition = parseScenarioParameters("dvor-1150a", adapter.createDefault())!;
-    const payload = {
-      visitedViewIds: ["monitor-integrity"],
-      actionHistory: [],
-      checkpoint: {
-        config: definition.configuration,
-        configDirty: false,
-      },
-    };
-
-    const mockProvider = vi.fn(async () => ({
-      summary: "Thí sinh đã kiểm tra màn hình giám sát và giữ các thông số trong ngưỡng chuẩn.",
-      whatToAchieve: ["Đảm bảo tất cả chỉ số Monitor ở trạng thái Normal."],
-      correctActions: ["Đã mở màn hình giám sát Integrity."],
-      redundantOrWrongAdjustments: [],
-      nextSteps: ["Kiểm tra lại trạng thái Bypass trước khi kết thúc."],
-      suggestedExaminerComment: "Bài làm đạt các tiêu chí vận hành cơ bản.",
-    }));
-
-    const mockRetrieve = vi.fn(async () => ({
-      available: true,
-      notice: "reference-only",
-      documents: [
-        {
-          id: "kb:dvor-1150a:attech",
-          name: "ATTECH DVOR 1150A [operating-procedure; reference-only]",
-          sha256: "a".repeat(64),
-          segments: [{ label: "PDF page 13", text: "Kiểm tra VSWR nhỏ hơn hoặc bằng 1.25:1" }],
-        },
-      ],
-    }));
-
-    const result = await generateAttemptAiFeedback(
-      { moduleId: "dvor-1150a", definition, payload, mode: "practice" },
-      { callModel: mockProvider, retrieveKnowledge: mockRetrieve, aiEnabled: true },
-    );
-
-    const { analyzeAttemptEvidence } = await import("@/lib/ai/feedback/attempt-feedback");
-    const base = analyzeAttemptEvidence("dvor-1150a", definition, payload);
+    const result = analyzeAttemptEvidence("dvor-1150a", definition, {
+      ...payload, sourceMode: "ai-assisted", explanations: [{ text: "invented" }], summary: "6/6 bước; 100 điểm",
+    }, rubric);
+    expect(result).toEqual(analyzeAttemptEvidence("dvor-1150a", definition, payload, rubric));
     expect(result.sourceMode).toBe("deterministic-only");
-    for (const key of ["summary", "whatToAchieve", "correctActions", "redundantOrWrongAdjustments", "nextSteps", "suggestedExaminerComment", "status", "solved"] as const) {
-      expect(result[key]).toEqual(base[key]);
-    }
-    expect(result.whatToAchieve.length).toBeGreaterThan(0);
-    expect(result.references).toEqual([
-      {
-        documentName: "ATTECH DVOR 1150A [operating-procedure; reference-only]",
-        segmentLabel: "PDF page 13",
-        sha256: "a".repeat(64),
-      },
-    ]);
-    expect(mockProvider).toHaveBeenCalledTimes(1);
+    expect(result.explanations).toBeUndefined();
+    expect(result.references).toEqual([]);
   });
 });

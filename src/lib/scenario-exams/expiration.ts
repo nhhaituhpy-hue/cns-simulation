@@ -1,7 +1,7 @@
 import { freezeActivePmdtDrafts } from "./frozen-technical-summary";
 import type { Pool, PoolClient } from "pg";
 
-/** No web/auth imports: the durable worker uses the same transaction primitive. */
+/** Shared by request handlers and the periodic web sweep. */
 export interface LockedScenarioExamSession {
   id: string;
   code_id: string;
@@ -28,8 +28,7 @@ export async function lockOwnedScenarioExamSession(client: PoolClient, tokenHash
   return result.rows[0] ?? null;
 }
 
-/** Caller holds session/code locks. The item trigger inserts the frozen outbox
- * in this transaction. Never create an exercise or accept a late final payload. */
+/** Caller holds session/code locks. Never create an exercise or accept a late final payload. */
 export async function finalizeExpiredScenarioExamSession(client: PoolClient, session: LockedScenarioExamSession, actorId: string | null = null): Promise<boolean> {
   if (session.status !== "in_progress" || session.code_status !== "in_progress") return false;
   // Recheck database time after any lock wait; client clocks grant no authority.

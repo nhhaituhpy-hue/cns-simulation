@@ -5,8 +5,7 @@ import { selexScenarioTask } from "@/lib/selex-scenario-task";
 import Link from "next/link";
 import type { ScenarioParametersModuleId } from "@/lib/scenario-parameters";
 import { usePracticeSubmission } from "./attempt-feedback-client";
-import { PracticeAiFeedbackButton } from "./practice-ai-feedback-button";
-import { PracticeAiHints } from "./practice-ai-hints";
+import { PracticeFeedbackButton } from "./practice-feedback-button";
 import { PracticeGuide, PracticeGuideProvider, type PracticeGuideReader } from "./practice-guide";
 import styles from "./practice-workspace.module.css";
 
@@ -28,7 +27,7 @@ export function usePracticeLocked() { return useContext(LockedContext); }
 /** Children keep the same position when the async scenario becomes ready. */
 export function PracticeWorkspace({ enabled = true, ...props }: PracticeWorkspaceProps) {
   const active = enabled && Boolean(props.scenario);
-  const submission = usePracticeSubmission({ moduleId: props.moduleId, scenarioId: props.scenario?.id ?? "", libraryMembershipId: props.scenario?.membershipId, attemptKey: props.attemptKey, getPayload: props.getPayload, enabled: active });
+  const submission = usePracticeSubmission({ moduleId: props.moduleId, scenarioId: props.scenario?.id ?? "", libraryMembershipId: props.scenario?.membershipId, attemptKey: props.attemptKey, getPayload: props.getPayload, explicitRestart: Boolean(props.onRestart), enabled: active });
   const locked = enabled && (!active || submission.pending || Boolean(submission.submissionId));
   const rootRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -50,7 +49,7 @@ export function PracticeWorkspace({ enabled = true, ...props }: PracticeWorkspac
       scope={JSON.stringify([props.moduleId, scenario?.id, scenario?.membershipId, props.attemptKey, props.guideRunId])}>
     <div ref={rootRef} className={active ? styles.workspace : styles.inactive} data-practice-workspace={active ? props.moduleId : undefined} data-locked={locked ? "true" : undefined}
       onKeyDownCapture={event => {
-        // Native simulators listen at document level: side-panel typing and a
+        // Native simulators listen at document level: side-panel controls and a
         // submitted attempt must not trigger F5/F7/F8 outside the center.
         if (active && (locked || (event.target instanceof Element && event.target.closest("[data-practice-assistant]")))) event.stopPropagation();
       }}>
@@ -68,14 +67,13 @@ export function PracticeWorkspace({ enabled = true, ...props }: PracticeWorkspac
       </div>
       {active && scenario ? <aside aria-label="Trợ giúp và nộp bài" data-practice-assistant className={styles.assistant}>
         <PracticeGuide />
-        <div className={styles.hints}><PracticeAiHints moduleId={props.moduleId} scenarioId={scenario.id} libraryMembershipId={scenario.membershipId} attemptKey={props.attemptKey} getPayload={props.getPayload} disabled={locked} /></div>
         <div className={styles.actions}>
           {!task || props.hardware ? <>
             <button type="button" onClick={props.hardware?.onOpen} disabled={locked || !props.hardware?.available || !props.hardware.onOpen} className={styles.hardware}>Bước 2 · Xác định phần cứng</button>
             {props.hardware?.reason ? <p className={styles.help}>{props.hardware.reason}</p> : !props.hardware ? <p className={styles.help}>Kịch bản này chưa hỗ trợ bước xác định phần cứng.</p> : null}
           </> : null}
-          <p className={styles.help}>{submission.submissionId ? "Bài đã được lưu. Nhận xét tự cập nhật bên dưới." : "Nộp bài để AI diễn giải kết quả đối chiếu thao tác với barem đã công bố."}</p>
-          <PracticeAiFeedbackButton moduleId={props.moduleId} scenarioId={scenario.id} scenarioName={scenario.name} attemptKey={props.attemptKey} getPayload={props.getPayload} onRestart={props.onRestart} submission={submission} buttonClassName={styles.submit} />
+          {submission.submissionId ? <p className={styles.help}>Bài đã được lưu.</p> : null}
+          <PracticeFeedbackButton moduleId={props.moduleId} scenarioId={scenario.id} scenarioName={scenario.name} attemptKey={props.attemptKey} getPayload={props.getPayload} onRestart={props.onRestart} submission={submission} buttonClassName={styles.submit} />
         </div>
       </aside> : null}
     </div>

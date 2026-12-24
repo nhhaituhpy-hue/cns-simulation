@@ -198,6 +198,12 @@ describe.skipIf(!testUrl)("Scenario Exam actions against real PostgreSQL", () =>
     return { item, result: buildCandidateScenarioExamResult(item, { actionHistory: [], answer: { suspectedFault: "Fixture conclusion", reasoning: "Measured parameters", remediation: "Adjusted configuration" }, checkpoint: { parameter: 42 } }) };
   }
 
+  async function insertHistoricalFeedback(itemId: string) {
+    await queryDatabase(`insert into public.ai_attempt_feedback_jobs(exam_item_id,module_id,definition_json,status,feedback_json)
+      select id,module_id,definition_snapshot_json,'completed','{"summary":"Retained historical feedback"}'
+      from public.scenario_exam_session_items where id=$1`, [itemId]);
+  }
+
   it("permanently deletes only the selected exam, including issued codes, graded results and feedback", async () => {
     const siblingId = await openExam();
     const siblingCode = await issueCode(siblingId);
@@ -207,6 +213,7 @@ describe.skipIf(!testUrl)("Scenario Exam actions against real PostgreSQL", () =>
     vi.mocked(getCurrentProfile).mockResolvedValue(admin);
     const unusedCode = await issueCode(examId);
     expect((await saveScenarioExamReviewAction({ examId, codeId: code.id, itemId: item.id, score: 85, comment: "Retained until confirmed deletion" })).ok).toBe(true);
+    await insertHistoricalFeedback(item.id);
     const snapshot = await queryDatabase("select * from public.simulator_scenario_library_memberships order by id");
     expect((await queryDatabase("select 1 from public.ai_attempt_feedback_jobs where exam_item_id=$1", [item.id])).rowCount).toBe(1);
     vi.mocked(revalidatePath).mockClear();
@@ -255,49 +262,16 @@ describe.skipIf(!testUrl)("Scenario Exam actions against real PostgreSQL", () =>
     expect(revalidatePath).toHaveBeenCalledWith("/student/scenario-exams", "layout");
   });
 
-  it("cannot delete while a feedback worker still holds an unexpired lease", async () => {
-    const { claimFeedbackJob, completeFeedbackJob } = await import("@/lib/ai/feedback/jobs");
-    const { analyzeAttemptEvidence } = await import("@/lib/ai/feedback/attempt-feedback");
-    await queryDatabase("update public.ai_attempt_feedback_jobs set status='failed'");
+  it("does not treat an obsolete lease as a live worker during exam deletion", async () => {
     const { examId, session } = await enterExam();
     const { item, result } = await startWithResult(session.subjects[0].id);
     expect((await submitScenarioExamItemAction(item.id, result)).ok).toBe(true);
-    const job = await claimFeedbackJob(pool!, "deletion-lease-check");
-    expect(job).not.toBeNull();
+    await queryDatabase(`insert into public.ai_attempt_feedback_jobs(exam_item_id,module_id,definition_json,status,lease_expires_at)
+      select id,module_id,definition_snapshot_json,'running',now()+interval '1 minute'
+      from public.scenario_exam_session_items where id=$1`, [item.id]);
     vi.mocked(getCurrentProfile).mockResolvedValue(admin);
-    expect(await deleteScenarioExamAction(examId)).toMatchObject({ ok: false, message: expect.stringMatching(/AI.*thử lại/i) });
-    expect(await getScenarioExamDetail(examId)).not.toBeNull();
-    const report = analyzeAttemptEvidence(item.moduleId, job!.definition, job!.payload);
-    expect(await completeFeedbackJob(pool!, job!.id, job!.attemptToken, report)).toBe(true);
-    expect((await deleteScenarioExamAction(examId)).ok).toBe(true);
-  });
-
-  it("fences the provider request while deleting and rejects a stale worker after deletion", async () => {
-    const { claimFeedbackJob, withFeedbackProviderLease } = await import("@/lib/ai/feedback/jobs");
-    await queryDatabase("update public.ai_attempt_feedback_jobs set status='failed'");
-    const { examId, session } = await enterExam();
-    const { item, result } = await startWithResult(session.subjects[0].id);
-    expect((await submitScenarioExamItemAction(item.id, result)).ok).toBe(true);
-    const job = (await claimFeedbackJob(pool!, "provider-fence"))!;
-    vi.mocked(getCurrentProfile).mockResolvedValue(admin);
-    let release!: () => void;
-    const hold = new Promise<void>((resolve) => { release = resolve; });
-    let started!: () => void;
-    const entered = new Promise<void>((resolve) => { started = resolve; });
-    const request = vi.fn(async () => { started(); await hold; return "response"; });
-    const flight = withFeedbackProviderLease(pool!, job.id, job.attemptToken, request);
-    try {
-      await Promise.race([entered, flight.then(() => { throw new Error("provider was not called"); })]);
-      await queryDatabase("update public.ai_attempt_feedback_jobs set lease_expires_at=clock_timestamp() - interval '1 second' where id=$1", [job.id]);
-      expect(await deleteScenarioExamAction(examId)).toMatchObject({ ok: false });
-      expect(await getScenarioExamDetail(examId)).not.toBeNull();
-    } finally {
-      release();
-      await flight;
-    }
     expect(await deleteScenarioExamAction(examId)).toMatchObject({ ok: true });
-    await expect(withFeedbackProviderLease(pool!, job.id, job.attemptToken, request)).rejects.toThrow("FEEDBACK_LEASE_LOST");
-    expect(request).toHaveBeenCalledTimes(1);
+    expect((await queryDatabase("select id from public.ai_attempt_feedback_jobs where exam_item_id=$1", [item.id])).rows).toHaveLength(0);
   });
 
   it("does not partially delete when a live candidate holds the target session", async () => {
@@ -326,6 +300,7 @@ describe.skipIf(!testUrl)("Scenario Exam actions against real PostgreSQL", () =>
     const { item, result } = await startWithResult(session.subjects[0].id);
     expect((await submitScenarioExamItemAction(item.id, result)).ok).toBe(true);
     vi.mocked(getCurrentProfile).mockResolvedValue(admin);
+    await insertHistoricalFeedback(item.id);
     await queryDatabase(`create table public.test_exam_delete_restrict (
       exam_id uuid references public.scenario_exams(id) on delete restrict)`);
     await queryDatabase("insert into public.test_exam_delete_restrict values($1)", [examId]);
@@ -354,32 +329,26 @@ describe.skipIf(!testUrl)("Scenario Exam actions against real PostgreSQL", () =>
 
   it("redeems through production entrypoints and releases feedback only to the valid owner after final submission", async () => {
     const { readAttemptFeedback } = await import("@/lib/ai/feedback/jobs");
-    const { runNextFeedback } = await import("@/lib/ai/feedback/worker");
     await queryDatabase("update public.users set must_change_password=false where id in ($1,$2)", [admin.id, student.id]);
-    await queryDatabase("update public.ai_attempt_feedback_jobs set status='failed'");
     const { session, code } = await enterExam();
     expect((await queryDatabase("select redeem_user_id from public.scenario_exam_codes where id=$1", [code.id])).rows[0].redeem_user_id).toBe(student.id);
     const first = await startWithResult(session.subjects[0].id);
     const second = await startWithResult(session.subjects[1].id);
     expect((await saveScenarioExamItemAction(first.item.id, first.result)).ok).toBe(true);
     expect((await submitScenarioExamItemAction(first.item.id, first.result)).ok).toBe(true);
-    vi.stubEnv("CNS_AI_ENABLED", "false");
-    try {
-      expect(await runNextFeedback(pool!, "actual-redeem")).toBe("completed");
-      const target = { examItemId: first.item.id };
-      expect(await readAttemptFeedback(pool!, student.id, target)).toEqual({ status: "withheld" });
-      expect(await readAttemptFeedback(pool!, admin.id, target)).toMatchObject({ status: "completed" });
-      expect((await saveScenarioExamItemAction(second.item.id, second.result)).ok).toBe(true);
-      expect((await submitScenarioExamSessionAction()).ok).toBe(true);
-      expect(await readAttemptFeedback(pool!, student.id, target)).toMatchObject({ status: "completed" });
-      // Existing legitimate sessions created before the redemption fix have no
-      // code owner: use the immutable session owner, never backfill a new answer.
-      await queryDatabase("update public.scenario_exam_codes set redeem_user_id=null where id=$1", [code.id]);
-      expect(await readAttemptFeedback(pool!, student.id, target)).toMatchObject({ status: "completed" });
-      expect(await runNextFeedback(pool!, "legacy-null-owner")).toBe("completed");
-      await queryDatabase("update public.scenario_exam_codes set redeem_user_id=$2 where id=$1", [code.id, admin.id]);
-      for (const actor of [student.id, admin.id]) await expect(readAttemptFeedback(pool!, actor, target)).rejects.toMatchObject({ code: "NOT_FOUND" });
-    } finally { vi.unstubAllEnvs(); }
+    const target = { examItemId: first.item.id };
+    expect(await readAttemptFeedback(pool!, student.id, target)).toEqual({ status: "withheld" });
+    expect(await readAttemptFeedback(pool!, admin.id, target)).toMatchObject({ status: "completed" });
+    expect((await saveScenarioExamItemAction(second.item.id, second.result)).ok).toBe(true);
+    expect((await submitScenarioExamSessionAction()).ok).toBe(true);
+    expect(await readAttemptFeedback(pool!, student.id, target)).toMatchObject({ status: "completed", feedback: { sourceMode: "deterministic-only" } });
+    expect((await queryDatabase("select id from public.ai_attempt_feedback_jobs where exam_item_id=any($1::uuid[])", [[first.item.id, second.item.id]])).rows).toHaveLength(0);
+    // Existing legitimate sessions created before the redemption fix have no
+    // code owner: use the immutable session owner, never backfill a new answer.
+    await queryDatabase("update public.scenario_exam_codes set redeem_user_id=null where id=$1", [code.id]);
+    expect(await readAttemptFeedback(pool!, student.id, target)).toMatchObject({ status: "completed", feedback: { sourceMode: "deterministic-only" } });
+    await queryDatabase("update public.scenario_exam_codes set redeem_user_id=$2 where id=$1", [code.id, admin.id]);
+    for (const actor of [student.id, admin.id]) await expect(readAttemptFeedback(pool!, actor, target)).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 
   it("computes and stores technical summary from the frozen definition, ignoring a client SOLVED claim", async () => {
@@ -601,15 +570,13 @@ describe.skipIf(!testUrl)("Scenario Exam actions against real PostgreSQL", () =>
 
   it("finalizes expired sessions from the real save entrypoint, preserving saved evidence and releasing terminal feedback", async () => {
     const { readAttemptFeedback } = await import("@/lib/ai/feedback/jobs");
-    const { runNextFeedback } = await import("@/lib/ai/feedback/worker");
     await queryDatabase("update public.users set must_change_password=false where id in ($1,$2)", [admin.id, student.id]);
-    await queryDatabase("update public.ai_attempt_feedback_jobs set status='failed'");
     const { session, code } = await enterExam();
     const first = await startWithResult(session.subjects[0].id);
     expect((await saveScenarioExamItemAction(first.item.id, first.result)).ok).toBe(true);
     const saved = (await queryDatabase("select result_json from public.scenario_exam_session_items where id=$1", [first.item.id])).rows[0].result_json;
     // Advance only the test clock at the persistent scheduling boundary; all
-    // lifecycle/outbox transitions below must run through shipped entrypoints.
+    // lifecycle transitions below must run through shipped entrypoints.
     await queryDatabase("update public.scenario_exam_sessions set started_at=now()-interval '2 hours',deadline_at=now()-interval '1 hour' where id=$1", [session.id]);
     expect((await saveScenarioExamItemAction(first.item.id, { ...first.result, payload: { late: true } })).ok).toBe(false);
     const ended = await getCandidateScenarioExamSession();
@@ -618,21 +585,16 @@ describe.skipIf(!testUrl)("Scenario Exam actions against real PostgreSQL", () =>
     expect(ended?.subjects[1].sessionItemId).toBeNull();
     expect((await queryDatabase("select status,redeem_user_id from public.scenario_exam_codes where id=$1", [code.id])).rows[0]).toEqual({ status: "timed_out", redeem_user_id: student.id });
     expect((await queryDatabase("select result_json from public.scenario_exam_session_items where id=$1", [first.item.id])).rows[0].result_json).toEqual(saved);
-    const jobs = (await queryDatabase("select payload_json from public.ai_attempt_feedback_jobs where exam_item_id=$1", [first.item.id])).rows;
-    expect(jobs).toEqual([{ payload_json: saved.payload }]);
     expect((await submitScenarioExamSessionAction()).ok).toBe(false);
-    expect((await queryDatabase("select id from public.ai_attempt_feedback_jobs where exam_item_id=$1", [first.item.id])).rows).toHaveLength(1);
-    vi.stubEnv("CNS_AI_ENABLED", "false");
-    try {
-      expect(await runNextFeedback(pool!, "expiry-entrypoint")).toBe("completed");
-      for (const actor of [student.id, admin.id]) expect(await readAttemptFeedback(pool!, actor, { examItemId: first.item.id })).toMatchObject({ status: "completed" });
-    } finally { vi.unstubAllEnvs(); }
+    expect((await queryDatabase("select id from public.ai_attempt_feedback_jobs where exam_item_id=$1", [first.item.id])).rows).toHaveLength(0);
+    const { analyzeAttemptEvidence } = await import("@/lib/ai/feedback/attempt-feedback");
+    const frozen = (await queryDatabase("select * from public.scenario_exam_session_items where id=$1", [first.item.id])).rows[0];
+    const feedback = analyzeAttemptEvidence(first.item.moduleId, frozen.definition_snapshot_json, saved.payload, frozen.assessment_rubric_snapshot_json);
+    for (const actor of [student.id, admin.id]) expect(await readAttemptFeedback(pool!, actor, { examItemId: first.item.id })).toEqual({ status: "completed", feedback });
   });
 
   it("durably sweeps expired sessions without cookies, skips locked rows, and preserves partial submissions without inventing unstarted exercises", async () => {
-    const { runNextFeedback } = await import("@/lib/ai/feedback/worker");
     const { readAttemptFeedback } = await import("@/lib/ai/feedback/jobs");
-    await queryDatabase("update public.ai_attempt_feedback_jobs set status='failed'");
     const partial = await enterExam();
     const submitted = await startWithResult(partial.session.subjects[0].id);
     expect((await submitScenarioExamItemAction(submitted.item.id, submitted.result)).ok).toBe(true);
@@ -650,38 +612,35 @@ describe.skipIf(!testUrl)("Scenario Exam actions against real PostgreSQL", () =>
     for (const session of [partial.session, missing.session, empty.session]) await queryDatabase("update public.scenario_exam_sessions set started_at=now()-interval '2 hours',deadline_at=now()-interval '1 hour' where id=$1", [session.id]);
     cookieJar.clear();
     const stopped = new AbortController(); stopped.abort();
-    expect(await runNextFeedback(pool!, "already-stopped", stopped.signal)).toBe("stopped");
+    const { sweepExpiredScenarioExamSessions } = await import("@/lib/scenario-exams/expiration");
+    expect(await sweepExpiredScenarioExamSessions(pool!, 25, stopped.signal)).toBe(0);
     expect((await queryDatabase("select status from public.scenario_exam_sessions where id=$1", [missing.session.id])).rows[0].status).toBe("in_progress");
     const lock = await pool!.connect();
-    vi.stubEnv("CNS_AI_ENABLED", "false");
     try {
       await lock.query("begin");
       await lock.query("select id from public.scenario_exam_sessions where id=$1 for update", [partial.session.id]);
-      // Worker sweep is independent of browser identity and must not wait for
-      // another request holding a session lock. Do not claim the locked job.
-      await queryDatabase("update public.ai_attempt_feedback_jobs set status='failed' where exam_item_id=$1", [submitted.item.id]);
-      expect(await runNextFeedback(pool!, "durable-expiry")).toBe("completed");
+      // The sweep is independent of browser identity and must not wait for
+      // another request holding a session lock.
+      expect(await sweepExpiredScenarioExamSessions(pool!, 25)).toBe(2);
       expect((await queryDatabase("select status from public.scenario_exam_sessions where id=$1", [partial.session.id])).rows[0].status).toBe("in_progress");
       expect((await queryDatabase("select status from public.scenario_exam_sessions where id=any($1::uuid[])", [[missing.session.id, empty.session.id]])).rows).toEqual([{ status: "timed_out" }, { status: "timed_out" }]);
       expect(await readAttemptFeedback(pool!, student.id, { examItemId: noEvidence.item.id })).toMatchObject({ status: "completed", feedback: { status: "UNVERIFIED", solved: null } });
-      expect((await queryDatabase("select payload_json from public.ai_attempt_feedback_jobs where exam_item_id=$1", [noEvidence.item.id])).rows[0].payload_json).toBeNull();
+      expect((await queryDatabase("select result_json from public.scenario_exam_session_items where id=$1", [noEvidence.item.id])).rows[0].result_json).toBeNull();
       expect((await queryDatabase("select id from public.scenario_exam_session_items where session_id=$1", [empty.session.id])).rows).toHaveLength(0);
       await lock.query("rollback");
-      const { sweepExpiredScenarioExamSessions } = await import("@/lib/scenario-exams/expiration");
       expect(await sweepExpiredScenarioExamSessions(pool!, 1)).toBe(1);
       expect(await sweepExpiredScenarioExamSessions(pool!, 1)).toBe(0);
       expect((await queryDatabase("select * from public.scenario_exam_session_items where id=$1", [submitted.item.id])).rows[0]).toEqual(reviewedBefore);
       cookieJar.set("cns_scenario_exam_session", missingToken);
       const [submitRetry, swept] = await Promise.all([submitScenarioExamSessionAction(), sweepExpiredScenarioExamSessions(pool!, 1)]);
       expect(submitRetry.ok).toBe(false); expect(swept).toBe(0);
-      expect((await queryDatabase("select id from public.ai_attempt_feedback_jobs where exam_item_id=$1", [noEvidence.item.id])).rows).toHaveLength(1);
-    } finally { await lock.query("rollback"); lock.release(); vi.unstubAllEnvs(); }
+      expect((await queryDatabase("select id from public.ai_attempt_feedback_jobs where exam_item_id=$1", [noEvidence.item.id])).rows).toHaveLength(0);
+    } finally { await lock.query("rollback"); lock.release(); }
   });
 
   it("denies conflicting owners, revoked codes and changed roles on actual candidate mutation and feedback paths", async () => {
-    const { readAttemptFeedback, claimFeedbackJob } = await import("@/lib/ai/feedback/jobs");
+    const { readAttemptFeedback } = await import("@/lib/ai/feedback/jobs");
     const { sweepExpiredScenarioExamSessions } = await import("@/lib/scenario-exams/expiration");
-    await queryDatabase("update public.ai_attempt_feedback_jobs set status='failed'");
     const { session, code } = await enterExam();
     const first = await startWithResult(session.subjects[0].id);
     expect((await submitScenarioExamItemAction(first.item.id, first.result)).ok).toBe(true);
@@ -694,7 +653,6 @@ describe.skipIf(!testUrl)("Scenario Exam actions against real PostgreSQL", () =>
         expect((await startScenarioExamSubjectAction(session.subjects[1].id)).ok).toBe(false);
         expect((await submitScenarioExamSessionAction()).ok).toBe(false);
         for (const actor of [student.id, admin.id]) await expect(readAttemptFeedback(pool!, actor, { examItemId: first.item.id })).rejects.toMatchObject({ code: "NOT_FOUND" });
-        expect(await claimFeedbackJob(pool!, "invalid-owner")).toBeNull();
       } finally {
         await queryDatabase("update public.scenario_exam_codes set redeem_user_id=$2,revoked_at=null where id=$1", [code.id, student.id]);
         await queryDatabase("update public.users set role='student' where id=$1", [student.id]);
@@ -706,7 +664,7 @@ describe.skipIf(!testUrl)("Scenario Exam actions against real PostgreSQL", () =>
     expect((await queryDatabase("select status from public.scenario_exam_sessions where id=$1", [session.id])).rows[0].status).toBe("in_progress");
   });
 
-  it("rolls back expiry and outbox together on audit failure, then settles a concurrent submit/sweep exactly once", async () => {
+  it("rolls back expiry on audit failure, then settles a concurrent submit/sweep exactly once", async () => {
     const { sweepExpiredScenarioExamSessions } = await import("@/lib/scenario-exams/expiration");
     const { session } = await enterExam();
     const first = await startWithResult(session.subjects[0].id);
@@ -725,7 +683,8 @@ describe.skipIf(!testUrl)("Scenario Exam actions against real PostgreSQL", () =>
     const [submit, count] = await Promise.all([submitScenarioExamSessionAction(), sweepExpiredScenarioExamSessions(pool!, 25)]);
     expect(submit.ok).toBe(false); expect([0, 1]).toContain(count);
     expect((await queryDatabase("select status from public.scenario_exam_sessions where id=$1", [session.id])).rows[0].status).toBe("timed_out");
-    expect((await queryDatabase("select id from public.ai_attempt_feedback_jobs where exam_item_id=any($1::uuid[])", [[first.item.id, second.item.id]])).rows).toHaveLength(2);
+    expect((await queryDatabase("select id from public.ai_attempt_feedback_jobs where exam_item_id=any($1::uuid[])", [[first.item.id, second.item.id]])).rows).toHaveLength(0);
+    expect((await queryDatabase("select status from public.scenario_exam_session_items where session_id=$1", [session.id])).rows).toEqual([{ status: "timed_out" }, { status: "timed_out" }]);
     expect((await queryDatabase("select id from public.scenario_exam_audit_events where session_id=$1 and event_type='session_timed_out'", [session.id])).rows).toHaveLength(1);
   });
 

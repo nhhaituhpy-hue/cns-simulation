@@ -1,25 +1,15 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+// @vitest-environment node
+import { existsSync, readFileSync } from 'node:fs';
+import { expect, it } from 'vitest';
 
-describe("AI worker deployment artifact", () => {
-  it("keeps the web runner as the default final stage and exposes no worker HTTP ingress", () => {
-    const dockerfile = readFileSync(resolve("Dockerfile"), "utf8");
-    expect(dockerfile.trim().endsWith("FROM runner AS web")).toBe(true);
-    const worker = dockerfile.split("FROM base AS ai-worker")[1].split("FROM runner AS web")[0];
-    expect(worker).toContain('CMD ["node", "dist-ai-worker/entry.mjs"]');
-    expect(worker).toContain("USER nextjs");
-    expect(worker).not.toContain("EXPOSE");
-  });
-  it("builds the actual supervised entry and copies parser dependencies explicitly", () => {
-    const build = readFileSync(resolve("scripts/build-ai-worker.mjs"), "utf8");
-    expect(build).toContain('entryPoints: ["src/ai-worker/entry.ts"]');
-    expect(build).toContain('packages: "external"');
-    expect(build).toContain('entryPoints: ["src/ai-worker/document-child.ts"]');
-    const dockerfile = readFileSync(resolve("Dockerfile"), "utf8");
-    expect(dockerfile).toContain("npm prune --omit=dev --ignore-scripts");
-    const packageJson = JSON.parse(readFileSync(resolve("package.json"), "utf8"));
-    expect(packageJson.dependencies.unpdf).toBeTruthy();
-    expect(packageJson.dependencies.mammoth).toBeTruthy();
-  });
+it('ships the supervised web process without a worker entry, stage or service config', () => {
+  const dockerfile = readFileSync('Dockerfile', 'utf8');
+  expect(dockerfile.trim().endsWith('FROM runner AS web')).toBe(true);
+  expect(dockerfile).toContain('CMD ["node", "server.js"]');
+  expect(dockerfile).not.toMatch(/ai-worker|ai:worker/);
+  expect(Object.keys(JSON.parse(readFileSync('package.json', 'utf8')).scripts)).not.toContain('ai:worker:start');
+  expect(readFileSync('.env.example', 'utf8')).not.toContain('CNS_AI_');
+  for (const path of ['src/ai-worker/entry.ts', 'src/ai-worker/document-child.ts', 'scripts/build-ai-worker.mjs']) {
+    expect(existsSync(path)).toBe(false);
+  }
 });

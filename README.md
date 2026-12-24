@@ -2,6 +2,14 @@
 
 Ứng dụng web phục vụ xây dựng kịch bản, thực hành chẩn đoán sự cố kỹ thuật và sát hạch/đánh giá kỹ thuật viên trên các nhóm thiết bị bảo đảm hoạt động bay (CNS): **VOR**, **DME** và **ADS-B**.
 
+## Ngừng AI worker — Ôn tập và Kiểm tra
+
+- Chỉ triển khai target `web` (Node 24). Giữ `CNS_PUBLIC_ORIGIN`; không cần khóa hay endpoint AI. Tắt Auto Deploy và webhook riêng của worker, không tắt webhook web. Giữ tài liệu riêng và dữ liệu cũ ngoài image.
+- **Hướng dẫn giải** chạy cục bộ. Bỏ Hỏi AI. `GET` và `POST /api/ai/practice-hints` trả `410 AI_PRACTICE_HINTS_RETIRED` cho tab cũ, không truy vấn dữ liệu hay ghi yêu cầu.
+- **Nộp bài** lưu minh chứng bất biến theo Idempotency-Key. Các đường dẫn `/api/ai/practice-submissions` và `/api/ai/attempt-feedback` được giữ để tương thích; nhận xét kỹ thuật dựa vào bản đã nộp, không đợi hàng đợi, không đổi điểm. Không công bố lời giải trong phiên thi.
+- Web Node.js tự kiểm tra phiên quá hạn theo lô tối đa 25 sau mỗi 3 giây kể từ lần kiểm tra trước, kể cả khi thí sinh đã đóng trình duyệt. Thời hạn vẫn do PostgreSQL quyết định.
+- Triển khai có kiểm soát: sao lưu và thử phục hồi trước; đưa web không cần job lên trước rồi chạy migration `0020` để ngừng tạo job Ôn tập, thi bằng mã và thi cũ. Không chạy migration trước web cũ vì phiên bản cũ yêu cầu có job để lưu bài. Không sửa các migration đã áp dụng, kể cả `0019` riêng trên production. Nếu quay về bản web cũ, cần khôi phục trigger tương ứng trước. Kiểm tra nộp liên tiếp và tải lại với PostgreSQL cô lập.
+
 ## Dạng sóng sơ đồ khối theo báo cáo đài Cam Ranh
 
 - Ảnh cắt từ manual cũ đã được thay bằng ảnh thực tế trong mục “DẠNG SÓNG CỦA THIẾT BỊ” của báo cáo kiểm tra kỹ thuật định kỳ đài DVOR/DME/ADS-B Cam Ranh (26/09/2026):
@@ -78,7 +86,7 @@
 
 - Bật **Hướng dẫn giải** ở cột phải để xem một thao tác tiếp theo. Hệ thống đọc lại trạng thái của đúng lượt làm, tự cập nhật khi có tiến triển và thông báo **SOLVED** khi thỏa điều kiện của bài. Người học tự thao tác, xác định phần cứng (nếu có) và tự nộp bài. Làm lại hoặc đổi bài phải bật lại hướng dẫn. Không gắn hướng dẫn vào chế độ thi.
 - SELEX dựa vào màn hình đã xem, thao tác đã được chấp nhận, mục tiêu cấu hình và chẩn đoán; MOPIENS dùng trạng thái hiện hành và tiêu chí khôi phục; ADS-B theo luồng QCMS/Terminal và chuỗi thao tác của kịch bản. Không suy đoán thông số khi thiếu căn cứ. Không thay đổi cách chấm điểm hoặc xuất bản lại nguồn.
-- Không gọi AI, không tạo job, không gửi nhật ký qua mạng để chọn bước. Câu hỏi kiến thức vẫn dùng **Hỏi AI**, nhận xét bài làm vẫn chạy sau khi nộp. Worker xử lý yêu cầu bước từ phiên bản cũ bằng logic có sẵn, không gửi sang mô hình.
+- Không gọi dịch vụ bên ngoài, không tạo job, không gửi nhật ký qua mạng để chọn bước.
 
 ## Kịch bản — nguồn thông số DVOR 220 và lỗi Monitor DME 1119A
 
@@ -141,11 +149,6 @@ Trên desktop, nút **Phần mềm khai thác** hiện con trỏ bàn tay khi c�
 - Dokploy **Docker build arguments**: đặt `NEXT_PUBLIC_SENTRY_DSN` để nhúng DSN công khai vào browser; thay đổi giá trị này cần build lại. Có thể đặt cùng DSN cho hai biến. Build/run không cần các biến Sentry nếu chưa dùng dịch vụ.
 - Upload source maps chỉ bật khi có đủ `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` ở **build time**; Dockerfile nhận cả ba qua build args. Không cần đặt chúng ở runtime. Token là secret: chỉ cấp trong hệ thống build tin cậy, không đưa vào `NEXT_PUBLIC_*`, Git, log hoặc image công khai; build args có thể xuất hiện trong provenance/cache của builder. Image runner không kế thừa các build args này.
 - Kiểm tra cục bộ: `npm install`, `npm run lint`, `npm run typecheck`, `npm run test:run`, `npm run build` khi không đặt các biến Sentry. Không sửa workflow CI trong thay đổi này.
-
-## AI worker — gateway cho GPT-6.2 Sol
-
-- Worker Dokploy sử dụng `CNS_AI_BASE_URL=https://gw.cnsvn.com/v1` và `CNS_AI_MODEL=gpt-6.2-sol`. `CNS_AI_API_KEY` là key riêng của worker, không đặt ở web/Git. Các URL cũ vẫn được nhận để tương thích; fallback trong mã khi thiếu ENV không đổi.
-- Giữ kiểm tra URL chính xác, không theo redirect, yêu cầu JSON và `reasoning_effort: low`. Test bao phủ gửi đúng model/URL, chuẩn hóa một dấu `/` cuối và chặn URL giả mạo trước khi gọi mạng.
 
 ## Sơ đồ khối — đường tín hiệu và hiển thị trên màn hình nhỏ
 
@@ -272,25 +275,18 @@ Trên desktop, nút **Phần mềm khai thác** hiện con trỏ bàn tay khi c�
 - Bản standalone phải chứa native binary/libvips của Sharp (`outputFileTracingIncludes` chỉ thêm `node_modules/@img/sharp-*`). Docker runner chạy `scripts/verify-image-runtime.mjs` với quyền `nextjs` ngay khi build: phải resize thật và xuất WebP, không chỉ `require` hoặc health HTTP200.
 - Ảnh catalog dùng cùng tài sản/metadata cũ nhưng URL có `imageRuntime=1` để tránh bản PNG gốc đã bị optimizer lỗi lưu cache immutable. Không thay ảnh, crop, màu sắc hay dữ liệu thiết bị. Kiểm tra ảnh qua `/_next/image` bằng MIME, kích thước sau decode, số byte và `naturalWidth` trên trình duyệt; HTTP200 đơn lẻ không chứng minh tối ưu thành công.
 - Nút **Mở simulator** bắt đầu điều hướng ngay trong click handler, bỏ timer trang trí 1 giây; giữ trạng thái đang mở và khóa click trùng. Không sửa engine/store/chấm điểm hoặc khởi tạo dữ liệu.
-- Kiểm tra local: `npm run build` rồi `node scripts/verify-image-runtime.mjs .next/standalone`; release vẫn cần ảnh thực trên web live và kiểm tra điều hướng desktop/mobile. Không restart AI worker cho bản vá web này.
+- Kiểm tra local: `npm run build` rồi `node scripts/verify-image-runtime.mjs .next/standalone`; release vẫn cần ảnh thực trên web live và kiểm tra điều hướng desktop/mobile.
 
-## Giao diện gọn và cấu hình endpoint AI
+## Giao diện gọn
 
 - Áp dụng nguyên tắc **“Tránh các nhãn phụ và mô tả không cần thiết. Hãy để bố cục tự giải thích.”** ở trang chủ, catalog Simulator/Kịch bản/Ôn tập và trình tạo kịch bản. Bỏ nhãn `ready`, phân loại lặp, mô tả catalog và hướng dẫn hiển nhiên; dùng hành động **Mở simulator**, **Mở kịch bản**, **Vào ôn tập**. VHF/VSAT vẫn báo **Đang hoàn thiện**, không trở thành tính năng đã triển khai.
-- Giữ nhãn biểu mẫu, điều khiển/keyboard, cảnh báo/lỗi, giới hạn upload, thông báo tài liệu gửi dịch vụ AI bên ngoài, quyền truy cập và ranh giới **chưa xuất bản**. Không thay engine, store, barem, snapshot, dữ liệu hay logic chấm thi.
-- `CNS_AI_BASE_URL` chấp nhận chính xác `https://cliproxy.cnsvn.com/v1` và endpoint VN cũ; giữ mặc định cũ khi không cấu hình. Chuẩn hóa một dấu `/` cuối, dùng đúng endpoint đã chọn ở cả loader và transport. Vẫn từ chối host/port/path tùy ý, credentials/query/fragment, HTTP và redirect; không đổi API key/model. Chỉ worker gọi provider; web không cần redeploy env AI để thay endpoint worker.
-- Regression kiểm tra endpoint mới/cũ, URL không an toàn, hành vi chọn module, điều hướng/carousel, mở modal không tự tạo job, nhãn/cảnh báo bảo mật và các thao tác kịch bản. Kiểm tra phát hành dùng Node 24, toàn bộ suite với PostgreSQL 17 cô lập, lint/typecheck, build web và worker; kết quả live được xác minh riêng sau deploy.
+- Giữ nhãn biểu mẫu, điều khiển/keyboard, cảnh báo/lỗi, quyền truy cập và ranh giới **chưa xuất bản**. Không thay engine, store, barem, snapshot, dữ liệu hay logic chấm thi.
 
 ## Màn hình Ôn tập ba cột
 
-- Bài đang làm của sáu thiết bị dùng bố cục desktop **1 : 2,5 : 1**: trái mô tả đầy đủ tình huống; giữa simulator native; phải vùng gợi ý lớn, nút **Bước 2 · Xác định phần cứng** và một nút **Nộp bài ôn tập**. Mobile xếp dọc, simulator cuộn trong khung; không thu nhỏ chữ/điều khiển native.
+- Bài đang làm của sáu thiết bị dùng bố cục desktop **1 : 2,5 : 1**: trái mô tả đầy đủ tình huống; giữa simulator native; phải Hướng dẫn giải, nút **Bước 2 · Xác định phần cứng** và một nút **Nộp bài ôn tập**. Mobile xếp dọc, simulator cuộn trong khung; không thu nhỏ chữ/điều khiển native.
 - Bước 2 dùng gate/bằng chứng native của từng kịch bản. MOPIENS DVOR 220/DME 320 chưa có bước chọn phần cứng native nên nút báo rõ chưa hỗ trợ; không mô phỏng giả thay card. ADS-B mở đúng QCMS/Terminal của snapshot Ôn tập, không mở lab terminal độc lập hoặc hydrate catalog nháp. Lựa chọn phần cứng chỉ lưu vào lượt làm, không tự nộp.
-- **Nộp bài** lưu snapshot/evidence một lần rồi tự đọc nhận xét worker, không còn nút “AI nhận xét bài làm” riêng trước nộp. Khóa thao tác native khi đang nộp/đã nộp; đọc lại kết quả sau reload theo identity, scenario và membership. Có thể bắt đầu lượt mới bằng reset native. Payload và Idempotency-Key được giữ khi lỗi mạng chưa rõ; khi barem được công bố lại, lượt đang làm bị từ chối thay vì chấm nhầm đáp án mới.
-- **Tra cứu kiến thức** dùng `POST/GET /api/ai/practice-hints` cho câu hỏi riêng theo thiết bị; giữ nguyên trích dẫn và tên tài liệu, trang/mục, không chọn bước giải qua AI.
-- Câu hỏi đăng nhập huấn luyện được phân biệt với credential thật: native và tutor dùng cùng định nghĩa tài khoản mô phỏng của từng module, trả mặc định có nhãn phạm vi và lưu ý khi tài khoản runtime có thể đã đổi; ADS-B không bịa mật khẩu cố định. Nhánh server-only chỉ trích cặp training mặc định khớp chính xác trong manual đúng model; không mở quarantine generic, không gửi cặp login tới model. Chuỗi có giá trị credential thật bị loại trước POST và ở enqueue/worker. Không tự Apply, nộp bài hoặc đổi điểm.
-- Hạn mức tra cứu (3 job đang chờ, 12 yêu cầu/giờ) không áp dụng cho Hướng dẫn giải. Retry tra cứu giữ payload/key và giới hạn theo chủ sở hữu, phiên bản đã công bố.
-- Tương thích tab còn mở khi nâng cấp: UI mới yêu cầu DTO v2 qua header; tab cũ vẫn nhận answer qua định dạng gợi ý cũ. Retry cùng body/Idempotency-Key đã được phiên bản cũ nhận vẫn đọc job ban đầu, không tạo lại; thay payload/run/publication vẫn xung đột.
-- Migration additive **0018_practice_ai_hints.sql** chỉ thêm queue gợi ý; worker cần bản mã mới. Luồng thi chính thức và free simulator giữ riêng, không hiển thị tutor/submit Ôn tập.
+- **Nộp bài** lưu một lần và hiển thị nhận xét kỹ thuật. Làm lại tạo lượt mới độc lập.
 
 ## Phân loại thư viện ngay trong bảng kịch bản
 
@@ -307,20 +303,13 @@ Trên desktop, nút **Phần mềm khai thác** hiện con trỏ bàn tay khi c�
 - Ở **Kịch bản**, chọn thiết bị → **Tạo kịch bản**. Để sửa, bấm tên bài → **Sửa từng bước**; vẫn có **Sửa nhanh** và tải JSON. Lưu nguồn không tự thay đổi thư viện Ôn tập/Kiểm tra, bài thi đã cấp hay kết quả đã nộp. Bản sửa kiểm tra đúng dòng và phiên bản, không tự tạo lại bài đã bị xoá.
 - DVOR 1150, DVOR 1150A, DME 1119A, DVOR 220 và DME 320 dùng bốn bước **Đề bài → Trạng thái ban đầu → Đáp án & chấm điểm → Xem lại**. Có thể bắt đầu từ cấu hình chuẩn hoặc mẫu của đúng simulator. Trình soạn ưu tiên tham số khác cấu hình gốc, gợi ý giá trị đích ở các thiết bị hỗ trợ, kiểm tra trước khi lưu. Mốc gợi ý thuộc cấu hình mô phỏng, không thay thế tài liệu hãng. Xem trước không chứng minh đã thực hiện được mọi lời giải.
 - Ba thiết bị SELEX hỗ trợ **Chỉ PMDT** (không cần xác nhận phần cứng) và **PMDT + phần cứng** (phải chọn màn hình cần kiểm tra và vị trí lỗi trong danh mục thiết bị). Thí sinh thực hiện các yêu cầu trên PMDT rồi chọn đúng khối trên sơ đồ/tủ khi đề yêu cầu. Giám khảo đối chiếu tiêu chí bắt buộc, minh chứng và vị trí đã chọn; trạng thái khôi phục chỉ để tham khảo nếu phải thay khối. MOPIENS giữ luồng phần mềm. ADS-B có liên kết tạo/sửa vào trình soạn 5 bước với gợi ý theo cảm biến, vai trò, chuỗi thao tác và phần cứng tuỳ chọn.
-- Không sử dụng AI khi soạn. Các API `scenario-jobs` và `scenario-authoring` trước đây trả HTTP 410. Worker không nhận tác vụ tạo/phân tích kịch bản, vẫn xử lý gợi ý Ôn tập và nhận xét bài làm. Không xoá dữ liệu lịch sử. Không cần migration mới.
+- Không sử dụng AI khi soạn. Các API `scenario-jobs` và `scenario-authoring` cũ trả HTTP 410. Giữ nguyên dữ liệu lịch sử.
 - Kiểm thử: `tests/components/guided-*` kiểm tra tạo, sửa, đổi chế độ, quyền chỉnh giá trị dùng chung, lỗi phiên bản, kiểm tra và mở lại các mẫu. Các suite `tests/scenario-exams`, `tests/components/selex-practice-workspace*`, `tests/api/ai-scenario-retirement*` kiểm tra minh chứng, trình bày và đóng API cũ.
 
-### Kho tài liệu tham chiếu riêng tư cho hướng dẫn từng bước (`CNS_AI_KNOWLEDGE_DIR`)
+### Nhận xét kỹ thuật sau nộp bài
 
-- Dùng `scripts/build-device-knowledge.mjs /absolute/sources.json /absolute/new-private-directory` để trích text layer theo trang (PDF/DOCX/MD) từ các tài liệu kỹ thuật gốc kèm SHA-256 gốc, SHA-256 từng đoạn và số trang PDF. Không đóng gói các tài liệu bản quyền vào Git hoặc public assets.
-
-### AI nhận xét bài làm trong Ôn tập và Chấm bài của Giám khảo
-
-- **Ôn tập cả sáu thiết bị:** **Nộp bài** ghi một submission bất biến và outbox job nguyên tử (`POST /api/ai/practice-submissions`, `Idempotency-Key`). Worker tự nhận xét từ snapshot/rubric, UI tự hiển thị và tải lại được qua `GET /api/ai/attempt-feedback`. Thử lại lỗi mạng giữ nguyên payload/key; bắt đầu lượt mới xóa con trỏ kết quả cũ. Gợi ý tức thời `/api/ai/practice-feedback` vẫn tương thích nhưng chỉ đối chiếu tất định, không được coi là đã nộp bài hay gọi model trong web.
-- **Kỳ thi:** code-based và RPC legacy enqueue feedback cùng transaction nộp/timeout, không chặn nộp vì AI. Redeem mã ghi owner nguyên tử; phiên cũ có owner code NULL dùng owner phiên đã xác thực, không tự backfill hoặc chấp nhận owner mâu thuẫn. Đọc/sửa phiên cần đúng tài khoản và token của mã, không chọn phiên chỉ theo tài khoản. Server finalizer và worker sweep đóng phiên quá hạn nguyên tử, chỉ dùng evidence đã lưu; giữ bài đã nộp/điểm, không cấp bài giả cho môn chưa bắt đầu. Cookie token mới giữ tới deadline +24h để xem nhận xét, không kéo dài quyền sửa bài; cookie cũ đã hết hạn không tự phục hồi. Student chỉ xem chi tiết sau khi server xác nhận kết thúc toàn phiên/lượt; giám khảo được đọc bài đã nộp. Revocation/quyền hiện tại vẫn kiểm tra ở claim/heartbeat/completion/read.
 - Counts như **4/6** từ bước bắt buộc của rubric versioned và bằng chứng native có thứ tự, không do LLM đếm hay suy từ số alarm. Tách bước đúng/thiếu/sai/chưa đủ bằng chứng, điều chỉnh ngoài phạm vi và thao tác lặp. Trạng thái cuối đúng không tự chứng minh quy trình; bài lịch sử thiếu rubric/log giữ **UNVERIFIED** thay vì dựng lại đáp án từ nguồn mới.
 - Snapshot nguồn/rubric được đóng băng khi xuất bản/assignment/bắt đầu thi và khi nộp Ôn tập. Sửa nguồn chỉ làm rubric nguồn mất hiệu lực, không thay snapshot cũ. MOPIENS Apply, DVOR220 Helper Apply và DVOR1150 Apply/bypass mới lưu before/after effective, run scope và sequence; log cũ thiếu dữ liệu vẫn đọc được nhưng không coi là bằng chứng mới. Sideband tracking tự tính được đánh dấu riêng với trường người học chỉnh: giữ proof khôi phục nhưng không tự gán thay đổi suy ra thành thao tác dư của học viên.
-- AI chỉ chọn diễn giải được ràng buộc với step/evidence/citation; không thay technical status, factual arrays, counts hoặc điểm chính thức. Provider lỗi/quá hạn thì dùng báo cáo tất định. Giám khảo có thể đưa nhận xét vào ô soạn rồi tự sửa/lưu điểm; không tự ghi điểm.
 
 ## Nhật ký phiên 20/10/2026 — gia cố kỳ thi PostgreSQL
 

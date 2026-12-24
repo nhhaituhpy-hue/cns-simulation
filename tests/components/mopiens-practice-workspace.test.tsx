@@ -4,12 +4,15 @@ import { Dvor220Simulator } from "@/modules/operations/dvor-220/dvor220-simulato
 import { Dme320Simulator } from "@/modules/operations/dme-320/dme320-simulator";
 import { createDvor220Store } from "@/modules/operations/dvor-220/store/dvor220-store";
 import { createDme320Store } from "@/modules/operations/dme-320/store/dme320-store";
+import { useScenarioStore } from "@/stores/scenario-store";
 import { nativeBlueprintFixture } from "../helpers/native-blueprint";
 const route = vi.hoisted(() => ({ query: "" }));
 const scenarioId = "11111111-1111-4111-8111-111111111111";
-beforeEach(() => { route.query = `review=1&scenarioId=${scenarioId}&sessionKey=first`; });
+beforeEach(() => {
+  route.query = `review=1&scenarioId=${scenarioId}&sessionKey=first`;
+  useScenarioStore.setState({ sessionIdentity: "practice-student", sessionScope: "practice" });
+});
 vi.mock("next/navigation", () => ({ useRouter: () => ({ back: vi.fn(), forward: vi.fn(), prefetch: vi.fn(), push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }), useSearchParams: () => new URLSearchParams(route.query) }));
-vi.mock("@/components/scenario/practice-ai-hints", () => ({ PracticeAiHints: () => <section aria-label="Tra cứu kiến thức">Gợi ý</section> }));
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 describe("native MOPIENS practice workspace", () => {
   it.each(["dvor-220", "dme-320"] as const)("invalidates %s readiness for same-scenario session changes and failed or stale loads", async moduleId => {
@@ -33,7 +36,7 @@ describe("native MOPIENS practice workspace", () => {
     expect(await screen.findByRole("button", { name: /Nộp bài/ })).toBeEnabled();
     const expectInert = () => {
       expect(view.container.querySelector("[data-practice-center]")).toHaveAttribute("inert");
-      expect(screen.queryByRole("region", { name: "Tra cứu kiến thức" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Hướng dẫn giải" })).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /Nộp bài/ })).not.toBeInTheDocument();
     };
     const navigate = async (sessionKey: string) => {
@@ -54,7 +57,8 @@ describe("native MOPIENS practice workspace", () => {
     await act(async () => pending[2].resolve(response("Matching fourth session")));
     expect(screen.getByRole("region", { name: "Mô tả tình huống" })).toHaveTextContent("Matching fourth session");
     expect(view.container.querySelector("[data-practice-center]")).not.toHaveAttribute("inert");
-    expect(screen.getByRole("region", { name: "Tra cứu kiến thức" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Hướng dẫn giải" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByRole("button", { name: "Hỏi AI" })).toBeNull();
     expect(screen.getByRole("button", { name: /Nộp bài/ })).toBeEnabled();
   });
   it.each(["dvor-220", "dme-320"] as const)("places %s native simulator in three columns with one submit", async moduleId => {

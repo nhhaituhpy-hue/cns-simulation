@@ -7,7 +7,7 @@ import { PracticeWorkspace } from "@/components/scenario/practice-workspace";
 import { SimulatorConfigPersistence } from "@/components/simulator/simulator-config-persistence";
 import { SimulatorToolbarBackButton } from "@/components/simulator/simulator-toolbar-back-button";
 import { ScenarioParametersRouteLoader } from "@/components/scenario/scenario-parameters-route-loader";
-import { PracticeAiFeedbackButton } from "@/components/scenario/practice-ai-feedback-button";
+import { PracticeFeedbackButton } from "@/components/scenario/practice-feedback-button";
 import { useScenarioExamAnswer, useScenarioExamResultReader, useScenarioExamSnapshot } from "@/components/scenario-exams/scenario-exam-snapshot-context";
 import { VorScenarioSessionPersistence } from "@/components/scenario/scenario-session-persistence";
 import type { SupportedSimulatorConfigId } from "@/lib/simulator-config/types";
@@ -249,7 +249,7 @@ export function PmdtLayout({
           {canAuthorScenario ? <span className="dvor1150a-scenario-role-badge">EXAMINER</span> : null}
           {!practiceRequested ? <Dvor1150aTrainingHud examinerView={canAuthorScenario} /> : null}
           {!examSnapshot && !practiceRequested && scenario.active && scenario.definition ? (
-            <PracticeAiFeedbackButton
+            <PracticeFeedbackButton
               moduleId="dvor-1150a"
               scenarioId={scenario.definition.id}
               scenarioName={scenario.definition.name}

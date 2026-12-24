@@ -3,7 +3,6 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as workspace from "@/components/scenario/practice-workspace";
 import { useScenarioStore } from "@/stores/scenario-store";
-vi.mock("@/components/scenario/practice-ai-hints", () => ({ PracticeAiHints: () => <section aria-label="Tra cứu kiến thức">Tra cứu kiến thức</section> }));
 const report = { moduleId: "dme-320", scenarioId: "native-one", scenarioName: "Công suất TX1", status: "IN_PROGRESS", solved: false, sourceMode: "deterministic-only", summary: "Đã đối chiếu barem đã xuất bản", whatToAchieve: [], correctActions: [], redundantOrWrongAdjustments: [], nextSteps: [], suggestedExaminerComment: "", references: [], notice: "Không thay điểm thi" };
 const scenario = { id: "source-one", name: "Công suất TX1", description: "Đài DME báo công suất thấp. Hãy kiểm tra và xử lý.", difficulty: "basic" };
 const base = { moduleId: "dme-320" as const, scenario, getPayload: () => ({ simulation: { checkpoint: 1 } }) };
@@ -34,7 +33,7 @@ describe("practice three column workspace", () => {
       expect(nativeApply).not.toHaveBeenCalled();
     } finally { document.removeEventListener("keydown", nativeApply); }
   });
-  it("keeps native simulator mounted while entering practice and places one submit beside AI and hardware", async () => {
+  it("keeps native simulator mounted while entering practice and places one submit beside hardware without a tutor", async () => {
     const Workspace = workspace.PracticeWorkspace;
     let mounts = 0;
     function Native() { const [value, setValue] = useState(0); return <button onClick={() => { mounts += 1; setValue(value + 1); }}>Native operation</button>; }
@@ -45,7 +44,10 @@ describe("practice three column workspace", () => {
     expect(screen.getByRole("button", { name: "Native operation" })).toBe(native);
     expect(screen.getByRole("region", { name: "Mô tả tình huống" })).toHaveTextContent(scenario.description);
     const assistant = screen.getByRole("complementary", { name: "Trợ giúp và nộp bài" });
-    expect(within(assistant).getByRole("region", { name: "Tra cứu kiến thức" })).toBeInTheDocument();
+    expect(within(assistant).queryByRole("region", { name: "Tra cứu kiến thức" })).toBeNull();
+    expect(within(assistant).queryByRole("textbox")).toBeNull();
+    expect(within(assistant).queryByRole("button", { name: "Hỏi AI" })).toBeNull();
+    expect(assistant).not.toHaveTextContent(/\bAI\b/);
     fireEvent.click(within(assistant).getByRole("button", { name: /Bước 2.*Xác định phần cứng/ }));
     expect(onHardware).toHaveBeenCalledOnce();
     expect(screen.getAllByRole("button", { name: /Nộp bài/ })).toHaveLength(1);
@@ -64,6 +66,7 @@ describe("practice three column workspace", () => {
     expect(screen.queryByRole("button", { name: "AI nhận xét bài làm" })).not.toBeInTheDocument();
     expect(fetcher.mock.calls.filter(([url]) => String(url).includes("practice-submissions"))).toHaveLength(1);
     expect(screen.getByRole("button", { name: /Bước 2/ })).toBeDisabled();
+    expect(screen.getByRole("complementary")).not.toHaveTextContent(/\bAI\b|tự cập nhật/);
   });
 });
 
@@ -78,6 +81,7 @@ it("shows just the current local step on demand and follows real changes without
     const button = screen.getByRole("button", { name: "Hướng dẫn giải" });
     expect(getGuideStep).not.toHaveBeenCalled();
     fireEvent.click(button);
+    expect(screen.queryByRole("button", { name: "Hỏi AI" })).toBeNull();
     expect(screen.getByText("Nhấn Apply")).toBeVisible();
     step = { id: "wait", text: "Chờ số đo ổn định", solved: false };
     act(() => vi.advanceTimersByTime(700));
@@ -117,4 +121,31 @@ it("resets on publication and user changes, and hides steps in free mode and on 
   fireEvent.click(screen.getByRole("button", { name: "Nộp bài ôn tập" }));
   expect(screen.queryByText("Kiểm tra TX1")).toBeNull();
   expect(screen.queryByRole("button", { name: "Hướng dẫn giải" })).toBeNull();
+});
+
+it('keeps the saved report locked when native hydration restores the run ID after publication load', async () => {
+  const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => json({ status: 'completed', feedback: report }));
+  const saved = `cns:practice-feedback:${JSON.stringify(['workspace-student', 'dvor-1150a', scenario.id, 'publication'])}`;
+  sessionStorage.setItem(saved, 'submitted');
+  const onRestart = vi.fn();
+  const workspaceFor = (attemptKey: string, membershipId = 'publication') => (
+    <workspace.PracticeWorkspace {...base} moduleId="dvor-1150a" scenario={{ ...scenario, membershipId }} attemptKey={attemptKey} onRestart={onRestart}>
+      <button>PMDT</button>
+    </workspace.PracticeWorkspace>
+  );
+  const view = render(<workspace.PracticeWorkspace {...base} moduleId="dvor-1150a" scenario={null}><button>PMDT</button></workspace.PracticeWorkspace>);
+  view.rerender(workspaceFor('temporary'));
+  view.rerender(workspaceFor('restored'));
+  expect(sessionStorage.getItem(saved)).toBe('submitted');
+  expect(await screen.findByText(report.summary)).toBeVisible();
+  expect(screen.getByRole('button', { name: 'PMDT', hidden: true }).closest('[data-practice-center]')).toHaveAttribute('inert');
+  expect(fetcher).toHaveBeenCalledOnce();
+  view.rerender(workspaceFor('restored', 'other'));
+  expect(screen.queryByText(report.summary)).toBeNull();
+  view.rerender(workspaceFor('restored'));
+  await screen.findByText(report.summary);
+  fireEvent.click(screen.getByRole('button', { name: 'Bắt đầu lượt ôn tập mới' }));
+  expect(onRestart).toHaveBeenCalledOnce();
+  expect(sessionStorage.getItem(saved)).toBeNull();
+  expect(screen.getByRole('button', { name: 'Nộp bài ôn tập' })).toBeEnabled();
 });

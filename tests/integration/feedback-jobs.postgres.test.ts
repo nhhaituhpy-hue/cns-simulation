@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { readFile, readdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { Client, Pool } from "pg";
@@ -13,6 +13,7 @@ const testUrl = process.env.SCENARIO_EXAM_TEST_DATABASE_URL;
 describe.skipIf(!testUrl)("frozen automatic feedback in isolated PostgreSQL", () => {
   const name = `cns_feedback_test_${randomUUID().replaceAll("-", "")}`;
   let control: Client | undefined; let pool: Pool; let created = false;
+  const historical: { id: string; key: string; scenarioId: string; status: string; job: unknown }[] = [];
   beforeAll(async () => {
     const url = new URL(testUrl!);
     if (!/^(postgres|postgresql):$/.test(url.protocol) || !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) || url.pathname !== "/cns_scenario_exams_test" || url.search || url.hash) throw new Error("Explicit isolated loopback endpoint required");
@@ -21,6 +22,23 @@ describe.skipIf(!testUrl)("frozen automatic feedback in isolated PostgreSQL", ()
     await control.query(`create database "${name}"`); created = true; url.pathname = `/${name}`;
     pool = new Pool({ connectionString: url.href, max: 6 });
     for (const file of (await readdir(resolve("database/migrations"))).filter(f => /^\d+_.*\.sql$/.test(f)).sort()) {
+      if (file.startsWith("0020_")) {
+        const { definition, membership } = await published("practice", evidenceFixture().rubric);
+        for (const status of ["queued", "running", "failed", "completed"]) {
+          const key = randomUUID();
+          // Pre-cutover client without a membership pin; preserve the canonical hash.
+          const input = { moduleId: "dvor-1150a", payload: null, scenarioId: definition.id };
+          const hash = createHash("sha256").update(JSON.stringify(input)).digest("hex");
+          const { id } = (await pool.query(`insert into public.practice_submissions
+            (actor_id,module_id,scenario_id,library_membership_id,library_revision_number,definition_json,assessment_rubric_json,input_hash,idempotency_key)
+            values($1,$2,$3,$4,1,$5,$6,$7,$8) returning id`, [studentId, input.moduleId, definition.id, membership.id, definition, membership.assessment_rubric_json, hash, key])).rows[0];
+          const { rows } = await pool.query(`update public.ai_attempt_feedback_jobs set status=$2,feedback_json=$3
+            where practice_submission_id=$1 returning *`, [id, status, { sourceMode: "ai-assisted", summary: "Historical result" }]);
+          expect(rows).toHaveLength(1);
+          historical.push({ id, key, status, scenarioId: definition.id, job: rows[0] });
+        }
+        await pool.query("update public.simulator_scenario_library_memberships set archived_at=now() where id=$1", [membership.id]);
+      }
       await pool.query(await readFile(resolve("database/migrations", file), "utf8"));
       if (file.startsWith("0001_")) for (const [id, role] of [[actorId, "admin"], [studentId, "student"]]) await pool.query(`insert into public.users(id,username,email,password_hash,full_name,work_unit,role,must_change_password) values($1,$2,$3,'non-login-fixture','Test','Lab',$2,false)`, [id, role, `${role}@attech.com.vn`]);
     }
@@ -33,6 +51,54 @@ describe.skipIf(!testUrl)("frozen automatic feedback in isolated PostgreSQL", ()
     const membership = (await pool.query(`insert into public.simulator_scenario_library_memberships(module_id,scenario_parameters_id,library_kind,revision_number,scenario_id,name,description,difficulty,schema_version,definition_json,published_by,sort_order) values('dvor-1150a',$1,$2,1,$3,$4,'','basic',1,$5,$6,(select coalesce(max(sort_order),0)+1 from public.simulator_scenario_library_memberships where library_kind=$2)) returning *`, [source.id, kind, definition.id, definition.name, definition, actorId])).rows[0];
     return { definition, source, membership };
   }
+  it("replays pre-migration submissions and preserves historical reports and unfinished jobs unchanged", async () => {
+    const { createPracticeSubmission, readAttemptFeedback } = await import("@/lib/ai/feedback/jobs");
+    expect(historical).toHaveLength(4);
+    for (const { id, key, status, scenarioId, job } of historical) {
+      const input = { moduleId: "dvor-1150a" as const, scenarioId, payload: null };
+      expect(await createPracticeSubmission(pool, studentId, key, input)).toEqual({ submissionId: id });
+      await expect(createPracticeSubmission(pool, studentId, key, { ...input, payload: {} })).rejects.toMatchObject({ code: "IDEMPOTENCY_CONFLICT" });
+      const target = { practiceSubmissionId: id };
+      await expect(readAttemptFeedback(pool, actorId, target)).rejects.toMatchObject({ code: "NOT_FOUND" });
+      const result = await readAttemptFeedback(pool, studentId, target);
+      if (status === "completed") expect(result).toEqual({ status, feedback: { sourceMode: "ai-assisted", summary: "Historical result" } });
+      else expect(result).toMatchObject({ status: "completed", feedback: { sourceMode: "deterministic-only", scenarioId } });
+      expect((await pool.query("select * from public.ai_attempt_feedback_jobs where practice_submission_id=$1", [id])).rows).toEqual([job]);
+      await expect(pool.query("update public.ai_attempt_feedback_jobs set payload_json='{}' where practice_submission_id=$1", [id])).rejects.toMatchObject({ code: "23514" });
+    }
+  });
+  it("acknowledges practice HTTP retries and returns immediate technical feedback without leaking client prose", async () => {
+    const previous = globalThis.cnsSimulatorDatabasePool;
+    globalThis.cnsSimulatorDatabasePool = pool;
+    try {
+      const { POST } = await import("@/app/api/ai/practice-submissions/route");
+      const { GET } = await import("@/app/api/ai/attempt-feedback/route");
+      const { definition, membership } = await published("practice", null);
+      const key = randomUUID();
+      const origin = process.env.CNS_PUBLIC_ORIGIN || "https://labs.cnsvn.com";
+      const body = JSON.stringify({ moduleId: "dvor-1150a", scenarioId: definition.id, libraryMembershipId: membership.id,
+        payload: { visitedViewIds: ["monitor"], password: "drop", summary: "FORGED", explanations: [{ text: "FORGED" }] } });
+      const post = () => POST(new Request(`${origin}/api/ai/practice-submissions`, {
+        method: "POST", headers: { origin, "content-type": "application/json", "Idempotency-Key": key }, body,
+      }));
+      const response = await post();
+      expect(response.status).toBe(202);
+      const receipt = await response.json();
+      expect(receipt).toEqual({ submissionId: expect.any(String) });
+      expect(await (await post()).json()).toEqual(receipt);
+      const result = await GET(new Request(`${origin}/api/ai/attempt-feedback?practiceSubmissionId=${receipt.submissionId}`));
+      expect(result.status).toBe(200);
+      expect(result.headers.get("cache-control")).toBe("private, no-store");
+      const data = await result.json();
+      expect(data).toMatchObject({ status: "completed", feedback: { sourceMode: "deterministic-only", scenarioId: definition.id } });
+      expect(JSON.stringify(data)).not.toContain("FORGED");
+      const { rows } = await pool.query(`select s.payload_json,j.id from public.practice_submissions s
+        left join public.ai_attempt_feedback_jobs j on j.practice_submission_id=s.id where s.id=$1`, [receipt.submissionId]);
+      expect(rows).toHaveLength(1);
+      expect(rows[0].payload_json).not.toHaveProperty("password");
+      expect(rows[0].id).toBeNull();
+    } finally { globalThis.cnsSimulatorDatabasePool = previous; }
+  });
   it("rejects a submission from an older published membership rather than grading against a newer answer", async () => {
     const { createPracticeSubmission } = await import("@/lib/ai/feedback/jobs");
     const fixture = await published();
@@ -81,7 +147,7 @@ describe.skipIf(!testUrl)("frozen automatic feedback in isolated PostgreSQL", ()
     const assignmentId = (await pool.query("select id from public.exam_candidate_subjects where candidate_id=$1", [candidateId!])).rows[0].id;
     return { scenarioId, assignmentId, examId };
   }
-  it("legacy RPC submit enqueues frozen input once, rolls back atomically and never uses edited source", async () => {
+  it("legacy RPC submit preserves frozen input without a job, rolls back atomically and never uses edited source", async () => {
     const fixture = await legacyFixture();
     const started = (await pool.query("select public.start_exam_attempt($1,$2) result", [studentId, fixture.assignmentId])).rows[0].result;
     const item = (await pool.query("select * from public.exam_attempt_items where attempt_id=$1", [started.id])).rows[0];
@@ -90,30 +156,39 @@ describe.skipIf(!testUrl)("frozen automatic feedback in isolated PostgreSQL", ()
     const client = await pool.connect();
     try {
       await client.query("begin"); await client.query("select public.complete_exam_attempt_item($1,$2,null,$3)", [studentId, item.id, payload]);
-      expect((await client.query("select id from public.ai_attempt_feedback_jobs where legacy_attempt_item_id=$1", [item.id])).rows).toHaveLength(1);
+      expect((await client.query("select id from public.ai_attempt_feedback_jobs where legacy_attempt_item_id=$1", [item.id])).rows).toHaveLength(0);
       await client.query("rollback");
     } finally { client.release(); }
-    expect((await pool.query("select id from public.ai_attempt_feedback_jobs where legacy_attempt_item_id=$1", [item.id])).rows).toHaveLength(0);
+    expect((await pool.query("select status,result_json from public.exam_attempt_items where id=$1", [item.id])).rows[0]).toEqual({ status: item.status, result_json: item.result_json });
     for (let retry = 0; retry < 2; retry++) await pool.query("select public.complete_exam_attempt_item($1,$2,null,$3)", [studentId, item.id, payload]);
-    const jobs = (await pool.query("select * from public.ai_attempt_feedback_jobs where legacy_attempt_item_id=$1", [item.id])).rows;
-    expect(jobs).toHaveLength(1); expect(jobs[0].definition_json.prompt).toBe("Old prompt"); expect(jobs[0].assessment_rubric_json).toBeNull();
-    expect(jobs[0].payload_json).toMatchObject(payload);
+    expect((await pool.query("select * from public.ai_attempt_feedback_jobs where legacy_attempt_item_id=$1", [item.id])).rows).toHaveLength(0);
+    const saved = (await pool.query("select * from public.exam_attempt_items where id=$1", [item.id])).rows[0];
+    expect(saved.definition_snapshot_json.prompt).toBe("Old prompt");
+    expect(saved.assessment_rubric_snapshot_json).toBeNull();
+    expect(saved.result_json).toMatchObject(payload);
+    const admin = await pool.connect();
+    try {
+      await admin.query("begin");
+      await admin.query("select set_config('app.actor_user_id',$1,true)", [actorId]);
+      await expect(admin.query("update public.exam_attempt_items set result_json='{}' where id=$1", [item.id])).rejects.toMatchObject({ code: "23514" });
+    } finally { await admin.query("rollback"); admin.release(); }
   });
   it("releases legacy feedback only after full attempt and denies revoked or reassigned owners", async () => {
     const repo = await import("@/lib/ai/feedback/jobs");
-    await pool.query("update public.ai_attempt_feedback_jobs set status='failed'");
     const fixture = await legacyFixture();
     const started = (await pool.query("select public.start_exam_attempt($1,$2) result", [studentId, fixture.assignmentId])).rows[0].result;
     const item = (await pool.query("select id from public.exam_attempt_items where attempt_id=$1", [started.id])).rows[0];
     await pool.query("select public.complete_exam_attempt_item($1,$2,null,$3)", [studentId, item.id, { moduleCode: "vor", events: [], answer: {}, startedAt: "2026-01-01", submittedAt: "2026-01-01" }]);
     const target = { legacyAttemptItemId: item.id };
     expect(await repo.readAttemptFeedback(pool, studentId, target)).toEqual({ status: "withheld" });
-    const job = await repo.claimFeedbackJob(pool, "legacy"); expect(job).not.toBeNull();
-    const feedback = { summary: "Frozen legacy" } as import("@/lib/ai/feedback/attempt-feedback").AttemptFeedbackReport;
-    expect(await repo.completeFeedbackJob(pool, job!.id, job!.attemptToken, feedback)).toBe(true);
-    expect(await repo.readAttemptFeedback(pool, actorId, target)).toEqual({ status: "completed", feedback });
+    const result = await repo.readAttemptFeedback(pool, actorId, target);
+    expect(result).toMatchObject({ status: "completed", feedback: { whatToAchieve: ["Old prompt"], sourceMode: "deterministic-only" } });
     await pool.query("select public.complete_exam_attempt($1,$2)", [studentId, started.id]);
-    expect(await repo.readAttemptFeedback(pool, studentId, target)).toEqual({ status: "completed", feedback });
+    expect(await repo.readAttemptFeedback(pool, studentId, target)).toEqual(result);
+    try {
+      await pool.query("update public.users set email='reassigned@attech.com.vn' where id=$1", [studentId]);
+      for (const id of [studentId, actorId]) await expect(repo.readAttemptFeedback(pool, id, target)).rejects.toMatchObject({ code: "NOT_FOUND" });
+    } finally { await pool.query("update public.users set email='student@attech.com.vn' where id=$1", [studentId]); }
     const client = await pool.connect();
     try {
       await client.query("begin"); await client.query("select set_config('app.actor_user_id',$1,true)", [actorId]);
@@ -122,26 +197,22 @@ describe.skipIf(!testUrl)("frozen automatic feedback in isolated PostgreSQL", ()
     for (const id of [studentId, actorId]) await expect(repo.readAttemptFeedback(pool, id, target)).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
   it("processes legacy VOR/DME frozen evidence without inventing native criteria or scores", async () => {
-    const { runNextFeedback } = await import("@/lib/ai/feedback/worker");
     for (const moduleCode of ["vor", "dme"]) {
-      await pool.query("update public.ai_attempt_feedback_jobs set status='failed'");
       const fixture = await legacyFixture(moduleCode);
       const attempt = (await pool.query("select public.start_exam_attempt($1,$2) result", [studentId, fixture.assignmentId])).rows[0].result;
       const item = (await pool.query("select id from public.exam_attempt_items where attempt_id=$1", [attempt.id])).rows[0];
       await pool.query("select public.complete_exam_attempt_item($1,$2,null,$3)", [studentId, item.id, { moduleCode, events: [], answer: {}, startedAt: "2026-01-01", submittedAt: "2026-01-01" }]);
-      expect(await runNextFeedback(pool, "legacy-real-worker")).toBe("completed");
-      const job = (await pool.query("select feedback_json from public.ai_attempt_feedback_jobs where legacy_attempt_item_id=$1", [item.id])).rows[0];
-      expect(job.feedback_json).toMatchObject({ scenarioId: fixture.scenarioId, status: "UNVERIFIED", solved: null, sourceMode: "deterministic-only", references: [] });
-      expect(job.feedback_json.stepAssessment).toBeUndefined();
+      const { readAttemptFeedback } = await import("@/lib/ai/feedback/jobs");
+      const result = await readAttemptFeedback(pool, actorId, { legacyAttemptItemId: item.id });
+      expect(result).toMatchObject({ status: "completed", feedback: { scenarioId: fixture.scenarioId, status: "UNVERIFIED", solved: null, sourceMode: "deterministic-only", references: [] } });
+      expect(result.feedback?.stepAssessment).toBeUndefined();
       expect((await pool.query("select official_score from public.exam_candidate_subjects where id=$1", [fixture.assignmentId])).rows[0].official_score).toBeNull();
     }
   });
   it("freezes only a definition-matched legacy ADS-B rubric, never the latest changed answer", async () => {
-    const { runNextFeedback } = await import("@/lib/ai/feedback/worker");
     const { DEFAULT_SCENARIOS } = await import("@/stores/default-scenarios");
     const { parseAdsbScenarioDefinition } = await import("@/modules/devices/adsb/scenario-parameters");
     for (const matched of [true, false]) {
-      await pool.query("update public.ai_attempt_feedback_jobs set status='failed'");
       const fixture = await legacyFixture("ads-b");
       const existing = (await pool.query("select * from public.scenarios where id=$1", [fixture.scenarioId])).rows[0];
       // Legacy source is already locked by the applied paper: use its exact shape.
@@ -156,32 +227,27 @@ describe.skipIf(!testUrl)("frozen automatic feedback in isolated PostgreSQL", ()
       expect(item.assessment_rubric_snapshot_json).toEqual(matched ? snapshotRubric : null);
       await pool.query("update public.simulator_scenario_parameters set definition_json=$2,assessment_rubric_json=$3 where id=$1", [source.id, parseAdsbScenarioDefinition(DEFAULT_SCENARIOS[0]), { ...snapshotRubric, citations: [{ changed: true }] }]);
       await pool.query("select public.complete_exam_attempt_item($1,$2,null,$3)", [studentId, item.id, { moduleCode: "ads-b", selectedActions: [], allActions: [], diagnosedComponentIds: [], inspectedComponentIds: [] }]);
-      const job = (await pool.query("select * from public.ai_attempt_feedback_jobs where legacy_attempt_item_id=$1", [item.id])).rows[0];
-      expect(job.definition_json).toEqual(definition); expect(job.assessment_rubric_json).toEqual(matched ? snapshotRubric : null);
+      const saved = (await pool.query("select * from public.exam_attempt_items where id=$1", [item.id])).rows[0];
+      expect(saved.definition_snapshot_json).toEqual(definition);
+      expect(saved.assessment_rubric_snapshot_json).toEqual(matched ? snapshotRubric : null);
       // Missing/invalid legacy native data must fail closed, never borrow defaults.
-      expect(await runNextFeedback(pool, "adsb-frozen")).toBe("failed");
+      const { readAttemptFeedback } = await import("@/lib/ai/feedback/jobs");
+      expect(await readAttemptFeedback(pool, actorId, { legacyAttemptItemId: item.id })).toEqual({ status: "failed" });
     }
   });
   it("executes native ADS-B and code-based feedback end to end from frozen submissions without provider", async () => {
-    const { runNextFeedback } = await import("@/lib/ai/feedback/worker");
     const { readAttemptFeedback } = await import("@/lib/ai/feedback/jobs");
-    vi.stubEnv("CNS_AI_ENABLED", "false");
-    try {
-      await pool.query("update public.ai_attempt_feedback_jobs set status='failed'");
-      const fixture = await legacyFixture("ads-b", true);
-      const attempt = (await pool.query("select public.start_exam_attempt($1,$2) result", [studentId, fixture.assignmentId])).rows[0].result;
-      const item = (await pool.query("select id from public.exam_attempt_items where attempt_id=$1", [attempt.id])).rows[0];
-      await pool.query("select public.complete_exam_attempt_item($1,$2,null,$3)", [studentId, item.id, { moduleCode: "ads-b", selectedActions: [], allActions: [], diagnosedComponentIds: [], inspectedComponentIds: [] }]);
-      expect(await runNextFeedback(pool, "native-adsb")).toBe("completed");
-      expect(await readAttemptFeedback(pool, actorId, { legacyAttemptItemId: item.id })).toMatchObject({ status: "completed", feedback: { moduleId: "ads-b", scenarioId: fixture.scenarioId, sourceMode: "deterministic-only" } });
-      const evidence = evidenceFixture();
-      const code = await examFixture(evidence.rubric);
-      await pool.query("update public.scenario_exam_session_items set status='submitted',submitted_at=now(),result_json=$2 where id=$1", [code.item.id, { payload: evidence.payload }]);
-      expect(await runNextFeedback(pool, "native-code")).toBe("completed");
-      expect(await readAttemptFeedback(pool, actorId, { examItemId: code.item.id })).toMatchObject({ status: "completed", feedback: { moduleId: "dvor-1150a", scenarioId: code.definition.id, sourceMode: "deterministic-only", stepAssessment: { correct: 4, totalRequiredSteps: 6 } } });
-    } finally { vi.unstubAllEnvs(); }
+    const fixture = await legacyFixture("ads-b", true);
+    const attempt = (await pool.query("select public.start_exam_attempt($1,$2) result", [studentId, fixture.assignmentId])).rows[0].result;
+    const item = (await pool.query("select id from public.exam_attempt_items where attempt_id=$1", [attempt.id])).rows[0];
+    await pool.query("select public.complete_exam_attempt_item($1,$2,null,$3)", [studentId, item.id, { moduleCode: "ads-b", selectedActions: [], allActions: [], diagnosedComponentIds: [], inspectedComponentIds: [] }]);
+    expect(await readAttemptFeedback(pool, actorId, { legacyAttemptItemId: item.id })).toMatchObject({ status: "completed", feedback: { moduleId: "ads-b", scenarioId: fixture.scenarioId, sourceMode: "deterministic-only" } });
+    const evidence = evidenceFixture();
+    const code = await examFixture(evidence.rubric);
+    await pool.query("update public.scenario_exam_session_items set status='submitted',submitted_at=now(),result_json=$2 where id=$1", [code.item.id, { payload: evidence.payload }]);
+    expect(await readAttemptFeedback(pool, actorId, { examItemId: code.item.id })).toMatchObject({ status: "completed", feedback: { moduleId: "dvor-1150a", scenarioId: code.definition.id, sourceMode: "deterministic-only", stepAssessment: { correct: 4, totalRequiredSteps: 6 } } });
   });
-  it("freezes exam rubric at begin and enqueues in the submit transaction including timeout", async () => {
+  it("freezes exam rubric at begin without enqueue on submit or timeout", async () => {
     for (const status of ["submitted", "timed_out"]) {
       const { item, definition, membership } = await examFixture();
       expect(item.assessment_rubric_snapshot_json).toEqual(rubric);
@@ -190,34 +256,25 @@ describe.skipIf(!testUrl)("frozen automatic feedback in isolated PostgreSQL", ()
       try {
         await client.query("begin");
         await client.query("update public.scenario_exam_session_items set status=$2,submitted_at=now(),result_json=$3 where id=$1", [item.id, status, { payload: { visitedViewIds: ["monitor"] } }]);
-        expect((await client.query("select * from public.ai_attempt_feedback_jobs where exam_item_id=$1", [item.id])).rows).toHaveLength(1);
+        expect((await client.query("select * from public.ai_attempt_feedback_jobs where exam_item_id=$1", [item.id])).rows).toHaveLength(0);
         await client.query("rollback");
       } finally { client.release(); }
-      expect((await pool.query("select * from public.ai_attempt_feedback_jobs where exam_item_id=$1", [item.id])).rows).toHaveLength(0);
+      expect((await pool.query("select status,result_json from public.scenario_exam_session_items where id=$1", [item.id])).rows[0]).toEqual({ status: item.status, result_json: item.result_json });
       await pool.query("update public.scenario_exam_session_items set status=$2,submitted_at=now() where id=$1", [item.id, status]);
       await pool.query("update public.scenario_exam_session_items set status=$2 where id=$1", [item.id, status]);
-      const jobs = (await pool.query("select * from public.ai_attempt_feedback_jobs where exam_item_id=$1", [item.id])).rows;
-      expect(jobs).toHaveLength(1); expect(jobs[0].definition_json).toEqual(definition); expect(jobs[0].assessment_rubric_json).toEqual(rubric);
+      expect((await pool.query("select * from public.ai_attempt_feedback_jobs where exam_item_id=$1", [item.id])).rows).toHaveLength(0);
+      const saved = (await pool.query("select * from public.scenario_exam_session_items where id=$1", [item.id])).rows[0];
+      expect(saved.definition_snapshot_json).toEqual(definition);
+      expect(saved.assessment_rubric_snapshot_json).toEqual(rubric);
       await expect(pool.query("update public.scenario_exam_session_items set result_json='{}' where id=$1", [item.id])).rejects.toMatchObject({ code: "23514" });
     }
-  });
-  it("terminal submit retries do not contend with an already leased outbox job", async () => {
-    const { item } = await examFixture();
-    await pool.query("update public.scenario_exam_session_items set status='submitted',submitted_at=now() where id=$1", [item.id]);
-    const owner = await pool.connect(), retry = await pool.connect();
-    try {
-      await owner.query("begin"); await owner.query("select id from public.ai_attempt_feedback_jobs where exam_item_id=$1 for update", [item.id]);
-      await retry.query("begin"); await retry.query("set local lock_timeout='400ms'");
-      await retry.query("update public.scenario_exam_session_items set status='submitted' where id=$1", [item.id]);
-      await retry.query("commit");
-    } finally { await retry.query("rollback"); await owner.query("rollback"); retry.release(); owner.release(); }
-    expect((await pool.query("select id from public.ai_attempt_feedback_jobs where exam_item_id=$1", [item.id])).rows).toHaveLength(1);
   });
   it("authorizes reads against current ownership and withholds answers until the whole session ends", async () => {
     const repo = await import("@/lib/ai/feedback/jobs");
     const { item, session, code } = await examFixture();
     await pool.query("update public.scenario_exam_session_items set status='submitted',submitted_at=now() where id=$1", [item.id]);
-    await pool.query("update public.ai_attempt_feedback_jobs set status='completed',feedback_json=$2 where exam_item_id=$1", [item.id, { summary: "SECRET ANSWER" }]);
+    await pool.query(`insert into public.ai_attempt_feedback_jobs(exam_item_id,module_id,definition_json,status,feedback_json)
+      select id,module_id,definition_snapshot_json,'completed',$2 from public.scenario_exam_session_items where id=$1`, [item.id, { summary: "SECRET ANSWER" }]);
     const target = { examItemId: item.id };
     expect(await repo.readAttemptFeedback(pool, studentId, target)).toEqual({ status: "withheld" });
     expect(await repo.readAttemptFeedback(pool, actorId, target)).toEqual({ status: "completed", feedback: { summary: "SECRET ANSWER" } });
@@ -227,120 +284,65 @@ describe.skipIf(!testUrl)("frozen automatic feedback in isolated PostgreSQL", ()
     await pool.query("update public.scenario_exam_codes set status='revoked' where id=$1", [code.id]);
     for (const id of [studentId, actorId]) await expect(repo.readAttemptFeedback(pool, id, target)).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
-  it("denies revoked sessions at claim, heartbeat and late completion", async () => {
-    const repo = await import("@/lib/ai/feedback/jobs");
-    const feedback = { summary: "must not publish" } as import("@/lib/ai/feedback/attempt-feedback").AttemptFeedbackReport;
-    for (const phase of ["claim", "heartbeat", "complete"] as const) {
-      await pool.query("update public.ai_attempt_feedback_jobs set status='failed'");
-      const { item, code } = await examFixture();
-      await pool.query("update public.scenario_exam_session_items set status='submitted',submitted_at=now() where id=$1", [item.id]);
-      const job = phase === "claim" ? null : await repo.claimFeedbackJob(pool, "revocation-test");
-      await pool.query("update public.scenario_exam_codes set revoked_at=now() where id=$1", [code.id]);
-      if (phase === "claim") expect(await repo.claimFeedbackJob(pool, "revocation-test")).toBeNull();
-      else if (phase === "heartbeat") expect(await repo.heartbeatFeedbackJob(pool, job!.id, job!.attemptToken)).toBe(false);
-      else expect(await repo.completeFeedbackJob(pool, job!.id, job!.attemptToken, feedback)).toBe(false);
-      expect((await pool.query("select status,feedback_json from public.ai_attempt_feedback_jobs where exam_item_id=$1", [item.id])).rows[0]).toEqual({ status: "failed", feedback_json: null });
-    }
-  });
-  it("rechecks active actors and changed student roles before publishing a result", async () => {
-    const repo = await import("@/lib/ai/feedback/jobs");
-    const report = { summary: "must stay private" } as import("@/lib/ai/feedback/attempt-feedback").AttemptFeedbackReport;
-    for (const phase of ["claim", "heartbeat", "complete"] as const) {
-      await pool.query("update public.ai_attempt_feedback_jobs set status='failed'");
-      const { definition } = await published();
-      await repo.createPracticeSubmission(pool, studentId, randomUUID(), { moduleId: "dvor-1150a", scenarioId: definition.id, payload: {} });
-      const job = phase === "claim" ? null : await repo.claimFeedbackJob(pool, "active-actor");
+  it("requires the current active practice owner even for a retry", async () => {
+    const { createPracticeSubmission, readAttemptFeedback } = await import("@/lib/ai/feedback/jobs");
+    const { definition } = await published();
+    const key = randomUUID();
+    const submit = () => createPracticeSubmission(pool, studentId, key, { moduleId: "dvor-1150a", scenarioId: definition.id, payload: {} });
+    const { submissionId } = await submit();
+    const target = { practiceSubmissionId: submissionId };
+    await expect(readAttemptFeedback(pool, actorId, target)).rejects.toMatchObject({ code: "NOT_FOUND" });
+    for (const [active, reset] of [[false, false], [true, true]]) {
       try {
-        await pool.query("update public.users set is_active=false where id=$1", [studentId]);
-        if (phase === "claim") expect(await repo.claimFeedbackJob(pool, "active-actor")).toBeNull();
-        else if (phase === "heartbeat") expect(await repo.heartbeatFeedbackJob(pool, job!.id, job!.attemptToken)).toBe(false);
-        else expect(await repo.completeFeedbackJob(pool, job!.id, job!.attemptToken, report)).toBe(false);
-      } finally { await pool.query("update public.users set is_active=true where id=$1", [studentId]); }
+        await pool.query("update public.users set is_active=$2,must_change_password=$3 where id=$1", [studentId, active, reset]);
+        await expect(readAttemptFeedback(pool, studentId, target)).rejects.toMatchObject({ code: "ACTOR_FORBIDDEN" });
+        await expect(submit()).rejects.toMatchObject({ code: "ACTOR_FORBIDDEN" });
+      } finally { await pool.query("update public.users set is_active=true,must_change_password=false where id=$1", [studentId]); }
     }
-    const { item, session, code } = await examFixture();
-    await pool.query("update public.scenario_exam_session_items set status='submitted',submitted_at=now() where id=$1", [item.id]);
-    const job = await repo.claimFeedbackJob(pool, "role-change");
-    expect(await repo.completeFeedbackJob(pool, job!.id, job!.attemptToken, report)).toBe(true);
-    await pool.query("update public.scenario_exam_sessions set status='submitted',submitted_at=now(),terminal_reason='submitted' where id=$1", [session.id]);
-    await pool.query("update public.scenario_exam_codes set status='submitted' where id=$1", [code.id]);
-    try {
-      await pool.query("update public.users set role='teacher' where id=$1", [studentId]);
-      for (const actor of [studentId, actorId]) await expect(repo.readAttemptFeedback(pool, actor, { examItemId: item.id })).rejects.toMatchObject({ code: "NOT_FOUND" });
-    } finally { await pool.query("update public.users set role='student' where id=$1", [studentId]); }
   });
-  it("limits new practice jobs atomically but permits exact retries at quota", async () => {
-    const repo = await import("@/lib/ai/feedback/jobs");
+  it("accepts consecutive submissions without jobs, serializes the daily quota and permits exact retries", async () => {
+    const { createPracticeSubmission } = await import("@/lib/ai/feedback/jobs");
     const user = randomUUID();
     await pool.query(`insert into public.users(id,username,email,password_hash,full_name,work_unit,role,must_change_password) values($1,$2,$3,'non-login-fixture','Quota','Lab','student',false)`, [user, user, `${user}@attech.com.vn`]);
     const { definition } = await published();
     const input = { moduleId: "dvor-1150a" as const, scenarioId: definition.id, payload: {} };
-    const key = randomUUID(); const first = await repo.createPracticeSubmission(pool, user, key, input);
-    const concurrent = await Promise.allSettled([repo.createPracticeSubmission(pool, user, randomUUID(), input), repo.createPracticeSubmission(pool, user, randomUUID(), input)]);
-    expect(concurrent.filter(r => r.status === "fulfilled")).toHaveLength(1);
-    expect(concurrent.filter(r => r.status === "rejected")).toMatchObject([{ reason: { code: "ACTIVE_QUOTA" } }]);
-    expect(await repo.createPracticeSubmission(pool, user, key, input)).toEqual(first);
-    for (let count = 2; count < 50; count++) {
-      await pool.query("update public.ai_attempt_feedback_jobs set status='failed' where practice_submission_id in (select id from public.practice_submissions where actor_id=$1)", [user]);
-      await repo.createPracticeSubmission(pool, user, randomUUID(), input);
-    }
-    await expect(repo.createPracticeSubmission(pool, user, randomUUID(), input)).rejects.toMatchObject({ code: "DAILY_QUOTA" });
-    expect((await repo.createPracticeSubmission(pool, user, key, input)).submissionId).toBe(first.submissionId);
-  });
-  it("claims once across concurrent workers and terminates crashed jobs at the retry budget", async () => {
-    const repo = await import("@/lib/ai/feedback/jobs");
-    await pool.query("update public.ai_attempt_feedback_jobs set status='failed'");
-    const { definition } = await published();
-    const created = await repo.createPracticeSubmission(pool, studentId, randomUUID(), { moduleId: "dvor-1150a", scenarioId: definition.id, payload: { visitedViewIds: ["monitor"] } });
-    const results = await Promise.all([repo.claimFeedbackJob(pool, "concurrent-a"), repo.claimFeedbackJob(pool, "concurrent-b")]);
-    expect(results.filter(Boolean)).toHaveLength(1); expect(results.find(Boolean)!.id).toBe(created.jobId);
-    const before = (await pool.query("select definition_json,assessment_rubric_json,payload_json,snapshot_hash from public.ai_attempt_feedback_jobs where id=$1", [created.jobId])).rows[0];
-    await expect(pool.query("update public.ai_attempt_feedback_jobs set payload_json='{}' where id=$1", [created.jobId])).rejects.toMatchObject({ code: "23514" });
-    await expect(pool.query("update public.practice_submissions set payload_json='{}' where id=$1", [created.submissionId])).rejects.toMatchObject({ code: "23514" });
-    for (let attempt = 2; attempt <= 3; attempt++) {
-      await pool.query("update public.ai_attempt_feedback_jobs set lease_expires_at=now()-interval '1 second' where id=$1", [created.jobId]);
-      expect((await repo.claimFeedbackJob(pool, "crash-recovery"))!.attempts).toBe(attempt);
-    }
-    await pool.query("update public.ai_attempt_feedback_jobs set lease_expires_at=now()-interval '1 second' where id=$1", [created.jobId]);
-    expect(await repo.claimFeedbackJob(pool, "exhausted")).toBeNull();
-    expect((await pool.query("select status,error_code from public.ai_attempt_feedback_jobs where id=$1", [created.jobId])).rows[0]).toEqual({ status: "failed", error_code: "ATTEMPTS_EXHAUSTED" });
-    expect((await pool.query("select definition_json,assessment_rubric_json,payload_json,snapshot_hash from public.ai_attempt_feedback_jobs where id=$1", [created.jobId])).rows[0]).toEqual(before);
-  });
-  it("fences expired workers, retries boundedly and never changes official scores", async () => {
-    const repo = await import("@/lib/ai/feedback/jobs");
-    await pool.query("update public.ai_attempt_feedback_jobs set status='failed'");
-    const { definition } = await published();
-    const created = await repo.createPracticeSubmission(pool, studentId, randomUUID(), { moduleId: "dvor-1150a", scenarioId: definition.id, payload: {} });
-    const first = (await repo.claimFeedbackJob(pool, "first"))!;
-    expect(first.id).toBe(created.jobId); expect(await repo.heartbeatFeedbackJob(pool, first.id, first.attemptToken)).toBe(true);
-    await pool.query("update public.ai_attempt_feedback_jobs set lease_expires_at=now()-interval '1 second' where id=$1", [first.id]);
-    const second = (await repo.claimFeedbackJob(pool, "second"))!;
-    expect(second.attemptToken).not.toBe(first.attemptToken);
-    const feedback = { summary: "safe" } as import("@/lib/ai/feedback/attempt-feedback").AttemptFeedbackReport;
-    expect(await repo.completeFeedbackJob(pool, first.id, first.attemptToken, feedback)).toBe(false);
-    expect(await repo.heartbeatFeedbackJob(pool, first.id, first.attemptToken)).toBe(false);
-    expect(await repo.failFeedbackJob(pool, first.id, first.attemptToken)).toBe(false);
-    expect(await repo.failFeedbackJob(pool, second.id, second.attemptToken)).toBe(true);
-    await pool.query("update public.ai_attempt_feedback_jobs set available_at=now() where id=$1", [first.id]);
-    const last = (await repo.claimFeedbackJob(pool, "third"))!; expect(last.attempts).toBe(3);
-    expect(await repo.completeFeedbackJob(pool, last.id, last.attemptToken, feedback)).toBe(true);
-    expect(await repo.readAttemptFeedback(pool, studentId, { practiceSubmissionId: created.submissionId })).toEqual({ status: "completed", feedback });
-    expect((await pool.query("select count(*)::int n from public.scenario_exam_session_items where examiner_score is not null")).rows[0].n).toBe(0);
-  });
-  it("atomically stores practice evidence and one outbox job for concurrent exact retries", async () => {
-    const repo = await import("@/lib/ai/feedback/jobs");
-    const { definition, membership, source } = await published();
-    const input = { moduleId: "dvor-1150a" as const, scenarioId: definition.id, payload: { visitedViewIds: ["monitor"] } };
+    const submit = (key = randomUUID()) => createPracticeSubmission(pool, user, key, input);
     const key = randomUUID();
-    const [first, retry] = await Promise.all([repo.createPracticeSubmission(pool, studentId, key, input), repo.createPracticeSubmission(pool, studentId, key, input)]);
-    expect(retry).toEqual(first); expect(first.status).toBe("queued");
-    const job = (await pool.query("select * from public.ai_attempt_feedback_jobs where practice_submission_id=$1", [first.submissionId])).rows;
-    expect(job).toHaveLength(1); expect(job[0].assessment_rubric_json).toEqual(rubric);
-    expect(job[0].definition_json).toEqual(definition); expect(job[0].payload_json).toEqual(input.payload);
-    await pool.query("update public.simulator_scenario_parameters set definition_json=$2 where id=$1", [source.id, { ...definition, description: "later" }]);
-    expect((await pool.query("select definition_json from public.ai_attempt_feedback_jobs where id=$1", [first.jobId])).rows[0].definition_json).toEqual(definition);
-    await expect(repo.createPracticeSubmission(pool, studentId, key, { ...input, payload: { altered: true } })).rejects.toMatchObject({ code: "IDEMPOTENCY_CONFLICT" });
+    const first = await submit(key);
+    for (let count = 1; count < 49; count++) await submit();
+    const concurrent = await Promise.allSettled([submit(), submit()]);
+    expect(concurrent.filter(r => r.status === "fulfilled")).toHaveLength(1);
+    expect(concurrent.filter(r => r.status === "rejected")).toMatchObject([{ reason: { code: "DAILY_QUOTA" } }]);
+    expect(await submit(key)).toEqual(first);
+    expect((await pool.query(`select count(*)::int submissions, count(j.id)::int jobs from public.practice_submissions s
+      left join public.ai_attempt_feedback_jobs j on j.practice_submission_id=s.id where s.actor_id=$1`, [user])).rows[0]).toEqual({ submissions: 50, jobs: 0 });
+  });
+  it("stores one immutable practice snapshot for concurrent exact retries and reads it after archival", async () => {
+    const { createPracticeSubmission, readAttemptFeedback } = await import("@/lib/ai/feedback/jobs");
+    const evidence = evidenceFixture();
+    const { definition, membership, source } = await published("practice", evidence.rubric);
+    const input = { moduleId: "dvor-1150a" as const, scenarioId: definition.id, libraryMembershipId: membership.id, payload: evidence.payload };
+    const key = randomUUID();
+    const submit = () => createPracticeSubmission(pool, studentId, key, input);
+    const [first, retry] = await Promise.all([submit(), submit()]);
+    expect(retry).toEqual(first);
+    expect(first).toEqual({ submissionId: expect.any(String) });
+    const saved = (await pool.query("select * from public.practice_submissions where idempotency_key=$1", [key])).rows;
+    expect(saved).toHaveLength(1);
+    expect(saved[0].assessment_rubric_json).toEqual(evidence.rubric);
+    expect(saved[0].definition_json).toEqual(definition);
+    await expect(pool.query("update public.practice_submissions set payload_json='{}' where id=$1", [first.submissionId])).rejects.toMatchObject({ code: "23514" });
+    await pool.query("update public.simulator_scenario_parameters set definition_json=$2 where id=$1", [source.id, { ...definition, name: "later" }]);
     await pool.query("update public.simulator_scenario_library_memberships set archived_at=now() where id=$1", [membership.id]);
-    await expect(repo.createPracticeSubmission(pool, studentId, randomUUID(), input)).rejects.toMatchObject({ code: "NOT_FOUND" });
+    expect(await submit()).toEqual(first);
+    await expect(createPracticeSubmission(pool, studentId, key, { ...input, payload: { altered: true } })).rejects.toMatchObject({ code: "IDEMPOTENCY_CONFLICT" });
+    await expect(createPracticeSubmission(pool, studentId, randomUUID(), input)).rejects.toMatchObject({ code: "NOT_FOUND" });
+    const read = () => readAttemptFeedback(pool, studentId, { practiceSubmissionId: first.submissionId });
+    const result = await read();
+    expect(result).toMatchObject({ status: "completed", feedback: { scenarioName: definition.name, sourceMode: "deterministic-only", stepAssessment: { correct: 4, totalRequiredSteps: 6 } } });
+    expect(result.feedback?.explanations).toBeUndefined();
+    expect(await read()).toEqual(result);
+    expect((await pool.query("select id from public.ai_attempt_feedback_jobs where practice_submission_id=$1", [first.submissionId])).rows).toHaveLength(0);
   });
   it("the shipped publication route versions definitions and freezes assignment rubric across republish", async () => {
     const previous = globalThis.cnsSimulatorDatabasePool; globalThis.cnsSimulatorDatabasePool = pool;

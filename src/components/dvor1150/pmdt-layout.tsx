@@ -18,7 +18,7 @@ import type { Dvor1150PmdtMode } from "@/lib/dvor1150";
 import { Dvor1150ConfigPersistenceBoundary } from "@/components/simulator/simulator-config-persistence";
 import { SimulatorToolbarBackButton } from "@/components/simulator/simulator-toolbar-back-button";
 import { ScenarioParametersRouteLoader } from "@/components/scenario/scenario-parameters-route-loader";
-import { PracticeAiFeedbackButton } from "@/components/scenario/practice-ai-feedback-button";
+import { PracticeFeedbackButton } from "@/components/scenario/practice-feedback-button";
 import { Dvor1150HardwareStage } from "./dvor1150-hardware-stage";
 import { evaluateDvor1150Scenario } from "@/lib/dvor1150";
 import { useScenarioExamResultReader, useScenarioExamSnapshot } from "@/components/scenario-exams/scenario-exam-snapshot-context";
@@ -165,7 +165,7 @@ export function Dvor1150PmdtLayout({
         {canAuthorScenario ? <span className="dvor1150-scenario-role-badge">EXAMINER</span> : null}
         {!practiceRequested ? <Dvor1150TrainingHud examinerView={canAuthorScenario} /> : null}
         {!examSnapshot && !practiceRequested && scenario.active && scenario.definition ? (
-          <PracticeAiFeedbackButton
+          <PracticeFeedbackButton
             moduleId="dvor-1150"
             scenarioId={scenario.definition.id}
             scenarioName={scenario.definition.name}

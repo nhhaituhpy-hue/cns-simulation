@@ -5,7 +5,7 @@ import { getDatabasePool, queryDatabase } from "@/lib/db";
 import { isRecord, sanitizeScenarioExamPayload } from "@/lib/scenario-exams/results";
 import { isScenarioParametersModuleId } from "@/lib/scenario-parameters";
 import { assertSafeJson } from "../scenario-authoring/forms/helpers";
-import { FeedbackJobError, readAttemptFeedback } from "./jobs";
+import { FeedbackError, readAttemptFeedback } from "./jobs";
 import { analyzeAttemptEvidence } from "./attempt-feedback";
 import type { ScenarioRubric } from "../scenario-blueprint/types";
 
@@ -39,7 +39,7 @@ export async function practiceFeedbackResponse(request: Request) {
   const body=await readBoundedJson(request,500_000);
   if(!body||Object.keys(body).some(k=>!["moduleId","scenarioId","payload"].includes(k))||typeof body.moduleId!=="string"||!isScenarioParametersModuleId(body.moduleId)||typeof body.scenarioId!=="string"||!body.scenarioId||body.scenarioId.length>200||(body.payload!==null&&!isRecord(body.payload)))return json({code:"INVALID_INPUT"},400);
   try{
-    // On-demand hints are not submissions, and cannot consume a provider call.
+    // Compatibility endpoint: analyze published practice without creating a submission.
     // Resolve only published practice; no fallback to exam or mutable sources.
     const result=await queryDatabase<{definition_json:unknown;assessment_rubric_json:ScenarioRubric|null}>(`select m.definition_json,m.assessment_rubric_json
       from public.simulator_scenario_library_memberships m join public.users u on u.id=$3
@@ -67,7 +67,7 @@ export async function examReviewFeedbackResponse(request: Request) {
     if (!result.rows[0]) return json({ code: "NOT_FOUND" }, 404);
     return json(await readAttemptFeedback(getDatabasePool(), profile.id, { examItemId: body.itemId as string }));
   } catch (error) {
-    const code = error instanceof FeedbackJobError ? error.code : "FEEDBACK_UNAVAILABLE";
+    const code = error instanceof FeedbackError ? error.code : "FEEDBACK_UNAVAILABLE";
     return json({ code, error: "Không thể đọc nhận xét bài làm." }, code === "NOT_FOUND" ? 404 : code === "ACTOR_FORBIDDEN" ? 403 : 503);
   }
 }

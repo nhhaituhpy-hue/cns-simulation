@@ -10,6 +10,7 @@ export interface PracticeSubmissionInput {
   scenarioId: string;
   attemptKey?: string | number | null;
   enabled?: boolean;
+  explicitRestart?: boolean;
   getPayload: () => Record<string, unknown> | null;
   libraryMembershipId?: string;
 }
@@ -18,7 +19,7 @@ function readPointer(key: string | null) {
   try { return key ? sessionStorage.getItem(key) : null; } catch { return null; }
 }
 
-export function usePracticeSubmission({ moduleId, scenarioId, getPayload, attemptKey, libraryMembershipId, enabled = true }: PracticeSubmissionInput) {
+export function usePracticeSubmission({ moduleId, scenarioId, getPayload, attemptKey, libraryMembershipId, explicitRestart = false, enabled = true }: PracticeSubmissionInput) {
   // AppShell's ScenarioSessionBoundary binds this to the server AuthProfile for
   // every module, and gates children synchronously on logout / identity changes.
   const owner = useScenarioStore((state) => state.sessionIdentity);
@@ -30,7 +31,12 @@ export function usePracticeSubmission({ moduleId, scenarioId, getPayload, attemp
   const [state, setState] = useState(() => ({ scope, attemptKey, submissionId: readPointer(storageKey), pending: false, error: null as string | null }));
   const flight = useRef<{ controller: AbortController; scope: string } | null>(null);
   const frozen = useRef<{ key: string; body: string } | null>(null);
-  const current = state.scope === scope && state.attemptKey === attemptKey;
+  // Restoring native evidence can replace a provisional run ID on page load.
+  // A locked workspace keeps its saved report until an explicit successful reset;
+  // unstored attempts and pending requests are still fenced by the native run.
+  const current = state.scope === scope && (
+    state.attemptKey === attemptKey || (explicitRestart && Boolean(state.submissionId))
+  );
 
   useEffect(() => {
     if (current) return;

@@ -11,13 +11,13 @@ vi.mock("@/lib/scenario-exams/actions", () => ({
   saveScenarioExamReviewAction: vi.fn(async () => ({ ok: true, message: "Đã lưu điểm." })),
 }));
 
-describe("Practice & examiner AI feedback UI", () => {
+describe("Practice & examiner technical feedback UI", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
   });
 
   it("submits once then automatically displays the saved rubric assessment inline", async () => {
-    const { PracticeAiFeedbackButton } = await import("@/components/scenario/practice-ai-feedback-button");
+    const { PracticeFeedbackButton } = await import("@/components/scenario/practice-feedback-button");
     const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response(JSON.stringify({ submissionId: "practice-test" }))).mockResolvedValueOnce(
       new Response(
         JSON.stringify({
@@ -27,7 +27,7 @@ describe("Practice & examiner AI feedback UI", () => {
             scenarioName: "Suy giảm công suất TX1",
             status: "IN_PROGRESS",
             solved: false,
-            sourceMode: "ai-assisted",
+            sourceMode: "deterministic-only",
             summary: "Bạn đã kiểm tra đúng màn hình giám sát nhưng chưa nhấn F7 Apply.",
             whatToAchieve: ["[Cần đạt] Integral Monitor ở trạng thái Normal"],
             correctActions: ["Đã mở màn hình Monitors >> Data >> Integrity"],
@@ -49,7 +49,7 @@ describe("Practice & examiner AI feedback UI", () => {
     );
 
     render(
-      <PracticeAiFeedbackButton
+      <PracticeFeedbackButton
         moduleId="dvor-1150a"
         scenarioId="s-dvor-1"
         scenarioName="Suy giảm công suất TX1"
@@ -85,7 +85,7 @@ describe("Practice & examiner AI feedback UI", () => {
             scenarioName: "Suy giảm công suất TX1",
             status: "SOLVED",
             solved: true,
-            sourceMode: "ai-assisted",
+            sourceMode: "deterministic-only",
             summary: "Thí sinh xử lý đúng nguyên nhân gốc.",
             whatToAchieve: ["[Đã đạt] Integral Monitor Normal"],
             correctActions: ["Bật Monitor Bypass và khôi phục công suất TX1"],

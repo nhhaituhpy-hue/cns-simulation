@@ -19,9 +19,7 @@
     "test:run": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
-    "check": "npm run lint && npm run typecheck && npm run test:run && npm run build",
-    "ai:worker:build": "node scripts/build-ai-worker.mjs",
-    "ai:worker:start": "node dist-ai-worker/entry.mjs"
+    "check": "npm run lint && npm run typecheck && npm run test:run && npm run build"
   },
   "dependencies": {
     "@next/env": "^16.4.6",

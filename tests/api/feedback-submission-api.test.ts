@@ -5,7 +5,7 @@ vi.mock("@/lib/auth/profile", () => ({ getCurrentProfile: mocks.profile }));
 vi.mock("@/lib/db", () => ({ getDatabasePool: () => mocks.pool }));
 vi.mock("@/lib/ai/feedback/jobs", () => ({
   createPracticeSubmission: mocks.create, readAttemptFeedback: mocks.read,
-  FeedbackJobError: class extends Error { constructor(public code: string) { super(code); } },
+  FeedbackError: class extends Error { constructor(public code: string) { super(code); } },
 }));
 const id = "11111111-1111-4111-8111-111111111111";
 const body = { moduleId: "dvor-1150a", scenarioId: "published-only", payload: { visitedViewIds: ["monitor"], password: "drop", definition: {} } };
@@ -15,8 +15,8 @@ function request(value: unknown = body, headers: Record<string,string> = {}) {
 describe("durable after-submit HTTP boundaries", () => {
   it("passes a published membership pin and reports a republish conflict instead of grading a different barem", async () => {
     const { POST } = await import("@/app/api/ai/practice-submissions/route");
-    const { FeedbackJobError } = await import("@/lib/ai/feedback/jobs");
-    mocks.create.mockRejectedValueOnce(new FeedbackJobError("PUBLICATION_CHANGED"));
+    const { FeedbackError } = await import("@/lib/ai/feedback/jobs");
+    mocks.create.mockRejectedValueOnce(new FeedbackError("PUBLICATION_CHANGED"));
     const response = await POST(request({ ...body, libraryMembershipId: id }));
     expect(response.status).toBe(409);
     expect(mocks.create).toHaveBeenCalledWith(mocks.pool, id, "test-1", expect.objectContaining({ libraryMembershipId: id }));
@@ -52,28 +52,40 @@ describe("durable after-submit HTTP boundaries", () => {
     expect((await GET(new Request(`${url}%20`))).status).toBe(400);
     expect(mocks.read).not.toHaveBeenCalled();
   });
-  it("maps practice concurrency and daily budgets to 429 without leaking errors", async () => {
+  it("maps the daily budget to 429 without leaking errors", async () => {
     const { POST } = await import("@/app/api/ai/practice-submissions/route");
-    const { FeedbackJobError } = await import("@/lib/ai/feedback/jobs");
-    for (const code of ["ACTIVE_QUOTA", "DAILY_QUOTA"]) {
-      mocks.create.mockRejectedValueOnce(new FeedbackJobError(code));
-      const response = await POST(request()); expect(response.status).toBe(429);
-      expect(response.headers.get("cache-control")).toBe("private, no-store");
-      expect((await response.json()).code).toBe(code);
-    }
+    const { FeedbackError } = await import("@/lib/ai/feedback/jobs");
+    mocks.create.mockRejectedValueOnce(new FeedbackError("DAILY_QUOTA"));
+    const response = await POST(request()); expect(response.status).toBe(429);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect((await response.json()).code).toBe("DAILY_QUOTA");
+  });
+  it("denies unauthenticated and non-owner reads and keeps failed results private", async () => {
+    const { GET } = await import("@/app/api/ai/attempt-feedback/route");
+    const { FeedbackError } = await import("@/lib/ai/feedback/jobs");
+    const read = () => GET(new Request(`https://labs.cnsvn.com/api/ai/attempt-feedback?practiceSubmissionId=${id}`));
+    mocks.profile.mockResolvedValueOnce(null);
+    expect((await read()).status).toBe(401);
+    expect(mocks.read).not.toHaveBeenCalled();
+    mocks.read.mockRejectedValueOnce(new FeedbackError("NOT_FOUND"));
+    expect((await read()).status).toBe(404);
+    mocks.read.mockResolvedValueOnce({ status: "failed" });
+    const response = await read();
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(await response.json()).toEqual({ status: "failed" });
   });
   it("rejects snapshot fields on the read-only hint endpoint instead of treating hints as submissions", async () => {
     const { POST } = await import("@/app/api/ai/practice-feedback/route");
     const response = await POST(request({...body,submissionId:id}));
     expect(response.status).toBe(400);expect(mocks.create).not.toHaveBeenCalled();
   });
-  it("returns queued identities without waiting for the model and strips secrets", async () => {
+  it("returns the submission identity without a job and strips secrets", async () => {
     const { POST } = await import("@/app/api/ai/practice-submissions/route");
-    mocks.create.mockResolvedValue({ submissionId: id, jobId: id, status: "queued" });
+    mocks.create.mockResolvedValue({ submissionId: id });
     const response = await POST(request());
     expect(response.status).toBe(202);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
-    expect(await response.json()).toEqual({ submissionId: id, jobId: id, status: "queued" });
+    expect(await response.json()).toEqual({ submissionId: id });
     expect(mocks.create).toHaveBeenCalledWith(mocks.pool, id, "test-1", { ...body, payload: { visitedViewIds: ["monitor"] } });
   });
 });

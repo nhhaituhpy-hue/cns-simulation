@@ -11,7 +11,7 @@ import type { Scenario } from "@/lib/types";
 import { HardwareDiagnosisWorkspace } from "@/components/hardware/hardware-diagnosis-workspace";
 import { usePracticeSubmission } from "@/components/scenario/attempt-feedback-client";
 import { useTerminalStore } from "@/stores/terminal-store";
-import { PracticeAiFeedbackButton } from "@/components/scenario/practice-ai-feedback-button";
+import { PracticeFeedbackButton } from "@/components/scenario/practice-feedback-button";
 import { useRecordingStore } from "@/stores/recording-store";
 import { useScenarioStore } from "@/stores/scenario-store";
 import { GeneralSettingsDialog } from "./general-settings-dialog";
@@ -168,7 +168,7 @@ export function ScenarioMonitorView({
         </div>
         <div className="flex flex-wrap items-center gap-3">
           {!officialExam ? (
-            <PracticeAiFeedbackButton
+            <PracticeFeedbackButton
               submission={practice}
               hideSubmit
               onRestart={() => {

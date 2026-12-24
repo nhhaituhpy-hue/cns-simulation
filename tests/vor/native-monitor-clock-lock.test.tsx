@@ -7,8 +7,7 @@ import { createDefaultDvor1150aScenarioDefinition } from "@/lib/dvor1150a";
 const fixture = vi.hoisted(() => ({ pending: false, submitted: false, load: true }));
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams("review=1&scenarioId=clock-fixture"), useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }) }));
 vi.mock("@/components/scenario/attempt-feedback-client", () => ({ usePracticeSubmission: () => ({ pending: fixture.pending, submissionId: fixture.submitted ? "submitted-clock-fixture" : null, error: null, submit: vi.fn(), reset: vi.fn() }) }));
-vi.mock("@/components/scenario/practice-ai-hints", () => ({ PracticeAiHints: () => null }));
-vi.mock("@/components/scenario/practice-ai-feedback-button", () => ({ PracticeAiFeedbackButton: () => null }));
+vi.mock("@/components/scenario/practice-feedback-button", () => ({ PracticeFeedbackButton: () => null }));
 vi.mock("@/components/scenario/scenario-parameters-route-loader", async () => {
   const { useEffect, useRef } = await import("react");
   return { ScenarioParametersRouteLoader: ({ onLoaded }: { onLoaded: (definition: ReturnType<typeof createDefaultDvor1150aScenarioDefinition>, context: { review: boolean; revisionKey: string }) => unknown }) => {

@@ -153,7 +153,13 @@ describe("assigned simulator snapshots", () => {
     expect(within(hardware).getByText("RMS nguồn +5V thấp liên hệ với LVPS 1A3A4")).toBeVisible();
     expect(within(hardware).getByText("Khớp đáp án")).toBeVisible();
     expect(within(hardware).queryByText("Another live session")).not.toBeInTheDocument();
-    await screen.findByText("Source catalog must not be fetched");
+    // Only the frozen item's feedback can be requested. Never expose transport details.
+    expect(await screen.findByText("Không thể tải nhận xét. Hãy thử lại sau.")).toBeVisible();
+    expect(screen.queryByText("Source catalog must not be fetched")).not.toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(
+      `/api/ai/attempt-feedback?examItemId=${result.sessionItemId}`,
+      expect.objectContaining({ cache: "no-store" }),
+    );
   });
 
   it("lets the candidate return to the session when the assigned runtime cannot initialize", async () => {

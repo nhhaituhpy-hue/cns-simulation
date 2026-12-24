@@ -1,30 +1,10 @@
-"use client";
-
 import type { AttemptFeedbackReport } from "@/lib/ai/feedback/attempt-feedback";
-import type { AttemptStepAssessment } from "@/lib/ai/feedback/step-assessment";
-import type { ManualCitation } from "@/lib/ai/scenario-blueprint/types";
-import type { ScenarioParametersModuleId } from "@/lib/scenario-parameters";
-import { usePracticeSubmission, type PracticeSubmissionController } from "./attempt-feedback-client";
-import { AttemptFeedbackResult } from "./attempt-feedback-result";
-import { useScenarioStore } from "@/stores/scenario-store";
-
-export interface PracticeAiFeedbackButtonProps {
-  moduleId: ScenarioParametersModuleId;
-  scenarioId: string;
-  scenarioName?: string;
-  getPayload: () => Record<string, unknown> | null;
-  buttonClassName?: string;
-  attemptKey?: string | number | null;
-  onRestart?: () => boolean | void;
-  submission?: PracticeSubmissionController;
-  hideSubmit?: boolean;
-}
 
 export function AttemptFeedbackCard({
   report,
   onInsertComment,
 }: {
-  report: AttemptFeedbackReport & { stepAssessment?: AttemptStepAssessment; citations?: ManualCitation[] };
+  report: AttemptFeedbackReport;
   onInsertComment?: (text: string) => void;
 }) {
   return (
@@ -145,40 +125,7 @@ export function AttemptFeedbackCard({
         <h4 className="text-xs font-bold">Diễn giải hỗ trợ theo bằng chứng</h4>
         <ul className="mt-2 space-y-2 text-xs">{report.explanations.map(explanation=><li key={explanation.id}><p>{explanation.text}</p><p className="mt-1 text-[var(--text-muted)]">{report.stepAssessment?.steps.find(step=>step.id===explanation.stepId)?.label ?? "Đối chiếu quy trình"}</p></li>)}</ul>
       </section> : null}
-      <p className="text-[11px] text-[var(--text-muted)]">{report.notice}</p>
+      <p className="text-[11px] text-[var(--text-muted)]">Nhận xét mang tính tham khảo, không tự động thay đổi điểm thi chính thức.</p>
     </div>
-  );
-}
-
-export function PracticeAiFeedbackButton(props: PracticeAiFeedbackButtonProps) {
-  const identity = useScenarioStore((state) => state.sessionIdentity);
-  return props.submission
-    ? <PracticeFeedbackControls key={JSON.stringify([identity, props.moduleId, props.scenarioId])} {...props} submission={props.submission} />
-    : <StandalonePracticeFeedback key={JSON.stringify([identity, props.moduleId, props.scenarioId])} {...props} />;
-}
-
-function StandalonePracticeFeedback(props: PracticeAiFeedbackButtonProps) {
-  const submission = usePracticeSubmission(props);
-  return <PracticeFeedbackControls key={props.attemptKey ?? "current"} {...props} submission={submission} />;
-}
-
-function PracticeFeedbackControls({
-  buttonClassName,
-  onRestart,
-  submission,
-  hideSubmit = false,
-}: PracticeAiFeedbackButtonProps & { submission: PracticeSubmissionController }) {
-  return (
-    <>
-      {submission.submissionId ? <>
-        <AttemptFeedbackResult target={{ practiceSubmissionId: submission.submissionId }} />
-        {onRestart ? <button type="button" onClick={() => { if (onRestart() !== false) submission.reset(); }} className={buttonClassName}>Bắt đầu lượt ôn tập mới</button> : null}
-      </> : !hideSubmit ? (
-        <button type="button" disabled={submission.pending} onClick={() => void submission.submit()} className={buttonClassName ?? "inline-flex min-h-10 items-center justify-center rounded-full border border-[#0284c7] bg-[#e0f2fe] px-4 py-2 text-xs font-semibold text-[#0369a1] hover:bg-[#bae6fd] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0284c7] disabled:opacity-60"}>
-          {submission.pending ? "Đang nộp bài…" : "Nộp bài ôn tập"}
-        </button>
-      ) : null}
-      {submission.error ? <p role="alert">{submission.error}</p> : null}
-    </>
   );
 }

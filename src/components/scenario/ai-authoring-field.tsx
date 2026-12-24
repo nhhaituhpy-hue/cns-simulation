@@ -2,7 +2,7 @@
 import { useId } from "react";
 import { Button } from "@/components/ui/button";
 import styles from "./ai-authoring-controls.module.css";
-import type { FieldSource, JsonValue, ValueSchema } from "@/lib/ai/scenario-authoring/types";
+import type { JsonValue, ValueSchema } from "@/lib/ai/scenario-authoring/types";
 import { resolveValueVariant } from "@/lib/ai/scenario-authoring/forms/helpers";
 
 export const authoringInputClass = "min-w-0 w-full rounded-md border border-slate-500 bg-[var(--cns-surface-card)] px-2.5 py-1.5 text-[12.5px] text-[var(--cns-text-primary)] outline-none focus-visible:ring-2 focus-visible:ring-[#0284c7] disabled:opacity-60";
@@ -32,12 +32,6 @@ export function valueLabel(value: JsonValue | undefined, schema?: ValueSchema): 
   if (typeof value === "object") return Object.entries(value).map(([key, item]) => `${schema?.properties?.[key]?.label ?? key}: ${valueLabel(item, schema?.properties?.[key])}`).join(" · ");
   const label = typeof value === "boolean" ? (value ? "Có" : "Không") : schema?.options?.find((option) => option.value === String(value))?.label ?? String(value);
   return `${label}${schema?.unit ? ` ${schema.unit}` : ""}`;
-}
-export function sourceLabel(source?: FieldSource): string {
-  if (source?.kind === "user") return "Bạn đã chỉnh";
-  if (source?.kind === "document") return `Từ tài liệu${source.documentName ? ` · ${source.documentName}` : ""}${source.segmentLabel ? ` · ${source.segmentLabel}` : ""}`;
-  if (source?.kind === "ai-suggestion") return "AI đề xuất · Cần đối chiếu";
-  return "Mặc định simulator";
 }
 /** Every native structure uses typed controls. No paths or JSON entry. */
 export function AiAuthoringField({ schema, value, onChange, disabled = false }: {
