@@ -1,0 +1,154 @@
+.browser {
+  container: mib / inline-size;
+  background: #edf2f6;
+  color: #162e46;
+  overflow-wrap: anywhere;
+  border-top: 1px solid #9badbd;
+}
+.browser h3,
+.browser h4,
+.browser footer {
+  margin: 0;
+  padding: 0.45rem 0.7rem;
+  background: #dbe7f1;
+  color: #173955;
+  font:
+    bold 0.9rem/1.4 Arial,
+    sans-serif;
+}
+.browser h3 {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem;
+}
+.browser footer {
+  font:
+    0.78rem/1.45 ui-monospace,
+    monospace;
+}
+.panes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.45rem;
+  padding: 0.45rem;
+}
+.tree,
+.detail,
+.history {
+  min-width: 0;
+  background: #fff;
+  border: 1px solid #9badbd;
+  padding: 0.6rem;
+}
+.tree {
+  overflow-y: auto;
+  max-height: 12rem;
+}
+.tree fieldset {
+  min-inline-size: 0;
+  margin: 0 0 0.4rem;
+  padding: 0 0 0 0.45rem;
+  border: 0;
+  border-left: 1px dotted #688298;
+}
+.tree legend {
+  padding: 0.2rem;
+  color: #244e73;
+  font-weight: bold;
+}
+.tree label {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 44px;
+  padding: 0.25rem;
+  font:
+    0.82rem/1.35 ui-monospace,
+    monospace;
+  cursor: pointer;
+}
+.tree label:hover {
+  background: #e7f2fb;
+}
+.tree label:has(:checked) {
+  background: #184f7b;
+  color: white;
+}
+.browser .tree label input {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  min-height: 0;
+  margin: 0;
+  accent-color: #12446b;
+}
+.tree label:has(:focus-visible),
+.history:focus-visible {
+  outline: 2px solid #145989;
+  outline-offset: 2px;
+}
+.detail strong {
+  font:
+    bold 1rem ui-monospace,
+    monospace;
+  color: #174b75;
+}
+.detail p {
+  margin: 0.4rem 0;
+}
+.actions,
+.editor,
+.editor label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  min-width: 0;
+}
+.actions {
+  margin: 0.75rem 0;
+}
+.editor {
+  flex: 1 1 13rem;
+}
+.editor label :is(select, input) {
+  padding: 0.35rem;
+  background: white;
+  color: #102f49;
+  border: 1px solid #70899e;
+  min-height: 2.15rem;
+}
+.editor input {
+  width: 8rem;
+}
+.editor span {
+  flex-basis: 100%;
+}
+.editor [role='alert'] {
+  color: #97291c;
+}
+.history {
+  max-height: 8rem;
+  min-height: 4rem;
+  overflow-y: auto;
+  font:
+    0.82rem/1.6 ui-monospace,
+    monospace;
+}
+@container mib (min-width: 39rem) {
+  .panes {
+    grid-template-columns: minmax(0, 38%) minmax(0, 1fr);
+  }
+  .tree {
+    max-height: 23rem;
+  }
+  .tree label {
+    min-height: 1.85rem;
+  }
+}
+@media (pointer: coarse) {
+  .browser .tree label {
+    min-height: 44px;
+  }
+}

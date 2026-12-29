@@ -52,17 +52,43 @@ function NodeButton({ id, context, props }: { id: string; context: string; props
 function Tree(props: PanelProps) {
   const vi = props.lang === 'vi';
   const tdma = props.state.chain === 'tdma';
+  const [search, setSearch] = useState('');
+  const term = search.trim().toLowerCase();
   const groups: [string, string[]][] = [
-    [vi ? 'Trạm TST' : 'TST station', tdma ? ['lan', 'switch', 'cel'] : ['service', 'mp', 'card', 'e1', 'cdm']],
+    [
+      vi ? 'Trạm TST' : 'TST station',
+      tdma ? ['lan', 'switch', 'cel'] : ['service', 'mp', 'card', 'e1', 'cdm'],
+    ],
     ['RF', ['ifTx', 'buc', 'feed', 'antenna', 'lnb', 'ifRx']],
     [vi ? 'Tuyến vệ tinh' : 'Satellite link', ['carrier', 'satellite', 'hub', 'remote', 'weather']],
     [vi ? 'Hạ tầng' : 'Infrastructure', ['power', 'nms']],
   ];
+  const matches = groups
+    .map(
+      ([title, ids]) =>
+        [
+          title,
+          ids.filter(
+            (id) => !term || `${nodeName(id, vi)} ${object(id).name} ${id}`.toLowerCase().includes(term),
+          ),
+        ] as const,
+    )
+    .filter(([, ids]) => ids.length);
   return (
     <nav className={s.tree} aria-label={vi ? 'Cây trạm' : 'Station tree'}>
-      <strong>{tdma ? 'TDM / TDMA' : 'SCPC'}</strong>
-      {groups.map(([title, ids], i) => (
-        <details key={title} open={i === 0}>
+      <strong>{tdma ? 'TDM / TDMA' : 'Network Element Repository'}</strong>
+      <input
+        type="search"
+        className={s.search}
+        maxLength={64}
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+        aria-label={vi ? 'Tìm phần tử' : 'Search elements'}
+        placeholder={vi ? 'Tìm phần tử' : 'Search elements'}
+      />
+      {!matches.length && <p role="status">{vi ? 'Không tìm thấy' : 'No matches'}</p>}
+      {matches.map(([title, ids], i) => (
+        <details key={`${title}:${Boolean(term)}`} open={!!term || i === 0}>
           <summary>{title}</summary>
           <ul>
             {ids.map((id) => (
@@ -121,6 +147,66 @@ function Topology(props: PanelProps) {
   );
 }
 
+// RADview EMS v3.30, figures 3-17 and 7-5: docked event list and repository.
+function EventBrowser({ view, state, lang, open }: PanelProps) {
+  const [history, setHistory] = useState(false);
+  const rows = history ? state.history : view.alarms;
+  const vi = lang === 'vi';
+  return (
+    <section aria-label="Event Browser" className={s.dock}>
+      <header>
+        <strong>Event Browser</strong>
+        <span>{rows.length}</span>
+      </header>
+      <div className={s.eventScroll}>
+        <table>
+          <thead>
+            <tr>
+              {['Severity', 'Source', 'Description', 'Cleared', 'Acked'].map((l) => (
+                <th key={l} scope="col">
+                  {l}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.length ? (
+              rows.map((a, i) => (
+                <tr key={`${a.id}:${i}`} data-level={a.severity}>
+                  <td>
+                    <span className={s.lamp} />
+                    {a.severity}
+                  </td>
+                  <td>{nodeName(a.unit, vi)}</td>
+                  <td>
+                    <button type="button" onClick={() => open('diagram', a.unit)}>
+                      {vi ? a.vi : a.title}
+                    </button>
+                  </td>
+                  <td>{history ? 'Yes' : 'No'}</td>
+                  <td>{a.ack ? 'Yes' : 'No'}</td>
+                </tr>
+              ))
+            ) : (
+              <tr>
+                <td colSpan={5}>{vi ? 'Không có bản ghi' : 'No events'}</td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+      <div className={s.dockTabs}>
+        <button type="button" aria-pressed={history} onClick={() => setHistory(true)}>
+          History Events
+        </button>
+        <button type="button" aria-pressed={!history} onClick={() => setHistory(false)}>
+          Active Alarms
+        </button>
+      </div>
+    </section>
+  );
+}
+
 export function Network(props: PanelProps) {
   const { view, lang } = props;
   const vi = lang === 'vi';
@@ -147,7 +233,12 @@ export function Network(props: PanelProps) {
           {tab === 'configuration' && <Configuration {...props} />}
           {tab === 'alarms' && <Alarms {...props} unit="nms" />}
           {tab === 'events' && <Events {...props} unit="nms" />}
-          {tab === 'topology' && <Topology {...props} />}
+          {tab === 'topology' && (
+            <>
+              <Topology {...props} />
+              {props.state.chain === 'scpc' && <EventBrowser {...props} />}
+            </>
+          )}
           {tab === 'performance' && (
             <>
               {online && (

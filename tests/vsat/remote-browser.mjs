@@ -96,15 +96,24 @@ try {
         await tab.click();
         await check(`${width} ${key} ${await tab.innerText()}`);
       }
-      if (mode === 'modem') {
-        await btn('Telnet').click();
-        await page.getByLabel('Command', { exact: true }).fill('SET carrier OFF');
-        await page.keyboard.press('Enter');
-        await page.getByText(/Accepted/).waitFor();
+      if (mode === 'modem' || mode === 'buc') {
+        const protocols = page.getByRole('group', {
+          name: lang === 'vi' ? 'Giao thức quản lý' : 'Management protocol',
+        });
+        const protocol = (name) => protocols.getByRole('button', { name, exact: true }).click();
+        await protocol('SNMP');
+        await page.getByRole('region', { name: 'MIB Browser' }).waitFor();
+        await check('SNMP');
+        await protocol('Telnet');
+        const input = page.getByLabel(lang === 'vi' ? 'Lệnh' : 'Command', { exact: true });
+        await input.fill(mode === 'modem' ? '<1/TFQ?' : '<1/ATT?');
+        await input.press('Enter');
+        await page
+          .getByRole('log')
+          .filter({ hasText: mode === 'modem' ? /TFQ=1200/ : /ATT=00.00/ })
+          .waitFor();
         await check('Telnet');
-        await btn('HTTP').click();
-        await btn('Alarms').click();
-        await btn('Carrier disabled').waitFor();
+        await protocol('HTTP');
       }
       if (mode === 'nms' && lang === 'vi') {
         await page.getByLabel('Đấu chéo').selectOption('false');

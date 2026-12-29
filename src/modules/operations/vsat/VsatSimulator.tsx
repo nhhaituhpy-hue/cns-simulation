@@ -277,6 +277,7 @@ export function VsatSimulator({
     view,
     send,
     disabled,
+    remainingEvents: training ? trainingEventLimit - state.events.length : undefined,
     selected: objects(state.chain).some((o) => o.id === selected)
       ? selected
       : "antenna",

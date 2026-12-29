@@ -57,6 +57,13 @@ export const bootMs = 3000;
 export function owner(s: State, unit: string) {
   return unit === 'lnb' ? (s.chain === 'scpc' ? 'cdm' : 'cel') : unit;
 }
+function isRemote(source: Command['source']) {
+  return ['web', 'snmp', 'telnet', 'nms'].includes(source);
+}
+// CDM TPL is read-only under AUPC on remote M&C; keep legacy local replay unchanged.
+export function manualPowerLocked(s: State, source: Command['source'], key?: string) {
+  return key === 'txPower' && s.values.aupc === true && isRemote(source);
+}
 function remoteUnit(s: State, cmd: Command) {
   const key = cmd.key ?? '';
   if (cmd.type === 'ack' || cmd.type === 'clear') {
@@ -131,7 +138,7 @@ function apply(s: State, cmd: Command): State {
         !s.allowed.includes(type === 'set' || type === 'connect' ? key : type)))
   )
     return log('denied');
-  const remote = ['web', 'snmp', 'telnet', 'nms'].includes(source);
+  const remote = isRemote(source);
   if (type === 'access') {
     if (!remote || !controlled.includes(key) || (value !== 'view' && value !== 'control' && value !== 'off'))
       return log('invalid');
@@ -178,6 +185,7 @@ function apply(s: State, cmd: Command): State {
   }
   if (type === 'set') {
     if (!validValue(key, value)) return log('value');
+    if (manualPowerLocked(s, source, key)) return log('denied');
     const field = catalog.get(key);
     if (!field || (field.trainer && source !== 'trainer')) return log('denied');
     const unit = owner(s, field.unit);

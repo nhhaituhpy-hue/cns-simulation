@@ -50,6 +50,13 @@ export class Mp4100 {
   }
 }
 
+// MUT? (PDF 124) reports a hardware inhibit ahead of the software request.
+// Map only the existing TST protection inputs; AMP and lost IF are not mutes.
+export function lpodMuteState(s: State): 0 | 1 | 2 {
+  if (s.faults.bucHot || s.faults.bucCurrent || Number(s.values.temperature) > 90) return 2;
+  return s.values.mute ? 1 : 0;
+}
+
 export class Buc {
   readonly temperature: number;
   readonly current: number;
@@ -60,13 +67,15 @@ export class Buc {
     const { values: v, faults: f } = s;
     // LPOD §5, PDF 103: mute >90; FET supply shutdown >95.
     this.temperature = power.buc ? (f.bucHot ? 98 : Number(v.temperature)) : 0;
-    this.enabled = power.buc && !v.mute && this.temperature <= 90 && !f.bucCurrent;
+    // AMP disables the RF stage, not M&C or the LNB. An older state without
+    // AMP retains the on-air TST preset (MN-LPOD PDF 102, 111).
+    const biased = power.buc && v.amp !== false && this.temperature <= 95;
+    this.enabled = biased && lpodMuteState(s) === 0;
     const gain = Number(v.gain) - Number(v.attenuation);
     const derating = Math.max(0, this.temperature - 55) * 0.04;
     this.output = this.enabled && drive !== null ? Math.min(44, drive + gain - derating) : 0;
     this.lowOutput = this.enabled && drive !== null && this.output < 34;
-    this.current =
-      !power.buc || this.temperature > 95 ? 0 : f.bucCurrent ? 9 : 1 + Math.max(0, this.output) * 0.075;
+    this.current = !biased ? 0 : f.bucCurrent ? 9 : 1 + Math.max(0, this.output) * 0.075;
   }
 }
 
@@ -207,12 +216,16 @@ export function snapshot(s: State): Snapshot {
   const nominal = controlled && signal && tuned && antenna.aligned && ifTx ? new Buc(s, power, level) : null;
   // SCPC needs both ends locked at nominal power before it can use feedback.
   // Never let a proposed correction establish its own return path.
-  const feedback =
-    nominal?.enabled &&
-    (tdma || (!nominal.lowOutput && new Carrier(s, antenna, weather, nominal.output, 0, signal).margin >= 0));
+  const feedback = tdma
+    ? nominal && power.buc && lpodMuteState(s) === 0
+    : nominal?.enabled &&
+      !nominal.lowOutput &&
+      new Carrier(s, antenna, weather, nominal.output, 0, signal).margin >= 0;
   const correction = feedback ? uplinkCorrection(s, weather.rain, level) : 0;
-  const boost = tdma && weather.fade - correction > (v.acm ? 9 : 6) ? 0 : correction;
-  const received = new Carrier(s, antenna, weather, 40, boost, signal);
+  // The peer's TDM downlink keeps its fade correction when our RF stage is off.
+  const peerBoost = tdma && weather.fade - correction > (v.acm ? 9 : 6) ? 0 : correction;
+  const boost = v.amp === false ? 0 : peerBoost;
+  const received = new Carrier(s, antenna, weather, 40, peerBoost, signal);
   const common = { antenna: !antenna.aligned, hub: f.hub, remote: f.remote || f.hub };
   const rxBlock = {
     ...common,
@@ -225,7 +238,7 @@ export function snapshot(s: State): Snapshot {
   const sync = rx && (tdma ? cel.registered : mp.port);
   const txReady = tdma ? sync && !!v.modulator : modem.up && (v.cdmClock !== 'Loop' || rx);
   const buc = new Buc(s, power, txReady && ifTx ? level + boost : null);
-  const link = new Carrier(s, antenna, weather, buc.output, boost, signal);
+  const link = new Carrier(s, antenna, weather, buc.output, peerBoost, signal);
   const txBlock = {
     ...common,
     [tdma ? 'cel' : 'cdm']: !txReady,

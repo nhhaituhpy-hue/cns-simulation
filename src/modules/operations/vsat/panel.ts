@@ -20,4 +20,5 @@ export type PanelProps = {
   open: (panel: Panel, node?: string) => void;
   selected: string;
   disabled: boolean;
+  remainingEvents?: number;
 };

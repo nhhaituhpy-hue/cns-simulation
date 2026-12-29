@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import {
+  manualPowerLocked,
   validValue,
   params,
   type Param,
@@ -31,6 +32,7 @@ function Field({ p, props }: { p: Param; props: Props }) {
         : draft;
   const invalid = dirty && (!draft.trim() || !validValue(p.key, next));
   const locked =
+    manualPowerLocked(state, source, p.key) ||
     (state.allowed !== undefined && !state.allowed.includes(p.key)) ||
     disabled ||
     readOnly ||

@@ -1,0 +1,171 @@
+.web {
+  --blue: #153b85;
+  container: cdm / inline-size;
+  color: #112740;
+  background: white;
+  font:
+    13px/1.35 Arial,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.banner,
+.web .content h4 {
+  margin: 0;
+  padding: 5px 9px;
+  background: var(--blue);
+  color: white;
+  font:
+    bold 14px/1.35 Arial,
+    sans-serif;
+}
+.tabs,
+.shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 1px;
+  padding-top: 1px;
+  background: white;
+}
+.web .tabs button {
+  flex: 1 1 auto;
+  padding: 4px 10px;
+  border-radius: 0;
+  color: white;
+  background: var(--blue);
+  border: 1px solid var(--blue);
+  font-weight: bold;
+  min-height: 28px;
+}
+.web .tabs button[aria-pressed='true'] {
+  background: #d6e4f8;
+  border-color: #859bc3;
+  color: #11347b;
+}
+.shortcuts {
+  align-items: center;
+  justify-content: flex-end;
+  padding: 4px 8px;
+  gap: 5px;
+  background: #eef2f6;
+  border-bottom: 1px solid #c5cfdc;
+}
+.content {
+  padding: 9px;
+  max-width: 68rem;
+  margin: 0 auto;
+}
+.columns {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.columns > * {
+  min-width: 0;
+}
+.controls {
+  min-inline-size: 0;
+  border: 1px solid #92add3;
+  margin: 0 0 7px;
+  padding: 5px 8px 9px;
+  text-align: center;
+}
+.controls legend {
+  padding: 0 5px;
+  color: var(--blue);
+  font-weight: bold;
+  margin-inline: auto;
+}
+.controls label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 7px;
+  align-items: center;
+  text-align: right;
+  margin: 0 auto 5px;
+  max-width: 26rem;
+}
+.web .controls label :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  background: white;
+  color: #131e2a;
+  padding: 2px 4px;
+  min-height: 26px;
+  border-radius: 0;
+  border: 1px solid #7d91ab;
+  font: inherit;
+}
+.web .controls label :disabled {
+  background: #edf0f4;
+  color: #46576a;
+  opacity: 1;
+}
+.controls small {
+  grid-column: 1/-1;
+  color: #a12013;
+  font-size: 13px;
+}
+.web .controls button,
+.web .shortcuts button {
+  min-height: 27px;
+  margin: 1px 3px;
+  padding: 4px 10px;
+  border-radius: 2px;
+}
+.note {
+  color: #234773;
+  margin: 6px 0;
+}
+.web .columns dl {
+  grid-template-columns: 100%;
+  margin-bottom: 8px;
+}
+.web .columns dl div {
+  display: grid;
+  grid-template-columns: 56% 44%;
+  align-items: center;
+}
+.web .columns dl dt {
+  text-align: right;
+  color: #152846;
+  background: white;
+  font-weight: normal;
+}
+.web .columns dl dd {
+  font:
+    bold 13px/1.35 Arial,
+    sans-serif;
+}
+.web .columns h4 {
+  margin-bottom: 5px;
+}
+@container cdm (max-width: 42rem) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .web .controls label :is(input, select),
+  .web .controls button,
+  .web .shortcuts button,
+  .web .tabs button {
+    min-height: 44px;
+  }
+  .content {
+    padding: 6px;
+  }
+  .web .tabs button {
+    padding-inline: 6px;
+  }
+  .shortcuts {
+    justify-content: center;
+  }
+}
+
+@container cdm (max-width: 23rem) {
+  .web .controls label {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 3px;
+    text-align: left;
+    margin-bottom: 9px;
+  }
+}

@@ -2,6 +2,7 @@ import { controlled, owner, snapshot, transition, type Command, type Event, type
 import { portBanks } from "./rack-ports";
 import {
   bootMs,
+  lpodMuteState,
   correctionMs,
   maxCorrections,
   catalog,
@@ -752,7 +753,7 @@ function energises(e: Event) {
   return (
     type === "set" &&
     e.before !== e.after &&
-    (((key === "carrier" || key === "modulator") && e.after === true) ||
+    (((key === "carrier" || key === "modulator" || key === "amp") && e.after === true) ||
       (key === "mute" && e.after === false))
   );
 }
@@ -803,7 +804,8 @@ export function gradeScenario(d: VsatScenarioDefinition, state: State) {
       !matchesNext &&
       d.steps.some((s) => s.key === key && s.kind === type);
     const inhibited =
-      before.values.maintenance === true || before.faults.bucHot || before.faults.bucCurrent;
+      before.values.maintenance === true ||
+      (key === "amp" ? lpodMuteState(before) === 2 : before.faults.bucHot || before.faults.bucCurrent);
     const changesStation = !["inspect", "access", "ack", "clear"].includes(type);
     if (early || (energise && inhibited) || (changesStation && newHazard(before, after))) safe = false;
     if (matchesNext) cursor++;

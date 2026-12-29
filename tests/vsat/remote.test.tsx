@@ -83,22 +83,34 @@ it('edits CDM power and BUC attenuation/firmware through distinct sessions; conf
   state.access.cdm = 'control';
   const props = station(state);
   const { rerender } = render(<Remote {...props} mode="modem" />);
+  click('Configuration');
   click('Modem');
-  change(/Tx level/, '-21');
-  click('Apply');
+  change('Tx Power Level (dBm)', '-21');
+  click('Config Power Level');
   expect(props.send).toHaveBeenLastCalledWith({ source: 'web', type: 'set', key: 'txPower', value: -21 });
   rerender(<Remote {...props} mode="buc" />);
   expect(screen.queryByText('Amplifier')).toBeNull();
   const active = { ...state, access: { ...state.access, buc: 'control' } };
   rerender(<Remote {...props} state={active} mode="buc" />);
+  click('Config');
   click('Amplifier');
-  change(/Attenuation/, '1.25');
-  click('Apply');
-  expect(props.send).toHaveBeenLastCalledWith({ source: 'web', type: 'set', key: 'attenuation', value: 1.25 });
-  click('Maintenance');
+  change('Attenuation (dB)', '1.25');
+  click('Change Configuration');
+  expect(props.send).toHaveBeenLastCalledWith({
+    source: 'web',
+    type: 'set',
+    key: 'attenuation',
+    value: 1.25,
+  });
+  click('Utility');
   change('Firmware bank', 'TST-B');
   click('Apply');
-  expect(props.send).toHaveBeenLastCalledWith({ source: 'web', type: 'set', key: 'firmware', value: 'TST-B' });
+  expect(props.send).toHaveBeenLastCalledWith({
+    source: 'web',
+    type: 'set',
+    key: 'firmware',
+    value: 'TST-B',
+  });
   click('Reboot');
   expect(props.send).toHaveBeenCalledTimes(3);
   click('Cancel action');
@@ -111,28 +123,30 @@ it('uses a local protocol independently from HTTP, rejects malformed lines and p
   const state = initial();
   state.access.buc = 'view';
   const props = station(state);
-  const view = { ...props.view, management: { ...props.view.management, web: false, snmp: true, telnet: true } };
+  const view = {
+    ...props.view,
+    management: { ...props.view.management, web: false, snmp: true, telnet: true },
+  };
   const { rerender } = render(<Remote {...props} mode="buc" view={view} />);
   expect(screen.getByRole('alert')).toHaveTextContent('Management unavailable');
   click('SNMP');
-  const run = (line: string) => {
-    change('Command', line);
-    click('Run');
-  };
-  run('GET gain');
-  expect(screen.getByRole('log')).toHaveTextContent('gain = 60 dB');
-  run('SET mute 1');
-  expect(screen.getByRole('log')).toHaveTextContent('Control access required');
-  run('GET gain;pwd');
-  expect(screen.getByRole('log')).toHaveTextContent('Invalid command');
-  expect(props.send).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole('region', { name: 'MIB Browser' })).toBeVisible();
+  expect(screen.queryByLabelText('Command')).toBeNull();
+  click('Telnet');
+  expect(screen.queryByLabelText('Command')).toBeNull();
+  expect(props.send).not.toHaveBeenCalled();
   const active = { ...state, access: { ...state.access, buc: 'control' } };
   rerender(<Remote {...props} state={active} view={view} mode="buc" />);
-  click('Telnet');
-  run('SET mute ON');
+  const run = (line: string) => {
+    change('Command', line);
+    fireEvent.keyDown(screen.getByLabelText('Command'), { key: 'Enter' });
+  };
+  run('<1/MUT=1;pwd');
+  expect(props.send).not.toHaveBeenCalled();
+  run('<1/MUT=1');
   expect(props.send).toHaveBeenLastCalledWith({ type: 'set', source: 'telnet', key: 'mute', value: true });
-  run('REBOOT');
-  expect(props.send).toHaveBeenCalledTimes(2);
+  run('<1/RBT=1');
+  expect(props.send).toHaveBeenCalledTimes(1);
   click('Confirm');
   expect(props.send).toHaveBeenLastCalledWith({ type: 'reboot', source: 'telnet', key: 'buc' });
   rerender(
@@ -248,7 +262,12 @@ it('requires explicit confirmation before NMS applies a change; updates the live
   change('Cross-connect', 'false');
   press('Apply');
   press('Confirm');
-  expect(state.events.at(-1)?.command).toEqual({ type: 'set', source: 'nms', key: 'crossConnect', value: false });
+  expect(state.events.at(-1)?.command).toEqual({
+    type: 'set',
+    source: 'nms',
+    key: 'crossConnect',
+    value: false,
+  });
   expect(snapshot(state).service).toBe(false);
   change('Cross-connect', 'true');
   press('Apply');
@@ -268,7 +287,8 @@ it('offers web alarm location and a separate station console to read-only operat
   state.access.buc = 'view';
   const props = station(state, { lang: 'vi' });
   render(<Remote {...props} mode="buc" />);
-  click('Cảnh báo');
+  click('Status');
+  click('Events');
   expect(screen.queryByRole('button', { name: /ACK · Đã khóa phát RF/ })).toBeNull();
   click('Đã khóa phát RF');
   expect(props.open).toHaveBeenCalledWith('diagram', 'buc');
@@ -326,7 +346,8 @@ it('acknowledges a native BUC alarm via the BUC control session without modifyin
     />
   );
   const { rerender } = render(panel());
-  click('Alarms');
+  click('Status');
+  click('Events');
   click('ACK · Thermal protection');
   rerender(panel());
   expect(state.events.at(-1)).toMatchObject({
@@ -358,19 +379,15 @@ it('provides scoped SNMP alarm reads and Telnet status without requiring a worki
     fireEvent.keyDown(screen.getByLabelText('Command'), { key: 'Enter' });
     rerender(panel());
   };
-  run('GET alarms');
-  expect(screen.getByRole('log')).toHaveTextContent('Thermal protection');
-  expect(screen.getByRole('log')).not.toHaveTextContent('WEB unavailable');
-  expect(state.events.at(-1)).toMatchObject({
-    accepted: true,
-    command: { type: 'inspect', source: 'snmp', key: 'buc' },
-  });
+  expect(screen.getByRole('region', { name: 'MIB Browser' })).toBeVisible();
   click('Telnet');
-  run('SHOW status');
-  expect(screen.getByRole('log')).toHaveTextContent(`${snapshot(state).temperature} °C`);
+  click('Control');
+  rerender(panel());
+  run('<1/TMP?');
+  expect(screen.getByRole('log')).toHaveTextContent(/TMP=\+98.0/);
   expect(state.events.at(-1)).toMatchObject({
     accepted: true,
-    command: { type: 'inspect', source: 'telnet', key: 'buc' },
+    command: { type: 'inspect', source: 'telnet' },
   });
 });
 
@@ -402,9 +419,10 @@ it('keeps LNB voltage and bias in the active modem save group and reports unsave
     />
   );
   const { rerender } = render(panel());
-  click('BUC / LNB');
+  click('Configuration');
+  click('LNB');
   change('LNB voltage (V)', '18');
-  click('Apply');
+  click('Submit LNB Controls');
   rerender(panel());
   expect(state.values.lnbVoltage).toBe(18);
   expect(state.stored.lnbVoltage).toBe(13);
@@ -433,24 +451,34 @@ it('records real CDM web/SNMP/Telnet changes across transports, rejecting over-r
   click('SNMP');
   click('Control');
   rerender(panel());
+  fireEvent.click(screen.getByRole('radio', { name: 'TST.txPower' }));
+  fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '-1000' } });
+  expect(button('SET')).toBeDisabled();
+  expect(state.events).toHaveLength(1);
+  fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '-22' } });
+  click('SET');
+  rerender(panel());
+  expect(state.values.txPower).toBe(-22);
+  expect(screen.queryByRole('radio', { name: 'TST.temperature' })).toBeNull();
+  click('Telnet');
   const run = (line: string) => {
     change('Command', line);
-    click('Run');
+    fireEvent.keyDown(screen.getByLabelText('Command'), { key: 'Enter' });
     rerender(panel());
   };
-  run('SET txPower -1000');
-  expect(screen.getByRole('log')).toHaveTextContent('Invalid value');
-  expect(state.events).toHaveLength(1);
-  run('SET modulation bpsk');
+  run('<1/TPL?');
+  expect(screen.getByRole('log')).toHaveTextContent('>0001/TPL=22.0');
+  run('<1/TMD=0');
   expect(state.values.modulation).toBe('BPSK');
   expect(snapshot(state).lock).toBe(false);
-  click('Telnet');
-  run('SHOW modulation');
-  expect(screen.getByRole('log')).toHaveTextContent('modulation = BPSK');
-  run('SET modulation qpsk');
+  run('<1/TMD?');
+  expect(screen.getByRole('log')).toHaveTextContent('>0001/TMD=0');
+  run('<1/TMD=1');
   expect(snapshot(state).lock).toBe(true);
   click('HTTP');
+  click('Configuration');
   click('Modem');
-  expect(screen.getByLabelText('Modulation')).toHaveValue('QPSK');
+  expect(screen.getByLabelText('Modulation Type')).toHaveValue('QPSK');
+  expect(screen.getByLabelText('Tx Power Level (dBm)')).toHaveValue(-22);
   expect(state.events.every((e) => e.accepted)).toBe(true);
 });

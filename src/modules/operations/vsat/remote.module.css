@@ -286,44 +286,11 @@
   background: #e4f6ee;
   padding: 0.4rem 0.8rem;
 }
-.terminal {
-  padding: 0.8rem;
-  color: #e2f4ff;
-  background: #102231;
-  font:
-    0.85rem/1.55 ui-monospace,
-    monospace;
-}
-.terminal h3,
-.terminal code {
-  color: #b3f8dc;
-}
-.terminal summary {
-  color: #abe6ff;
-  text-decoration: underline;
-}
-.terminal [role='log'] {
-  margin: 0.8rem 0;
-  min-height: 3em;
-  max-height: 12rem;
-  overflow: auto;
-  background: #061622;
-  color: #a6f9ce;
-  padding: 0.6rem;
-}
-.terminal label {
-  flex: 1 1 10rem;
-  min-width: 0;
-  display: flex;
-  gap: 0.4rem;
-  align-items: center;
-}
-.terminal input {
-  flex: 1;
-  color: white;
-  background: #061622;
-  border: 1px solid #a0c3d9;
-  padding: 0.4rem;
+.notice {
+  margin: 0;
+  padding: 1rem;
+  background: #edf4fb;
+  color: #163a59;
 }
 .console[data-unit='nms'] {
   --nav: #263339;
@@ -515,4 +482,170 @@
 .form legend {
   font-weight: bold;
   padding: 0 0.3rem;
+}
+
+.search {
+  display: block;
+  width: 100%;
+  margin: 0.45rem 0;
+  color: #122839;
+  background: white;
+  border: 1px solid #95aabb;
+  padding: 0.35rem;
+  min-height: 2rem;
+}
+.dock {
+  margin-top: 12px;
+  border: 1px solid #96a5b2;
+  background: #edf2f7;
+  color: #172331;
+  min-width: 0;
+  font:
+    13px/1.35 Arial,
+    sans-serif;
+}
+.dock header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: linear-gradient(#e3f1ff, #bdd4ec);
+  border-bottom: 1px solid #8fa6c0;
+  padding: 4px 8px;
+}
+.eventScroll {
+  overflow: auto;
+  max-height: 14rem;
+  background: white;
+}
+.dock table,
+.celPanel {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  background: white;
+}
+.dock table {
+  min-width: 31rem;
+}
+.dock :is(th, td),
+.celPanel :is(th, td) {
+  border: 1px solid #c1cad1;
+  padding: 5px 7px;
+  vertical-align: middle;
+}
+.dock th {
+  position: sticky;
+  top: 0;
+  background: #edf0f3;
+  color: #1a344c;
+}
+.dock td:first-child {
+  text-transform: capitalize;
+  white-space: nowrap;
+}
+.dock .lamp {
+  display: inline-block;
+  vertical-align: middle;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--severity);
+  border: 1px solid #0003;
+}
+.dockTabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px;
+}
+.dock .eventScroll button,
+.console .celPanel button {
+  font: inherit;
+  color: #003f96;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  text-decoration: underline;
+  text-align: left;
+}
+.celPanel {
+  table-layout: fixed;
+  margin-bottom: 0.8rem;
+  color: #112237;
+  font-size: 0.84rem;
+}
+.celPanel th {
+  background: #505861;
+  color: white;
+  text-align: center;
+}
+.celPanel td {
+  text-align: center;
+}
+.console[data-unit='cel'] .menu {
+  background: #f1f2f4;
+  border: 1px solid #b2b5bc;
+  padding: 4px;
+  gap: 1px;
+}
+.console[data-unit='cel'] .menu button {
+  background: white;
+  color: #004484;
+  text-decoration: underline;
+  border-radius: 0;
+}
+.console[data-unit='cel'] .menu button[aria-pressed='true'] {
+  background: #4c5359;
+  color: white;
+  text-decoration: none;
+}
+@container instrument (min-width:41rem) {
+  .dock .eventScroll button,
+  .console .celPanel button {
+    min-height: 1.35rem;
+  }
+}
+@container instrument (max-width:32rem) {
+  .celPanel :is(th, td) {
+    padding: 4px 2px;
+    font-size: 12px;
+  }
+}
+
+@container instrument (max-width: 36rem) {
+  .dock table {
+    min-width: 0;
+    width: 100%;
+  }
+  .dock thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .dock tbody,
+  .dock table {
+    display: block;
+  }
+  .dock tbody tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    border-bottom: 1px solid #93a8be;
+  }
+  .dock tbody td:nth-child(3),
+  .dock tbody td[colspan] {
+    grid-column: 1/-1;
+  }
+  .dock tbody td:nth-child(4)::before {
+    content: 'Cleared: ';
+  }
+  .dock tbody td:nth-child(5)::before {
+    content: 'Acked: ';
+  }
+  .dock .eventScroll button {
+    min-height: 44px;
+    text-align: left;
+  }
 }

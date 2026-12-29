@@ -6,7 +6,10 @@ import { Device, menus, pages, type Page } from './RemoteDevice';
 import { Access, type ManagedUnit } from './RemoteAccess';
 import { Network } from './RemoteNetwork';
 import { Terminal } from './RemoteTerminal';
-import type { Protocol } from './remote-protocol';
+import { LpodWeb } from './LpodWeb';
+import { CdmWeb } from './CdmWeb';
+import { MibBrowser } from './MibBrowser';
+import type { Protocol } from './RemoteAccess';
 import { Stamp } from './RackFaces';
 import { params, reasonText } from './engine';
 import s from './remote.module.css';
@@ -33,6 +36,8 @@ function Console(props: Props) {
   const rad = unit === 'nms' && state.chain === 'scpc';
   const model = unit === 'nms' && !rad ? 'E-NMS' : models[unit];
   const active = online && (role === 'view' || role === 'control');
+  const comtech = unit === 'buc' || unit === 'cdm';
+  const writable = role === 'control' && !props.disabled;
   if ((unit === 'cel' && state.chain !== 'tdma') || (unit === 'cdm' && state.chain !== 'scpc')) {
     return (
       <p role="status">
@@ -49,8 +54,12 @@ function Console(props: Props) {
         <b>{model}</b>
         <Access {...props} unit={unit} protocol={channel} online={online} />
       </div>
-      {(unit === 'cdm' || unit === 'buc') && (
-        <div className={`${s.line} ${s.protocol}`}>
+      {comtech && (
+        <div
+          className={`${s.line} ${s.protocol}`}
+          role="group"
+          aria-label={vi ? 'Giao thức quản lý' : 'Management protocol'}
+        >
           {(['web', 'snmp', 'telnet'] as const).map((id) => (
             <button type="button" key={id} aria-pressed={id === protocol} onClick={() => setProtocol(id)}>
               {id === 'web' ? 'HTTP' : id === 'snmp' ? 'SNMP' : 'Telnet'}
@@ -64,6 +73,7 @@ function Console(props: Props) {
         </p>
       )}
       {active &&
+        protocol === 'web' &&
         belongs &&
         last &&
         last.command.source === channel &&
@@ -79,11 +89,25 @@ function Console(props: Props) {
           {vi ? 'Mất kết nối quản lý' : 'Management unavailable'}
         </p>
       )}
-      {active && protocol !== 'web' && (unit === 'buc' || unit === 'cdm') && (
-        <Terminal key={protocol + role} {...props} unit={unit} protocol={protocol} writable={role === 'control'} />
+      {active && comtech && protocol === 'snmp' && (
+        <MibBrowser key={role} {...props} unit={unit} writable={writable} />
       )}
+      {online &&
+        comtech &&
+        protocol === 'telnet' &&
+        (role === 'control' ? (
+          <Terminal {...props} unit={unit} protocol="telnet" writable={writable} />
+        ) : (
+          <p role="status" className={s.notice}>
+            {vi ? 'Telnet yêu cầu quyền điều khiển.' : 'Telnet requires control access.'}
+          </p>
+        ))}
+      {active && protocol === 'web' && unit === 'buc' && (
+        <LpodWeb key={role} {...props} writable={writable} />
+      )}
+      {active && protocol === 'web' && unit === 'cdm' && <CdmWeb key={role} {...props} writable={writable} />}
       {active && unit === 'nms' && <Network {...props} />}
-      {active && protocol === 'web' && unit !== 'nms' && (
+      {active && protocol === 'web' && unit === 'cel' && (
         <div className={s.layout}>
           <nav className={s.menu} aria-label={model}>
             {(menus[unit] ?? []).map((id) => (
@@ -94,7 +118,7 @@ function Console(props: Props) {
           </nav>
           <div className={s.body} key={`${role}:${page}`}>
             <h3>{pages[page][vi ? 1 : 0]}</h3>
-            <Device {...props} writable={role === 'control'} unit={unit} page={page} />
+            <Device navigate={setPage} {...props} writable={role === 'control'} unit={unit} page={page} />
           </div>
         </div>
       )}

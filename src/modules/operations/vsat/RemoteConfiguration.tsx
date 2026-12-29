@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Command } from './engine';
+import { manualPowerLocked, type Command } from './engine';
 import { object } from './objects';
 import type { PanelProps } from './panel';
 import { Edit } from './RemoteReadings';
@@ -19,7 +19,12 @@ function ConfigForm(props: PanelProps & { unit: DeviceTarget }) {
         <Maintenance {...props} source="nms" writable={writable} />
       </fieldset>
       {pending && (
-        <Confirm {...props} command={pending} cancel={() => setPending(null)}>
+        <Confirm
+          {...props}
+          disabled={props.disabled || manualPowerLocked(state, pending.source, pending.key)}
+          command={pending}
+          cancel={() => setPending(null)}
+        >
           <p>
             {lang === 'vi' ? 'Thiết bị đích' : 'Target device'}: {object(unit).name}
           </p>

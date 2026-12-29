@@ -1,8 +1,8 @@
 import type { PanelProps } from './panel';
-import type { Protocol } from './remote-protocol';
 import styles from './remote.module.css';
 
 export type ManagedUnit = 'cel' | 'cdm' | 'buc' | 'nms';
+export type Protocol = 'snmp' | 'telnet';
 export type Channel = 'web' | 'nms' | Protocol;
 type AccessProps = Pick<PanelProps, 'state' | 'send' | 'disabled' | 'lang'> & {
   unit: ManagedUnit;
@@ -23,7 +23,8 @@ export function Access({ state, send, disabled, lang, unit, protocol, online }: 
       <b>{role === 'off' ? (vi ? 'Đăng nhập TST' : 'TST login') : vi ? 'Phiên TST' : 'TST session'}</b>
       {(['view', 'control', 'off'] as const).map(
         (level) =>
-          (level !== 'off' || role !== 'off') && (
+          (level !== 'off' || role !== 'off') &&
+          !(protocol === 'telnet' && level === 'view') && (
             <button
               key={level}
               type="button"

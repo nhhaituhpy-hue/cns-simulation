@@ -4,6 +4,8 @@
 
 ## VSAT TST — SCPC + TDM/TDMA
 
+- [Điều khiển từ xa VSAT](docs/simulators/vsat-remote.md): trong **BUC Web** và **CDM Web**, chọn HTTP cho giao diện thiết bị, SNMP cho MIB Browser hoặc Telnet cho khung M&C. Chọn **Điều khiển** để vào Telnet. LPOD: `Config | Amplifier`, kiểm tra bằng `<1/ATT?`. CDM-570AL: `<1/TFQ?`. Chỉ xử lý cục bộ trên trạm TST. CEL có bảng Control Panel; RADview có tìm kiếm và Event Browser.
+
 - `/simulator/software/vsat` · `/simulator/software/vsat/block-diagram`. Mở **GEO** để xem TP. Hồ Chí Minh ↔ Song Tử Tây / Trường Sa Lớn và thử mưa, lệch anten. Chọn **Sơ đồ khối** để xem thiết bị hoặc **Đi theo tín hiệu**. **Chế độ 2D nhẹ** giảm số gói hiển thị và hiệu ứng khi máy yếu. Mặt máy, đấu nối, Web, RADview và sơ đồ dùng chung trạng thái. **Điều kiện mô phỏng** chỉ có khi thực hành tự do. Đổi tuyến sẽ đặt lại trạm. Điều khiển phát hình không dừng giờ làm bài.
 - `/authoring/vsat` và `/review/vsat`: soạn theo mẫu, lưu, cấp bài riêng cho Ôn tập hoặc Kiểm tra. Trước khi cấp bài cần migration mới `0022_vsat_scenario_parameters.sql`. Dùng PostgreSQL thử nghiệm cô lập; `npx vitest run tests/vsat`. Không dùng cấu hình, tài khoản hay thiết bị thật.
 - [Đối chiếu nguồn và giới hạn](docs/simulators/vsat-fidelity-audit.md) · [Dựng hình](docs/simulators/vsat-assets.md) · [Soạn và chấm](docs/simulators/vsat-training.md).

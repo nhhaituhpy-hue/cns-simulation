@@ -1,0 +1,91 @@
+.terminal {
+  min-width: 0;
+  container-type: inline-size;
+}
+.screen {
+  background: #050608;
+  color: #f3f4f5;
+  font:
+    0.925rem/1.4 Consolas,
+    'Liberation Mono',
+    monospace;
+  padding: 0.75rem;
+  overflow-wrap: anywhere;
+}
+.banner {
+  margin-bottom: 0.65rem;
+}
+.log {
+  max-height: min(42dvh, 21rem);
+  min-height: 4rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  color-scheme: dark;
+}
+.log:focus-visible {
+  outline: 2px solid #ffad29;
+}
+.pair {
+  margin-bottom: 0.6rem;
+}
+.reply {
+  white-space: pre-wrap;
+  color: #b4e4ff;
+}
+.issue {
+  color: #ffd482;
+}
+.line {
+  display: grid;
+  align-items: center;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0.45rem;
+}
+.line input {
+  width: 100%;
+  min-width: 0;
+  min-height: 2.25rem;
+  background: #10161d;
+  border: 1px solid #8594a3;
+  border-radius: 0;
+  color: #fff;
+  caret-color: #fff;
+  font: inherit;
+  font-size: 1rem;
+  padding: 0.3rem;
+}
+.line input::placeholder {
+  color: #a4b5c7;
+  opacity: 1;
+}
+.info {
+  padding: 0.45rem 0.75rem;
+}
+.info summary {
+  width: fit-content;
+  color: #164572;
+  font-weight: bold;
+  padding-block: 0.35rem;
+}
+.info code {
+  color: #17354d;
+  font:
+    0.85rem/1.6 Consolas,
+    monospace;
+  overflow-wrap: anywhere;
+}
+@container (max-width: 28rem) {
+  .line {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .line span {
+    grid-column: 1/-1;
+  }
+  .line input,
+  .line button {
+    min-height: 44px;
+  }
+  .screen {
+    padding: 0.55rem;
+  }
+}
