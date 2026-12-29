@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { getImageProps } from "next/image";
-import { usePathname, useRouter } from "next/navigation";
-import { ArrowLeft } from "@phosphor-icons/react/dist/csr/ArrowLeft";
+import { usePathname } from "next/navigation";
+import { BackControl } from "@/components/ui/back-control";
 import { BookOpenText } from "@phosphor-icons/react/dist/csr/BookOpenText";
 import { CalendarCheck } from "@phosphor-icons/react/dist/csr/CalendarCheck";
 import { CaretDown } from "@phosphor-icons/react/dist/csr/CaretDown";
@@ -37,6 +37,7 @@ type AppShellProps = {
 };
 
 const SIMULATOR_ROUTES_WITH_INLINE_BACK = new Set([
+  "/simulator/ads-b",
   "/simulator/dvor-1150",
   "/simulator/dvor-1150a",
   "/simulator/dme-1119a",
@@ -388,21 +389,17 @@ export function AppShell({ children, currentUser }: AppShellProps) {
 
 function AppShellContent({ children, currentUser }: AppShellProps) {
   const pathname = usePathname();
-  const router = useRouter();
   const [mobileNavigationOpen, setMobileNavigationOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [passwordDialogOpen, setPasswordDialogOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const isLogin = pathname === "/login";
-  const isSimulatorDetail = pathname.startsWith("/simulator/");
-  const hasInlineSimulatorBack = SIMULATOR_ROUTES_WITH_INLINE_BACK.has(pathname);
+  const route = pathname.replace(/\/+$/, "");
+  const isSimulatorDetail = route.startsWith("/simulator/");
+  const hasInlineSimulatorBack = SIMULATOR_ROUTES_WITH_INLINE_BACK.has(route);
 
   if (isLogin) {
     return <>{children}</>;
-  }
-
-  function goBackFromSimulator() {
-    router.push("/");
   }
 
   async function signOut() {
@@ -528,16 +525,7 @@ function AppShellContent({ children, currentUser }: AppShellProps) {
       {isSimulatorDetail && !hasInlineSimulatorBack ? (
         <div className="border-b border-[var(--border)] bg-[var(--surface-subtle)]/80 py-1.5 backdrop-blur-xs print:hidden">
           <div className="mx-auto flex min-h-7 max-w-[1600px] items-center px-4 sm:px-5 lg:px-8">
-            <button
-              type="button"
-              onClick={goBackFromSimulator}
-              aria-label="Quay lại trang chủ"
-              title="Quay lại trang chủ"
-              className="group inline-flex h-7 items-center gap-1.5 rounded border border-[var(--border)] bg-[var(--surface)]/90 px-2.5 text-[11px] font-medium text-[var(--text-secondary)] shadow-xs transition-all duration-150 hover:border-[var(--accent-border)] hover:bg-[var(--accent-muted)] hover:text-[var(--accent)] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-1.5 focus-visible:ring-[var(--accent)] motion-reduce:transition-none"
-            >
-              <ArrowLeft aria-hidden size={13} weight="bold" className="transition-transform duration-150 group-hover:-translate-x-0.5" />
-              <span>Quay lại</span>
-            </button>
+            <BackControl href="/simulator" />
           </div>
         </div>
       ) : null}

@@ -32,7 +32,6 @@
   overflow-wrap: anywhere;
 }
 .description { display: grid; gap: 12px; }
-.back { color: #0369a1; font-size: 12px; font-weight: 600; }
 .eyebrow { margin: 0; color: #64748b; font-size: 11px; }
 .description h1 { margin: 0; font-size: 20px; font-weight: 650; line-height: 1.35; }
 .description h2 { margin: 4px 0 0; font-size: 13px; font-weight: 650; }
@@ -49,7 +48,7 @@
 .submit:hover { background: #9a3412; }
 .hardware:active, .submit:active { transform: scale(.98); }
 .hardware:disabled, .submit:disabled { border-color: #64748b; background: #e2e8f0; color: #475569; cursor: not-allowed; transform: none; }
-.hardware:focus-visible, .submit:focus-visible, .back:focus-visible { outline: 2px solid #0284c7; outline-offset: 3px; }
+.hardware:focus-visible, .submit:focus-visible { outline: 2px solid #0284c7; outline-offset: 3px; }
 .help { margin: 0; color: #52657d; font-size: 11px; line-height: 1.6; }
 @media (min-width: 1100px) {
   .workspace { grid-template-columns: minmax(0, 1fr) minmax(0, 2.5fr) minmax(0, 1fr); }

@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowSquareOut } from "@phosphor-icons/react/dist/csr/ArrowSquareOut";
-import { ArrowLeft } from "@phosphor-icons/react/dist/csr/ArrowLeft";
+import { BackControl } from "@/components/ui/back-control";
 import { CheckCircle } from "@phosphor-icons/react/dist/csr/CheckCircle";
 import { DownloadSimple } from "@phosphor-icons/react/dist/csr/DownloadSimple";
 import { PencilSimple } from "@phosphor-icons/react/dist/csr/PencilSimple";
@@ -9,7 +9,6 @@ import { CaretDown } from "@phosphor-icons/react/dist/csr/CaretDown";
 import { CaretRight } from "@phosphor-icons/react/dist/csr/CaretRight";
 import { Trash } from "@phosphor-icons/react/dist/csr/Trash";
 import { WarningCircle } from "@phosphor-icons/react/dist/csr/WarningCircle";
-import Link from "next/link";
 import styles from "@/components/scenario/scenario-list.module.css";
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { getSimulatorModule } from "@/modules/core/registry";
@@ -334,13 +333,7 @@ export function ScenarioManagementWorkspace({
     <main className="mx-auto w-full max-w-[1280px] px-4 py-8 sm:px-6 lg:px-8">
       <header className="pb-6">
         <nav aria-label="Đường dẫn kịch bản" className="mb-5">
-          <Link
-            href="/authoring"
-            className="inline-flex items-center gap-1.5 rounded-[6px] px-2 py-1 text-[13px] font-medium text-[var(--cns-text-secondary)] hover:text-[var(--cns-text-secondary)] hover:bg-black/[0.04] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0284c7] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--cns-surface-card-subtle)]"
-          >
-            <ArrowLeft aria-hidden size={16} />
-            back
-          </Link>
+          <BackControl href="/authoring" />
         </nav>
         <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--cns-text-secondary)]">
           Kịch bản

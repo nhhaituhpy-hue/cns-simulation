@@ -1,3 +1,4 @@
+import { BackControl } from "@/components/ui/back-control";
 import Image from "next/image";
 import Link from "next/link";
 import card from "@/modules/core/device-card.module.css";
@@ -80,15 +81,12 @@ export function TrainingModulePlaceholder({
   module: SimulatorModuleDefinition;
   mode: TrainingWorkspaceMode;
 }) {
-  const copy = workspaceCopy[mode];
   const backHref = mode === "authoring" ? "/authoring" : "/review";
   const moduleIcon = getSimulatorIconImage(module.id);
 
   return (
     <div className="mx-auto w-full max-w-4xl px-4 py-8 sm:px-6">
-      <Link href={backHref} className="inline-flex min-h-9 items-center rounded px-2 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]">
-        Quay về {copy.title}
-      </Link>
+      <BackControl href={backHref} />
       <section className="mt-5 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6 shadow-sm sm:p-8">
         <div className="flex items-start gap-4">
           <span className="inline-flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[var(--accent-muted)]">

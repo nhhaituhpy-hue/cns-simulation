@@ -1,5 +1,6 @@
 "use client";
 
+import { BackControl } from "@/components/ui/back-control";
 import { ArrowLeft } from "@phosphor-icons/react/dist/csr/ArrowLeft";
 import { WarningCircle } from "@phosphor-icons/react/dist/csr/WarningCircle";
 import Link from "next/link";
@@ -156,12 +157,14 @@ export function TerminalSession({
         <p className="mt-2 text-sm text-[var(--text-secondary)]">
           Kịch bản có thể đã bị xóa hoặc địa chỉ không còn hợp lệ.
         </p>
-        <Link
-          href={officialExam?.returnHref ?? "/student"}
-          className="mt-6 inline-flex min-h-11 items-center justify-center rounded bg-[var(--accent)] px-4 text-sm font-semibold text-white hover:bg-[var(--accent-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2"
-        >
-          Về danh sách bài thực hành
-        </Link>
+        {officialExam ? (
+          <Link
+            href={officialExam.returnHref}
+            className="mt-6 inline-flex min-h-11 items-center justify-center rounded bg-[var(--accent)] px-4 text-sm font-semibold text-white hover:bg-[var(--accent-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2"
+          >
+            Về danh sách bài thực hành
+          </Link>
+        ) : <div className="mt-6"><BackControl href="/student/ads-b" /></div>}
       </section>
     );
   }
@@ -176,13 +179,16 @@ export function TerminalSession({
         <p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">
           Cảm biến vừa mở không phải thiết bị cần xử lý trong kịch bản này. Hãy quay lại QCMS và kiểm tra dấu hiệu cảnh báo.
         </p>
-        <Link
-          href={officialExam?.scenarioHref ?? `/student/simulation?id=${scenario.id}`}
-          className="mt-6 inline-flex min-h-11 items-center justify-center gap-2 rounded bg-[var(--accent)] px-4 text-sm font-semibold text-white hover:bg-[var(--accent-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2"
-        >
-          <ArrowLeft aria-hidden size={18} />
-          Quay lại QCMS
-        </Link>
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+          {!officialExam && <BackControl href="/student/ads-b" />}
+          <Link
+            href={officialExam?.scenarioHref ?? `/student/simulation?id=${scenario.id}`}
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded bg-[var(--accent)] px-4 text-sm font-semibold text-white hover:bg-[var(--accent-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2"
+          >
+            <ArrowLeft aria-hidden size={18} />
+            Quay lại QCMS
+          </Link>
+        </div>
       </section>
     );
   }
@@ -221,7 +227,6 @@ export function TerminalSession({
         <GradingResult
           result={recording.gradingResult}
           onRetry={retry}
-          backHref="/student"
         />
       </div>
     );
@@ -234,13 +239,16 @@ export function TerminalSession({
     <div className="mx-auto w-full max-w-[1400px] px-4 py-5 sm:px-6 lg:px-8">
       <div className="mb-5 flex flex-col gap-3 border-b border-[var(--border)] pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <Link
-            href={officialExam?.scenarioHref ?? `/student/simulation?id=${scenario.id}`}
-            className="inline-flex min-h-9 items-center gap-2 rounded text-sm font-semibold text-[var(--accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2"
-          >
-            <ArrowLeft aria-hidden size={17} />
-            QCMS
-          </Link>
+          <div className="flex flex-wrap items-center gap-3">
+            {!officialExam && <BackControl href="/student/ads-b" />}
+            <Link
+              href={officialExam?.scenarioHref ?? `/student/simulation?id=${scenario.id}`}
+              className="inline-flex min-h-9 items-center gap-2 rounded text-sm font-semibold text-[var(--accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2"
+            >
+              <ArrowLeft aria-hidden size={17} />
+              QCMS
+            </Link>
+          </div>
           <h1 className="mt-2 text-2xl font-bold tracking-tight text-[var(--text-primary)] md:text-3xl">
             Terminal bảo trì
           </h1>

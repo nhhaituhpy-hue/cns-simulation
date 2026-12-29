@@ -111,7 +111,7 @@ describe("ScenarioManagementWorkspace", () => {
     expect(
       screen.getByRole("heading", { name: "DVOR 220" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "back" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Back" })).toHaveAttribute(
       "href",
       "/authoring",
     );

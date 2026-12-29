@@ -16,7 +16,7 @@ import { Dvor1150TrainingHud } from "./pmdt-training-hud";
 import { useDvor1150PmdtStore } from "@/stores/dvor1150-pmdt-store";
 import type { Dvor1150PmdtMode } from "@/lib/dvor1150";
 import { Dvor1150ConfigPersistenceBoundary } from "@/components/simulator/simulator-config-persistence";
-import { SimulatorToolbarBackButton } from "@/components/simulator/simulator-toolbar-back-button";
+import { BackControl } from "@/components/ui/back-control";
 import { ScenarioParametersRouteLoader } from "@/components/scenario/scenario-parameters-route-loader";
 import { PracticeFeedbackButton } from "@/components/scenario/practice-feedback-button";
 import { Dvor1150HardwareStage } from "./dvor1150-hardware-stage";
@@ -160,7 +160,7 @@ export function Dvor1150PmdtLayout({
     </Suspense>
     <div className="dvor1150-simulator-frame">
       {mode === "preview" || scenarioAuthoringEnabled || scenario.active ? <nav className="dvor1150-simulator-tools" aria-label="DVOR 1150 simulator tools">
-        {mode === "preview" && !practiceRequested ? <SimulatorToolbarBackButton /> : null}
+        {mode === "preview" && !practiceRequested ? <BackControl href="/simulator" /> : null}
         {canAuthorScenario ? <button type="button" onClick={() => setScenarioParametersOpen(true)}>Scenario Parameters</button> : null}
         {canAuthorScenario ? <span className="dvor1150-scenario-role-badge">EXAMINER</span> : null}
         {!practiceRequested ? <Dvor1150TrainingHud examinerView={canAuthorScenario} /> : null}

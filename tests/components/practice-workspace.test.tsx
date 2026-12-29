@@ -12,6 +12,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 describe("practice three column workspace", () => {
   it.each(["dvor-1150", "dvor-1150a", "dme-1119a"] as const)("presents a PMDT-only %s task without an unavailable hardware step", moduleId => {
     render(<workspace.PracticeWorkspace {...base} moduleId={moduleId}><button>PMDT</button></workspace.PracticeWorkspace>);
+    expect(screen.getByRole("link", { name: "Back" })).toHaveAttribute("href", `/review/${moduleId}`);
     expect(screen.queryByRole("button", { name: /Bước 2/ })).not.toBeInTheDocument();
     expect(screen.queryByText(/chưa hỗ trợ/)).not.toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Mô tả tình huống" })).toHaveTextContent("Chỉ xử lý trên PMDT");
@@ -19,6 +20,7 @@ describe("practice three column workspace", () => {
   });
   it("keeps the native center inert until the requested published scenario is loaded", () => {
     render(<workspace.PracticeWorkspace {...base} scenario={null}><button>Old native control</button></workspace.PracticeWorkspace>);
+    expect(screen.getByRole("link", { name: "Back" })).toHaveAttribute("href", "/review/dme-320");
     expect(screen.getByRole("button", { name: "Old native control", hidden: true }).closest("[data-practice-center]")).toHaveAttribute("inert");
     expect(screen.queryByRole("button", { name: /Nộp bài/ })).not.toBeInTheDocument();
   });

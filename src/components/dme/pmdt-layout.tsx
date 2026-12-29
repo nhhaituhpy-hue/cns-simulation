@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { guideDme1119a } from "@/lib/scenarios/guide-selex";
 import { PracticeWorkspace } from "@/components/scenario/practice-workspace";
 import { SimulatorConfigPersistence } from "@/components/simulator/simulator-config-persistence";
-import { SimulatorToolbarBackButton } from "@/components/simulator/simulator-toolbar-back-button";
+import { BackControl } from "@/components/ui/back-control";
 import { ScenarioParametersRouteLoader } from "@/components/scenario/scenario-parameters-route-loader";
 import { PracticeFeedbackButton } from "@/components/scenario/practice-feedback-button";
 import { useScenarioExamAnswer, useScenarioExamResultReader, useScenarioExamSnapshot } from "@/components/scenario-exams/scenario-exam-snapshot-context";
@@ -289,7 +289,7 @@ export function PmdtLayout({
       </Suspense>
       <div className="dme1119a-simulator-frame">
         {mode === "preview" || examSnapshot ? <nav className="dme1119a-simulator-tools" aria-label="DME 1119A simulator tools">
-          {mode === "preview" && !practiceRequested ? <SimulatorToolbarBackButton /> : null}
+          {mode === "preview" && !practiceRequested ? <BackControl href="/simulator" /> : null}
           {/* Back would remount a source URL and reload it over the unsaved draft. */}
           {mode === "preview" && !requestedScenarioId && !examSnapshot ? diagramLink : null}
           {mode === "preview" && !practiceRequested && !examSnapshot ? <button type="button" onClick={() => setConfigPanelOpen(true)}>Simulation Parameters</button> : null}

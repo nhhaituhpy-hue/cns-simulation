@@ -36,6 +36,7 @@ describe("operations software route dispatcher", () => {
   ])("renders the real $name simulator", ({ module, applicationLabel }) => {
     render(<OperationsSoftwareSimulator module={module} />);
 
+    expect(screen.getByRole("link", { name: "Back" })).toHaveAttribute("href", "/simulator");
     expect(screen.getByLabelText(applicationLabel)).toBeInTheDocument();
     expect(screen.getByRole("dialog", { name: "Connection List" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Ranh giới module đã sẵn sàng" })).not.toBeInTheDocument();

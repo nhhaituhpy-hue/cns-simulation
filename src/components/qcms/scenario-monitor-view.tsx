@@ -1,5 +1,6 @@
 "use client";
 
+import { BackControl } from "@/components/ui/back-control";
 import Link from "next/link";
 import { ArrowLeft } from "@phosphor-icons/react/dist/csr/ArrowLeft";
 import { Warning } from "@phosphor-icons/react/dist/csr/Warning";
@@ -116,13 +117,15 @@ export function ScenarioMonitorView({
         <p className="mt-2 max-w-[52ch] text-sm leading-6 text-[var(--text-secondary)]">
           Kịch bản có thể đã bị xóa hoặc đường dẫn không còn hợp lệ.
         </p>
-        <Link
-          href={officialExam?.returnHref ?? "/student/ads-b"}
-          className="mt-6 inline-flex min-h-11 items-center gap-2 rounded bg-[var(--accent)] px-4 text-sm font-semibold text-white hover:bg-[var(--accent-hover)]"
-        >
-          <ArrowLeft aria-hidden size={17} />
-          Về danh sách bài thực hành
-        </Link>
+        {officialExam ? (
+          <Link
+            href={officialExam.returnHref}
+            className="mt-6 inline-flex min-h-11 items-center gap-2 rounded bg-[var(--accent)] px-4 text-sm font-semibold text-white hover:bg-[var(--accent-hover)]"
+          >
+            <ArrowLeft aria-hidden size={17} />
+            Về danh sách bài thực hành
+          </Link>
+        ) : <div className="mt-6"><BackControl href="/student/ads-b" /></div>}
       </section>
     );
   }
@@ -145,13 +148,15 @@ export function ScenarioMonitorView({
     <section className="mx-auto w-full max-w-[1400px] px-4 py-6 sm:px-6 lg:px-8">
       <header className="flex flex-col gap-4 border-b border-[var(--border)] pb-5 lg:flex-row lg:items-start lg:justify-between">
         <div className="min-w-0">
-          <Link
-            href={officialExam?.returnHref ?? "/student/ads-b"}
-            className="inline-flex min-h-9 items-center gap-2 rounded px-1 text-sm font-semibold text-[var(--accent)] hover:underline"
-          >
-            <ArrowLeft aria-hidden size={17} />
-            Danh sách bài thực hành
-          </Link>
+          {officialExam ? (
+            <Link
+              href={officialExam.returnHref}
+              className="inline-flex min-h-9 items-center gap-2 rounded px-1 text-sm font-semibold text-[var(--accent)] hover:underline"
+            >
+              <ArrowLeft aria-hidden size={17} />
+              Danh sách bài thực hành
+            </Link>
+          ) : <BackControl href="/student/ads-b" />}
           <div className="mt-3 flex flex-wrap items-center gap-3">
             <h1 className="text-2xl font-bold tracking-tight text-[var(--text-primary)] sm:text-3xl">
               {scenario.title}

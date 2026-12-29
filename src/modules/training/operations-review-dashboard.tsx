@@ -1,11 +1,10 @@
 "use client";
 
-import { ArrowLeft } from "@phosphor-icons/react/dist/csr/ArrowLeft";
+import { BackControl } from "@/components/ui/back-control";
 import { CheckCircle } from "@phosphor-icons/react/dist/csr/CheckCircle";
 import { Play } from "@phosphor-icons/react/dist/csr/Play";
 import { WarningCircle } from "@phosphor-icons/react/dist/csr/WarningCircle";
 import { X } from "@phosphor-icons/react/dist/csr/X";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -262,13 +261,7 @@ export function OperationsReviewDashboard({
     <div className="mx-auto w-full max-w-[1280px] px-4 py-8 sm:px-6 lg:px-8 space-y-6">
       {/* Navigation Breadcrumb */}
       <div>
-        <Link
-          href="/review"
-          className="inline-flex items-center gap-1.5 rounded-[6px] px-2 py-1 text-[13px] font-medium text-[var(--cns-text-secondary)] transition-colors hover:bg-black/[0.04] hover:text-[var(--cns-text-secondary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0284c7]"
-        >
-          <ArrowLeft aria-hidden size={15} />
-          <span>Back</span>
-        </Link>
+        <BackControl href="/review" />
       </div>
 
       {/* Main Workspace Section */}

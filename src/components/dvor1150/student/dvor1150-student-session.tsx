@@ -1,8 +1,8 @@
 "use client";
 
+import { BackControl } from "@/components/ui/back-control";
 import { WarningCircle } from "@phosphor-icons/react/dist/csr/WarningCircle";
 import { CheckCircle } from "@phosphor-icons/react/dist/csr/CheckCircle";
-import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   createDvor1150StudentScenario,
@@ -91,9 +91,7 @@ export function Dvor1150StudentSession({ scenarioId, identity }: Dvor1150Student
           <WarningCircle aria-hidden size={38} className="mx-auto text-[#d97706]" />
           <h1 className="mt-4 text-xl font-bold text-[var(--text-primary)]">Không tìm thấy kịch bản DVOR 1150</h1>
           <p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">Kịch bản có thể đã bị xóa hoặc đường dẫn không còn hợp lệ.</p>
-          <Link href="/student/dvor-1150" className="mt-5 inline-flex h-10 items-center rounded bg-[var(--accent)] px-4 text-sm font-semibold text-white">
-            Quay lại danh sách
-          </Link>
+          <div className="mt-5"><BackControl href="/student/dvor-1150" /></div>
         </div>
       </main>
     );
@@ -120,7 +118,7 @@ export function Dvor1150StudentSession({ scenarioId, identity }: Dvor1150Student
           <CheckCircle aria-hidden size={44} weight="fill" className="mx-auto text-[#16a34a]" />
           <h1 className="mt-4 text-2xl font-bold text-[var(--text-primary)]">Đã hoàn thành kịch bản DVOR 1150</h1>
           <p className="mt-3 text-sm leading-6 text-[var(--text-secondary)]">{requiresHardware ? "Đã ghi nhận thao tác PMDT và lựa chọn khối/card." : "Đã hoàn thành các yêu cầu trên PMDT."}</p>
-          <Link href="/student/dvor-1150" className="mt-6 inline-flex h-10 items-center rounded bg-[var(--accent)] px-4 text-sm font-semibold text-white">Về danh sách kịch bản</Link>
+          <div className="mt-6"><BackControl href="/student/dvor-1150" /></div>
         </div>
       </main>
     );

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft } from "@phosphor-icons/react/dist/csr/ArrowLeft";
+import { BackControl } from "@/components/ui/back-control";
 import { FolderOpen } from "@phosphor-icons/react/dist/csr/FolderOpen";
 import { MapPin } from "@phosphor-icons/react/dist/csr/MapPin";
 import { Monitor } from "@phosphor-icons/react/dist/csr/Monitor";
@@ -93,13 +93,7 @@ export function AdsbStudentDashboard() {
     <div className="space-y-6">
       {/* Navigation Breadcrumb */}
       <div>
-        <Link
-          href="/review"
-          className="inline-flex items-center gap-1.5 rounded-[6px] px-2 py-1 text-[13px] font-medium text-[var(--cns-text-secondary)] transition-colors hover:bg-black/[0.04] hover:text-[var(--cns-text-secondary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0284c7]"
-        >
-          <ArrowLeft aria-hidden size={15} />
-          <span>Danh sách thiết bị</span>
-        </Link>
+        <BackControl href="/review" />
       </div>
 
       {storageError ? (

@@ -83,6 +83,7 @@ it("edits both languages, previews a real definition and saves source before sep
   });
   vi.stubGlobal("fetch", api);
   render(<VsatAuthoring />);
+  expect(screen.getByRole("link", { name: "Back" })).toHaveAttribute("href", "/authoring");
   await click(d.title);
   await click("EN");
   fireEvent.change(screen.getByLabelText("Title (EN)"), { target: { value: "My pointing" } });
@@ -126,6 +127,11 @@ it("shows only assigned practice, guides on demand, freezes retries, reads serve
     throw new Error(url);
   });
   render(<VsatReview />);
+  expect(screen.getByRole("link", { name: "Back" })).toHaveAttribute("href", "/review");
+  await click(d.title);
+  expect(screen.queryByRole("link", { name: "Back" })).toBeNull();
+  await click("Back");
+  expect(screen.getByRole("link", { name: "Back" })).toHaveAttribute("href", "/review");
   await click(d.title);
   expect(screen.queryByText(samples[0].title)).toBeNull();
   expect(screen.queryByText(/Kiểm tra trên sơ đồ/)).toBeNull();

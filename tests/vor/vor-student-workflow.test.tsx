@@ -72,6 +72,7 @@ describe("VOR student workflow", () => {
       />,
     );
     await loginAs(user);
+    expect(screen.getByRole("link", { name: "Back" })).toHaveAttribute("href", "/student/vor");
 
     const localButton = screen.getByRole("button", { name: "Local" });
     const bypassButton = screen.getByRole("button", { name: "Bypass" });

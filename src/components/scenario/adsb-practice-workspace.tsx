@@ -1,5 +1,6 @@
 "use client";
 
+import { BackControl } from "@/components/ui/back-control";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { PracticeGuideMirror, usePracticeGuide } from "@/components/scenario/practice-guide";
@@ -54,10 +55,15 @@ function ScopedPracticeLoader({ owner, access, scenarioId, scope }: { owner: str
     })();
     return () => controller.abort();
   }, [owner, access, scenarioId, scope]);
-  if (!owner) return <p role="status">Vui lòng đăng nhập để ôn tập.</p>;
-  if (!UUID.test(scenarioId)) return <p role="alert">Đường dẫn kịch bản không hợp lệ.</p>;
-  if (!loaded || loaded.scope !== scope) return <p role="status">Đang tải bài ôn tập ADS-B…</p>;
-  if (!loaded.row) return <p role="alert">{loaded.error}</p>;
+  if (!owner || !UUID.test(scenarioId) || loaded?.scope !== scope || !loaded.row) {
+    return <div className="space-y-3 p-3">
+      <BackControl href="/review/ads-b" />
+      {!owner ? <p role="status">Vui lòng đăng nhập để ôn tập.</p>
+        : !UUID.test(scenarioId) ? <p role="alert">Đường dẫn kịch bản không hợp lệ.</p>
+        : loaded?.scope !== scope ? <p role="status">Đang tải bài ôn tập ADS-B…</p>
+        : <p role="alert">{loaded.error}</p>}
+    </div>;
+  }
   return <NativePractice key={`${scope}:${loaded.row.membershipId}:${loaded.row.revision}`} owner={owner} access={access} row={loaded.row} />;
 }
 

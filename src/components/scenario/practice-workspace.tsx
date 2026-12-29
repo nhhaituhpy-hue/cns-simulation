@@ -1,8 +1,8 @@
 "use client";
 
+import { BackControl } from "@/components/ui/back-control";
 import { createContext, useContext, useEffect, useRef, type ReactNode } from "react";
 import { selexScenarioTask } from "@/lib/selex-scenario-task";
-import Link from "next/link";
 import type { ScenarioParametersModuleId } from "@/lib/scenario-parameters";
 import { usePracticeSubmission } from "./attempt-feedback-client";
 import { PracticeFeedbackButton } from "./practice-feedback-button";
@@ -53,8 +53,9 @@ export function PracticeWorkspace({ enabled = true, ...props }: PracticeWorkspac
         // submitted attempt must not trigger F5/F7/F8 outside the center.
         if (active && (locked || (event.target instanceof Element && event.target.closest("[data-practice-assistant]")))) event.stopPropagation();
       }}>
+      {enabled && !active && <div className="p-3"><BackControl href={`/review/${props.moduleId}`} /></div>}
       {active && scenario ? <section aria-label="Mô tả tình huống" className={styles.description}>
-        <Link href={`/review/${props.moduleId}`} className={styles.back}>← Danh sách ôn tập</Link>
+        <BackControl href={`/review/${props.moduleId}`} />
         <p className={styles.eyebrow}>Tình huống thực hành</p>
         <h1>{scenario.name}</h1>
         {scenario.difficulty ? <span className={styles.badge}>{({ basic: "Cơ bản", intermediate: "Trung bình", advanced: "Nâng cao", easy: "Cơ bản", medium: "Trung bình", hard: "Nâng cao" } as Record<string, string>)[scenario.difficulty] ?? scenario.difficulty}</span> : null}

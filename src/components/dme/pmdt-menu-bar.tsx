@@ -130,8 +130,7 @@ function MenuItemRow({ group, item, closeMenu }: MenuItemRowProps) {
       return;
     }
     if (item.action === "exit-pmdt") {
-      // Stage 4 G20: Exit leaves the PMDT for the device home view, the
-      // same target as the simulator toolbar's back button.
+      // Native Exit is separate from the website Back link.
       if (typeof window !== "undefined") window.location.assign("/");
       closeMenu();
       return;

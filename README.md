@@ -2,6 +2,11 @@
 
 Ứng dụng web phục vụ xây dựng kịch bản, thực hành chẩn đoán sự cố kỹ thuật và sát hạch/đánh giá kỹ thuật viên trên các nhóm thiết bị bảo đảm hoạt động bay (CNS): **VOR**, **DME**, **ADS-B**, **VHF** và **VSAT**.
 
+## Điều hướng thiết bị — Back
+
+- Nút `Back` dùng chung cho phần mềm khai thác và sơ đồ khối → `/simulator`, danh sách kịch bản → `/authoring`, danh sách ôn tập → `/review`. Mở trực tiếp, tải lại hay mở tab mới đều về đúng danh mục, không phụ thuộc lịch sử trình duyệt.
+- Trong bài ôn tập, `Back` về danh sách của thiết bị. VHF và VSAT đóng bài tại chỗ, giữ ngôn ngữ và tải lại danh sách; không thoát khi đang nộp. ADS-B giữ riêng lối vào `/student/ads-b` và `/review/ads-b`. Không thay phím thiết bị, bước trước của trình soạn hoặc điều hướng phiên thi.
+
 ## VSAT TST — SCPC + TDM/TDMA
 
 - [Điều khiển từ xa VSAT](docs/simulators/vsat-remote.md): trong **BUC Web** và **CDM Web**, chọn HTTP cho giao diện thiết bị, SNMP cho MIB Browser hoặc Telnet cho khung M&C. Chọn **Điều khiển** để vào Telnet. LPOD: `Config | Amplifier`, kiểm tra bằng `<1/ATT?`. CDM-570AL: `<1/TFQ?`. Chỉ xử lý cục bộ trên trạm TST. CEL có bảng Control Panel; RADview có tìm kiếm và Event Browser.

@@ -1,8 +1,8 @@
 "use client";
 
 import { Suspense, useCallback, useMemo, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft } from "@phosphor-icons/react/dist/csr/ArrowLeft";
+import { useSearchParams } from "next/navigation";
+import { BackControl } from "@/components/ui/back-control";
 import { useStore } from "zustand";
 import { Dme320ConfigPersistenceBoundary } from "@/components/simulator/simulator-config-persistence";
 import { ScenarioParametersRouteLoader } from "@/components/scenario/scenario-parameters-route-loader";
@@ -196,7 +196,6 @@ export function Dme320Simulator({
   const [activeSectionId, setActiveSectionId] = useState("main");
   const [activeScreenId, setActiveScreenId] = useState<Dme320ScreenId>("home");
   const [openTabs, setOpenTabs] = useState<Dme320ScreenId[]>(["home"]);
-  const router = useRouter();
   const [activeDialog, setActiveDialog] = useState<Dme320DialogId | null>(null);
   const [preloadedScenario, setPreloadedScenario] = useState<Dme320ScenarioDefinition | null>(null);
   const loadScenario = useCallback((definition: Dme320ScenarioDefinition) => {
@@ -502,16 +501,7 @@ export function Dme320Simulator({
       </Suspense>
       {!examSnapshot && !practiceRequested ? <Dme320ConfigPersistenceBoundary store={store} /> : null}
       {!examSnapshot && !practiceRequested ? <section className={styles.simulatorTools} aria-label="Simulator Tools">
-        <button
-          type="button"
-          className={styles.simulatorBackButton}
-          onClick={() => router.push("/")}
-          aria-label="Quay lại trang chủ"
-          title="Quay lại trang chủ"
-        >
-          <ArrowLeft aria-hidden size={12} weight="bold" />
-          <span>Quay lại</span>
-        </button>
+        <div className={styles.simulatorBackButton}><BackControl href="/simulator" /></div>
         <div className={styles.simulatorToolsCluster}>
           <button
             type="button"

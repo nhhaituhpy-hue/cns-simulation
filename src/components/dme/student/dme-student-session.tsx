@@ -1,5 +1,6 @@
 "use client";
 
+import { BackControl } from "@/components/ui/back-control";
 import { CheckCircle } from "@phosphor-icons/react/dist/csr/CheckCircle";
 import { WarningCircle } from "@phosphor-icons/react/dist/csr/WarningCircle";
 import Link from "next/link";
@@ -138,7 +139,9 @@ export function DmeStudentSession({ scenarioId, identity: authIdentity, official
           <WarningCircle aria-hidden size={38} className="mx-auto text-[#d97706]" />
           <h1 className="mt-4 text-xl font-bold text-[var(--text-primary)]">Không tìm thấy kịch bản DME</h1>
           <p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">Kịch bản có thể đã bị xóa hoặc đường dẫn không còn hợp lệ.</p>
-          <Link href={officialExam?.returnHref ?? "/student/dme"} className="mt-5 inline-flex h-10 items-center rounded bg-[var(--accent)] px-4 text-sm font-semibold text-white">Quay lại danh sách</Link>
+          {officialExam ? (
+            <Link href={officialExam.returnHref} className="mt-5 inline-flex h-10 items-center rounded bg-[var(--accent)] px-4 text-sm font-semibold text-white">Quay lại danh sách</Link>
+          ) : <div className="mt-5"><BackControl href="/student/dme" /></div>}
         </div>
       </main>
     );
@@ -152,7 +155,9 @@ export function DmeStudentSession({ scenarioId, identity: authIdentity, official
           <h1 className="mt-4 text-2xl font-bold text-[var(--text-primary)]">Đã nộp bài DME</h1>
           <p className="mt-3 text-sm leading-6 text-[var(--text-secondary)]">Bài làm đã được lưu để giám khảo đọc nhật ký thao tác, nhận xét câu trả lời và nhập điểm chính thức.</p>
           <p className="mt-3 font-mono text-xs text-[var(--text-muted)]">Mã bài nộp: {submittedId}</p>
-          <Link href={officialExam?.returnHref ?? "/student/dme"} className="mt-6 inline-flex h-10 items-center rounded bg-[var(--accent)] px-4 text-sm font-semibold text-white">{officialExam ? "Về tiến độ môn thi" : "Về danh sách bài thực hành"}</Link>
+          {officialExam ? (
+            <Link href={officialExam.returnHref} className="mt-6 inline-flex h-10 items-center rounded bg-[var(--accent)] px-4 text-sm font-semibold text-white">Về tiến độ môn thi</Link>
+          ) : <div className="mt-6"><BackControl href="/student/dme" /></div>}
         </div>
       </main>
     );
@@ -229,6 +234,7 @@ export function DmeStudentSession({ scenarioId, identity: authIdentity, official
     <div className="bg-[var(--cns-surface-card)]">
       {submitError ? <div role="alert" className="min-w-[1024px] border-b border-red-800 bg-red-950 px-4 py-2 text-sm text-red-100">{submitError}</div> : null}
       <div className="min-w-[1024px] border-b border-[var(--cns-border-subtle)] bg-[#111827] px-4 py-2 text-center text-xs text-[#cbd5e1]">
+        {!officialExam && <span className="mr-3 inline-flex align-middle"><BackControl href="/student/dme" /></span>}
         <span className="font-bold text-white">{scenario.title}</span>
         <span className="mx-2 text-[#475569]">|</span>
         <span>{identity.studentName} | {identity.workUnit}</span>

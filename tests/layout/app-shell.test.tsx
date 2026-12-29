@@ -278,35 +278,24 @@ describe("AppShell", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("shows the global header and home back action on the ADS-B simulator route", () => {
-    const pathname = "/simulator/ads-b";
+  it.each([
+    "/simulator/ads-b", "/simulator/dvor-1150", "/simulator/dvor-1150a",
+    "/simulator/dme-1119a", "/simulator/software/dvor-220", "/simulator/software/dme-320",
+    "/simulator/ads-b/", "/simulator", "/simulator/",
+  ])("does not duplicate the native toolbar or link back to itself on %s", (pathname) => {
     mockUsePathname.mockReturnValue(pathname);
     renderShell();
-
-    expect(screen.getByText("Nội dung kiểm thử")).toBeInTheDocument();
     expect(screen.getByRole("banner")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Quay lại trang chủ" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Back" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Quay lại/ })).not.toBeInTheDocument();
   });
 
   it.each([
-    "/simulator/dvor-1150",
-    "/simulator/dvor-1150a",
-    "/simulator/dme-1119a",
-    "/simulator/software/dvor-220",
-    "/simulator/software/dme-320",
-  ])("leaves the home back action to the PMDT toolbar on simulator route %s", (pathname) => {
+    "/simulator/software/vhf", "/simulator/software/vsat", "/simulator/ads-b/block-diagram",
+    "/simulator/dme-1119a/block-diagram", "/simulator/software/dvor-220/block-diagram",
+  ])("links directly to the simulator catalogue from %s", (pathname) => {
     mockUsePathname.mockReturnValue(pathname);
     renderShell();
-
-    expect(screen.queryByRole("button", { name: "Quay lại trang chủ" })).not.toBeInTheDocument();
-  });
-
-  it("returns to the home page from a simulator detail route", () => {
-    mockUsePathname.mockReturnValue("/simulator/ads-b");
-    renderShell();
-
-    fireEvent.click(screen.getByRole("button", { name: "Quay lại trang chủ" }));
-
-    expect(mockRouter.push).toHaveBeenCalledWith("/");
+    expect(screen.getByRole("link", { name: "Back" })).toHaveAttribute("href", "/simulator");
   });
 });

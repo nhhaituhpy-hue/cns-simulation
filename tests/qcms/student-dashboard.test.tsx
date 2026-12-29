@@ -42,6 +42,7 @@ describe("StudentDashboard", () => {
   it("renders the empty state after hydration", () => {
     render(<StudentDashboard activeModule="ads-b" />);
 
+    expect(screen.getByRole("link", { name: "Back" })).toHaveAttribute("href", "/review");
     expect(screen.getByText("Chưa có bài thực hành")).toBeVisible();
     expect(screen.getByRole("link", { name: "Tạo kịch bản" })).toHaveAttribute(
       "href",

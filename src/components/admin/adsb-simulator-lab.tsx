@@ -1,9 +1,8 @@
 "use client";
 
 import { ArrowCounterClockwise } from "@phosphor-icons/react/dist/csr/ArrowCounterClockwise";
-import { ArrowLeft } from "@phosphor-icons/react/dist/csr/ArrowLeft";
+import { BackControl } from "@/components/ui/back-control";
 import { Terminal } from "@phosphor-icons/react/dist/csr/Terminal";
-import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { TerminalWindow } from "@/components/terminal/terminal-window";
 import {
@@ -122,14 +121,8 @@ export function AdsbSimulatorLab() {
   return (
     <div className="simulator-skin adsb-simulator-lab min-h-screen w-full bg-[var(--cns-surface-card)] text-[var(--cns-text-primary)]">
       <header className="border-b border-[var(--cns-border-subtle)] bg-[var(--cns-surface-card)]">
-        <div className="flex h-8 items-center justify-between gap-3 border-b border-[var(--cns-border-subtle)] px-4">
-          <Link
-            href="/simulator"
-            className="inline-flex items-center gap-1.5 text-[10px] font-semibold text-[var(--cns-text-secondary)] hover:text-[var(--cns-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
-          >
-            <ArrowLeft aria-hidden size={13} />
-            Quay về Simulator
-          </Link>
+        <div className="flex min-h-10 flex-wrap items-center justify-between gap-3 py-1 border-b border-[var(--cns-border-subtle)] px-4">
+          <BackControl href="/simulator" />
           <span className="font-mono text-[10px] text-[var(--cns-text-secondary)]">
             SSH {connectionIpAddress}
           </span>

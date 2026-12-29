@@ -1,5 +1,6 @@
 "use client";
 
+import { BackControl } from "@/components/ui/back-control";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePracticeSubmission } from "@/components/scenario/attempt-feedback-client";
 import { useScenarioStore } from "@/stores/scenario-store";
@@ -379,11 +380,7 @@ function Exercise({
           </p>
         )}
         <div className={styles.line}>
-          {exit && (
-            <button disabled={submission.pending} onClick={exit}>
-              {vi ? "Danh sách" : "Back to list"}
-            </button>
-          )}
+          {exit && <BackControl disabled={submission.pending} onBack={exit} />}
           {!locked && (
             <button aria-pressed={guide} onClick={() => toggle(!guide)}>
               {vi ? "Hướng dẫn giải" : "Step guide"}
@@ -518,6 +515,7 @@ function Workspace({ author }: { author: boolean }) {
   return (
     <div className={play ? "" : "cns-grid-canvas"}>
       <div lang={lang} className={styles.workspace}>
+        {!play && !edit && <div className="mb-5"><BackControl href={author ? "/authoring" : "/review"} /></div>}
         <header className={styles.heading}>
           <div>
             <h1>{author ? (vi ? "Kịch bản" : "Scenarios") : vi ? "Ôn tập" : "Practice"} · VSAT TST</h1>

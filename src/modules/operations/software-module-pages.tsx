@@ -1,8 +1,6 @@
 import { VsatSimulator } from "./vsat/VsatSimulator";
 import { VhfSimulator } from "./vhf/VhfSimulator";
-import { ArrowLeft } from "@phosphor-icons/react/dist/ssr/ArrowLeft";
 import { DesktopTower } from "@phosphor-icons/react/dist/ssr/DesktopTower";
-import Link from "next/link";
 import type { OperationsSoftwareModuleId, SimulatorModuleDefinition } from "@/modules/core/types";
 import { Dme320Simulator } from "@/modules/operations/dme-320";
 import { Dvor220Simulator } from "@/modules/operations/dvor-220";
@@ -27,10 +25,6 @@ export function OperationsSoftwareSimulator({ module }: { module: OperationsModu
 export function OperationsSoftwarePlaceholder({ module }: { module: OperationsModule }) {
   return (
     <div className="mx-auto w-full max-w-4xl px-4 py-8 sm:px-6">
-      <Link href="/simulator" className="inline-flex min-h-9 items-center gap-2 text-sm font-semibold text-[var(--accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]">
-        <ArrowLeft aria-hidden size={17} />
-        Quay về Simulator
-      </Link>
       <section className="mt-5 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6 shadow-sm sm:p-8">
         <div className="flex items-start gap-4">
           <span className="inline-flex size-12 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-muted)] text-[var(--accent)]">

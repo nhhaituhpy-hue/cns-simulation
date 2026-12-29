@@ -1,9 +1,9 @@
 "use client";
 
+import { BackControl } from "@/components/ui/back-control";
 import { ArrowCounterClockwise } from "@phosphor-icons/react/dist/csr/ArrowCounterClockwise";
 import { CheckCircle } from "@phosphor-icons/react/dist/csr/CheckCircle";
 import { XCircle } from "@phosphor-icons/react/dist/csr/XCircle";
-import Link from "next/link";
 import type { GradingResult as GradingResultData } from "@/lib/types";
 import { StepDiff } from "./step-diff";
 
@@ -16,7 +16,7 @@ export interface GradingResultProps {
 export function GradingResult({
   result,
   onRetry,
-  backHref = "/student",
+  backHref = "/student/ads-b",
 }: GradingResultProps) {
   const ResultIcon = result.passed ? CheckCircle : XCircle;
 
@@ -52,12 +52,7 @@ export function GradingResult({
       <StepDiff comparisons={result.steps} />
 
       <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-between">
-        <Link
-          href={backHref}
-          className="inline-flex min-h-11 items-center justify-center rounded border border-[var(--border-strong)] bg-[var(--surface)] px-4 text-sm font-semibold text-[var(--text-primary)] hover:bg-[var(--surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2"
-        >
-          Về danh sách bài thực hành
-        </Link>
+        <BackControl href={backHref} />
         <button
           type="button"
           onClick={onRetry}

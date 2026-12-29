@@ -87,6 +87,7 @@ describe("real simulator submission integration", () => {
     useRecordingStore.getState().completeTerminal();
     const fetcher = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => String(url).includes("practice-submissions") ? json({ submissionId: "hardware-submission" }) : json({ status: "completed", feedback: report }));
     render(<ScenarioMonitorView scenarioId={scenario.id} autoOpenHardware />);
+    expect(screen.getByRole("link", { name: "Back" })).toHaveAttribute("href", "/student/ads-b");
     const dialog = screen.getByRole("dialog", { name: "Chẩn đoán đường tín hiệu" });
     const component = within(dialog).getAllByRole("button").find((button) => button.hasAttribute("aria-pressed"))!;
     fireEvent.click(component);
@@ -98,11 +99,19 @@ describe("real simulator submission integration", () => {
     expect(JSON.parse(String(fetcher.mock.calls[0][1]?.body))).toMatchObject({ moduleId: "ads-b", scenarioId: scenario.id, payload: { scenarioHardwareSelection: expect.arrayContaining([expect.any(String)]), scenarioHardwareInspected: expect.arrayContaining([expect.any(String)]) } });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
+  it("ADS-B practice keeps both QCMS and Back when the sensor is missing", () => {
+    const scenario = DEFAULT_SCENARIOS[0];
+    render(<TerminalSession scenarioId={scenario.id} sensorId="missing" cacheOwnerId="verified-student" />);
+    expect(screen.getByRole("link", { name: "Quay lại QCMS" })).toHaveAttribute("href", `/student/simulation?id=${scenario.id}`);
+    expect(screen.getByRole("link", { name: "Back" })).toHaveAttribute("href", "/student/ads-b");
+  });
   it.each(["terminal", "qcms"])("ADS-B %s has no AI controls or requests in a legacy official exam", (surface) => {
     const scenario = structuredClone(DEFAULT_SCENARIOS[0]);
     const officialExam = { attemptItemId: "official-item", sessionKey: "official", returnHref: "/student/exams" };
     const fetcher = vi.spyOn(globalThis, "fetch");
     render(surface === "terminal" ? <TerminalSession scenarioId={scenario.id} cacheOwnerId="verified-student" officialExam={officialExam} officialScenario={scenario} /> : <ScenarioMonitorView scenarioId={scenario.id} officialExam={officialExam} officialScenario={scenario} />);
+    expect(screen.queryByRole("link", { name: "Back" })).toBeNull();
+    if (surface === "qcms") expect(screen.getByRole("link", { name: "Danh sách bài thực hành" })).toHaveAttribute("href", officialExam.returnHref);
     expect(screen.queryByRole("button", { name: "Nộp bài ôn tập" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "AI nhận xét bài làm" })).not.toBeInTheDocument();
     expect(fetcher).not.toHaveBeenCalled();
@@ -143,6 +152,8 @@ describe("real simulator submission integration", () => {
     useScenarioStore.setState({ scenarios: [scenario] });
     const fetcher = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => String(url).includes("practice-submissions") ? json({ submissionId: "adsb-submission" }) : json({ status: "completed", feedback: report }));
     render(<TerminalSession scenarioId={scenario.id} cacheOwnerId="verified-student" />);
+    expect(screen.getByRole("link", { name: "QCMS" })).toHaveAttribute("href", `/student/simulation?id=${scenario.id}`);
+    expect(screen.getByRole("link", { name: "Back" })).toHaveAttribute("href", "/student/ads-b");
     act(() => { useRecordingStore.getState().addAction({ ...scenario.expectedActions[0], kind: "menu-selection", step: 1, timestamp: 1 }); useRecordingStore.getState().selectAll(); });
     expect(fetcher).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: "Nộp bài ôn tập" })).not.toBeInTheDocument();

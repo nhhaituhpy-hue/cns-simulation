@@ -16,6 +16,7 @@ describe("GradingResult", () => {
 
     render(<GradingResult result={result} onRetry={() => undefined} />);
 
+    expect(screen.getByRole("link", { name: "Back" })).toHaveAttribute("href", "/student/ads-b");
     expect(screen.getByText("Chưa đạt yêu cầu")).toBeInTheDocument();
     expect(
       screen.getByText(/còn thao tác thừa, vì vậy bài chưa đạt/i),
