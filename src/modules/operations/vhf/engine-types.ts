@@ -1,3 +1,5 @@
+import type { Workstation } from "./workstations";
+
 export type Unit = "tx" | "rx";
 export type Source = "front" | "rear" | "rcms" | "mdt" | "rrc" | "trainer" | "system" | "diagram";
 export type KeyInput = Source | "rrc2" | "rrc3" | "rrc4";
@@ -19,7 +21,10 @@ export type Command = {
     | "connect"
     | "fault";
   source: Source;
+  // RRC and VCS share an ED-137 input. Only scoped exercises identify the desk.
+  operatorPanel?: "rrc" | "vcs";
   unit?: Unit;
+  end?: Unit | "psu";
   key?: string;
   value?: Value;
   ms?: number;
@@ -53,6 +58,7 @@ export type Options = {
   connections?: Flags;
   faults?: Flags;
   allowed?: string[];
+  allowedPanels?: readonly Workstation[];
   pin?: string;
   runId?: string;
   scenarioId?: string;
@@ -70,11 +76,13 @@ export type State = {
   values: Values;
   stored: Values;
   connections: Flags;
+  plugs?: Flags;
   faults: Flags;
   events: Event[];
   channels: Record<Unit, number[]>;
   storedChannels: Record<Unit, number[]>;
   allowed?: string[];
+  allowedPanels?: readonly Workstation[];
   history: { at: number; alarm: Alarm; status: "active" | "cleared" | "ack" }[];
   held: Partial<Record<KeyInput, number>>;
   expired: Partial<Record<KeyInput, boolean>>;

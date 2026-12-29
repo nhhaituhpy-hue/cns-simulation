@@ -75,7 +75,9 @@ function createMonitor() {
 export function AudioMonitor({
   lang,
   input,
+  localOnly = false,
 }: {
+  localOnly?: boolean;
   lang: "vi" | "en";
   input: MonitorInput;
 }) {
@@ -230,75 +232,84 @@ export function AudioMonitor({
           ? t("Tắt âm thanh", "Mute all")
           : t("Bật âm thanh", "Enable audio")}
       </button>
-      <select
-        aria-label={t("Nghe qua", "Listen via")}
-        value={route}
-        onChange={(e) => setRoute(Number(e.target.value))}
-      >
-        {[t("Loa", "Speaker"), t("Tai nghe", "Headset"), "Line", "VoIP"].map(
-          (label, i) => (
-            <option key={i} value={i}>
-              {label}
-              {!input.routes[i] ? " ×" : ""}
-            </option>
-          ),
-        )}
-      </select>
-      <label>
-        {t("Âm lượng", "Volume")}{" "}
-        <input
-          type="range"
-          min={0}
-          max={100}
-          value={master}
-          onChange={(e) => setMaster(Number(e.target.value))}
-        />{" "}
-        {master}%
-      </label>
-      <button type="button" aria-pressed={mic === "on"} onClick={toggleMic}>
-        {mic === "pending"
-          ? t("Hủy", "Cancel")
-          : mic === "on"
-            ? t("Tắt micro", "Stop mic")
-            : t("Bật micro", "Enable mic")}
-      </button>
-      {mic === "on" && typeof MediaRecorder !== "undefined" && (
-        <button
-          type="button"
-          aria-pressed={capturing}
-          onClick={toggleRecord}
-          title={t(
-            "Tối đa 30 giây, chỉ tại máy",
-            "Local only, up to 30 seconds",
-          )}
-        >
-          {capturing
-            ? t("Dừng ghi", "Stop recording")
-            : t("Ghi tại máy", "Record locally")}
-        </button>
-      )}
-      {recordError && (
-        <span role="alert">
-          {t("Không ghi được micro.", "Recording unavailable.")}
-        </span>
-      )}
-      {clip && (
+      {!localOnly && (
         <>
-          {enabled ? (
-            <audio
-              ref={player}
-              style={{ maxWidth: "100%" }}
-              controls
-              controlsList="nodownload"
-              aria-label={t("Nghe lại tại máy", "Local replay")}
-              src={clip}
-            />
-          ) : (
-            <span>{t("Bật âm thanh để nghe lại.", "Enable audio to replay.")}</span>
-          )}
-          <button type="button" onClick={forget}>
-            {t("Bỏ bản ghi", "Discard recording")}
+          <select
+            aria-label={t("Nghe qua", "Listen via")}
+            value={route}
+            onChange={(e) => setRoute(Number(e.target.value))}
+          >
+            {[
+              t("Loa", "Speaker"),
+              t("Tai nghe", "Headset"),
+              "Line",
+              "VoIP",
+            ].map((label, i) => (
+              <option key={i} value={i}>
+                {label}
+                {!input.routes[i] ? " ×" : ""}
+              </option>
+            ))}
+          </select>
+          <label>
+            {t("Âm lượng", "Volume")}{" "}
+            <input
+              type="range"
+              min={0}
+              max={100}
+              value={master}
+              onChange={(e) => setMaster(Number(e.target.value))}
+            />{" "}
+            {master}%
+          </label>
+          <button type="button" aria-pressed={mic === "on"} onClick={toggleMic}>
+            {mic === "pending"
+              ? t("Hủy", "Cancel")
+              : mic === "on"
+                ? t("Tắt micro", "Stop mic")
+                : t("Bật micro", "Enable mic")}
           </button>
+          {mic === "on" && typeof MediaRecorder !== "undefined" && (
+            <button
+              type="button"
+              aria-pressed={capturing}
+              onClick={toggleRecord}
+              title={t(
+                "Tối đa 30 giây, chỉ tại máy",
+                "Local only, up to 30 seconds",
+              )}
+            >
+              {capturing
+                ? t("Dừng ghi", "Stop recording")
+                : t("Ghi tại máy", "Record locally")}
+            </button>
+          )}
+          {recordError && (
+            <span role="alert">
+              {t("Không ghi được micro.", "Recording unavailable.")}
+            </span>
+          )}
+          {clip && (
+            <>
+              {enabled ? (
+                <audio
+                  ref={player}
+                  style={{ maxWidth: "100%" }}
+                  controls
+                  controlsList="nodownload"
+                  aria-label={t("Nghe lại tại máy", "Local replay")}
+                  src={clip}
+                />
+              ) : (
+                <span>
+                  {t("Bật âm thanh để nghe lại.", "Enable audio to replay.")}
+                </span>
+              )}
+              <button type="button" onClick={forget}>
+                {t("Bỏ bản ghi", "Discard recording")}
+              </button>
+            </>
+          )}
         </>
       )}
       <span role="status">

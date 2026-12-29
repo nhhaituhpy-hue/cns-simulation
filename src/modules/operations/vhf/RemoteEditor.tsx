@@ -113,10 +113,10 @@ export function security(value: Value, lang: Lang) {
     `${block} SNMPv1 / TCP / HTTP · ${t("SIP auth required", "Yêu cầu xác thực SIP")}`,
   ][Number(value)];
 }
-function label(p: Param, lang: Lang) {
+export function label(p: Param, lang: Lang) {
   return lang === "vi" ? (names[p.label] ?? p.label) : p.label;
 }
-function display(value: Value, p: Param, lang: Lang) {
+export function display(value: Value, p: Param, lang: Lang) {
   if (p.key.endsWith("Frequency")) return mhz(value);
   if (typeof value === "boolean") return words(lang)(value ? "On" : "Off", value ? "Bật" : "Tắt");
   if (p.key === "secure" || p.key === "rxSecure") return security(value, lang);

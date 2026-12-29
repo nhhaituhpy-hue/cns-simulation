@@ -1,3 +1,4 @@
+import {attached} from "./cables";
 import type { Snapshot, State, KeyInput, Unit, Value } from "./engine-types";
 import { diagnostics, standby } from "./engine-alarms";
 
@@ -32,9 +33,9 @@ const address = (a: Value) =>
     .split(".")
     .reduce((n, b) => (n << 8) | Number(b), 0);
 function route(s: State, u: Unit, index: 1 | 2) {
-  const { values: v, connections: c } = s;
+  const { values: v } = s;
   const key = "lan" + index;
-  if (!c[key] || !v[key + "Enabled"] || (index === 2 && !v.dualLan)) return false;
+  if (!attached(s,key,u) || !v[key + "Enabled"] || (index === 2 && !v.dualLan)) return false;
   const ip = address(v[(u === "tx" ? "ip" : "rxIp") + index]);
   const mask = address(v[u + "Mask" + index]);
   const other = index === 1 ? 2 : 1;
@@ -110,7 +111,7 @@ export function network(s: State, p = supply(s)) {
 }
 export const streams: KeyInput[] = ["rrc", "rrc2", "rrc3", "rrc4"];
 export const sources: KeyInput[] = ["front", "rear", ...streams, "system"];
-function winner(s: State) {
+export function winner(s: State) {
   const order = Object.keys(s.held);
   const active = sources.filter((k) => s.held[k] !== undefined && !s.expired[k]);
   const rank = (k: KeyInput) =>
@@ -150,7 +151,7 @@ export function snapshot(s: State): Snapshot {
       swr > 3 ||
       volts < 21.6 ||
       Number(v.temperature) > 85 ||
-      (c.aux && v.txAux6 === "TXLOW" && f.lowInput),
+      (attached(s,"aux","tx") && v.txAux6 === "TXLOW" && f.lowInput),
     );
   const k = winner(s);
   const remote = streams.includes(k);
@@ -197,7 +198,7 @@ export function snapshot(s: State): Snapshot {
       (audioInput === "VoIP" && remote && net.rtp) ||
       (audioInput === "Line" && twoWire && k === "rear") ||
       (audioInput === "IpTRx" && c.link && sq && signal && !v.forceMute));
-  const monitorLine = c.aux && !!v.monitorLine && (txAudio || (c.link && line));
+  const monitorLine = attached(s,"aux","tx") && !!v.monitorLine && (txAudio || (c.link && line));
   const modulation = txAudio ? Number(v.modulation) : 0;
   const sidetone =
     txAudio &&
@@ -210,7 +211,7 @@ export function snapshot(s: State): Snapshot {
   const rxBusy = rx && c.link && contact(v.rxBusy, sq);
   function gpio(u: Unit, mode: Value) {
     return (
-      c.aux &&
+      attached(s,"aux",u) &&
       power[u] &&
       Boolean(
         mode === "GPO"

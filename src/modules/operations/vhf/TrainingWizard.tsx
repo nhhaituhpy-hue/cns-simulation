@@ -15,10 +15,12 @@ import {
   step,
   stepKinds,
   stepLabel,
+  stepWorkstations,
   writable,
   type VhfScenarioDefinition as Definition,
   type VhfStep,
 } from "./scenario";
+import { workstationName, workstations, workstationSummary } from "./workstations";
 import styles from "./Training.module.css";
 
 export type Lang = "vi" | "en";
@@ -312,11 +314,51 @@ function Rubric({ d, lang, update }: EditProps) {
   };
   return (
     <>
+      <fieldset>
+        <legend>{vi ? "Vị trí được phép" : "Allowed workstations"}</legend>
+        <label>
+          <input
+            type="checkbox"
+            checked={!!d.allowedPanels}
+            onChange={(e) => {
+              const next = { ...d };
+              if (e.target.checked) next.allowedPanels = [...workstations];
+              else delete next.allowedPanels;
+              update(next);
+            }}
+          />
+          {vi ? "Giới hạn vị trí thao tác" : "Limit workstations"}
+        </label>
+        {d.allowedPanels && (
+          <div className={styles.line}>
+            {workstations.map((id) => (
+              <label key={id}>
+                <input
+                  type="checkbox"
+                  checked={d.allowedPanels?.includes(id)}
+                  onChange={(e) => {
+                    const allowedPanels = workstations.filter((key) =>
+                      key === id ? e.target.checked : d.allowedPanels?.includes(key),
+                    );
+                    update({ ...d, allowedPanels });
+                  }}
+                />
+                {workstationName(id, lang)}
+              </label>
+            ))}
+          </div>
+        )}
+      </fieldset>
       <ol className={styles.list}>
         {d.steps.map((s, i) => (
           <li key={i}>
             <div className={styles.line}>
-              <div>{stepLabel(s, lang)}</div>
+              <div>
+                {stepLabel(s, lang, d.allowedPanels)}
+                {d.allowedPanels && !stepWorkstations(s, d.allowedPanels).length && (
+                  <small>{vi ? "Chưa cấp vị trí phù hợp." : "No matching workstation selected."}</small>
+                )}
+              </div>
               <button
                 type="button"
                 disabled={i === 0}
@@ -366,7 +408,10 @@ function Rubric({ d, lang, update }: EditProps) {
             <select value={candidate.key} onChange={(e) => pick(blank(candidate.kind, e.target.value))}>
               {choices(candidate.kind).map((k) => (
                 <option key={k} value={k}>
-                  {candidate.kind === "set" || candidate.kind === "state" ? name(k) : deviceName(k, lang)}
+                  {k === "rrc" && (candidate.kind === "press" || candidate.kind === "release")
+                    ? (d.allowedPanels ?? workstations).filter((id) => id === "rrc" || id === "vcs")
+                        .map((id) => workstationName(id, lang)).join(" / ") || "RRC / VCS"
+                    : candidate.kind === "set" || candidate.kind === "state" ? name(k) : deviceName(k, lang)}
                 </option>
               ))}
             </select>
@@ -676,12 +721,13 @@ export function Wizard({
                   .map(([k, v]) => `${k}=${v}`)
                   .join(" · ") || "TST"}
               </p>
+              {d.allowedPanels && <p>{workstationSummary(d.allowedPanels, lang)}</p>}
               <p>
                 {vi ? "Quyền sửa" : "Permissions"}: {d.allowed.join(", ") || "—"}
               </p>
               <ol className={styles.list}>
                 {d.steps.map((s, i) => (
-                  <li key={i}>{stepLabel(s, lang)}</li>
+                  <li key={i}>{stepLabel(s, lang, d.allowedPanels)}</li>
                 ))}
               </ol>
               <p>
@@ -700,6 +746,10 @@ export function Wizard({
                 ? vi
                   ? "Nhập đề bài bằng cả hai ngôn ngữ."
                   : "Complete both languages."
+                : d.allowedPanels && (!d.allowedPanels.length || d.steps.some((s) => !stepWorkstations(s, d.allowedPanels ?? []).length))
+                  ? vi
+                    ? "Chọn vị trí thao tác phù hợp cho từng tiêu chí."
+                    : "Select a suitable workstation for each criterion."
                 : vi
                   ? "Kiểm tra giới hạn, quyền và ít nhất một thao tác bắt buộc."
                   : "Check the limits, permissions and at least one required action."}

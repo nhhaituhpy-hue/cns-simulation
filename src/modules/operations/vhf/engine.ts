@@ -4,6 +4,7 @@ export * from "./engine-catalog";
 export { initial } from "./engine-state";
 export { snapshot } from "./engine-view";
 
+import { permitsCommand } from "./workstations";
 import type { Command, State, Event } from "./engine-types";
 import { units } from "./engine-catalog";
 import { dispatch, isCommand, log, record } from "./engine-commands";
@@ -109,6 +110,7 @@ export function replayEvents(
         return null;
       const cmd = raw.command;
       if ("pin" in cmd || cmd.source === "trainer" || cmd.type === "fault") return null;
+      if (!permitsCommand(start.allowedPanels, cmd)) return null;
       const { at, reason } = nextEdge(state);
       if (raw.at >= at) {
         if (raw.at !== at) return null;

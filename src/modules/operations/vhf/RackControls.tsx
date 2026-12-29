@@ -89,7 +89,7 @@ type EncoderProps = { radio: RadioProps; turn: (amount: number) => void; select:
 export function Encoder({ radio: { unit, view, lang }, turn, select }: EncoderProps) {
   const knob = useRef<HTMLButtonElement>(null);
   const [angle, rotate] = useState(0);
-  const drag = useRef<{ id: number; pos: number } | null>(null);
+  const drag = useRef<{ id: number; pos: number; centerX: number; centerY: number; horizontal: boolean; originY: number; radial: boolean; remainder: number } | null>(null);
   const moved = useRef(false);
   function step(n: number) {
     rotate(a => a + n * 18);
@@ -107,7 +107,7 @@ export function Encoder({ radio: { unit, view, lang }, turn, select }: EncoderPr
     el?.addEventListener('wheel', onWheel, { passive: false });
     return () => el?.removeEventListener('wheel', onWheel);
   }, []);
-  const help = lang === 'vi' ? 'Kéo, lăn hoặc dùng phím mũi tên; nhấn để chọn' : 'Drag, wheel or use arrow keys; press to select';
+  const help = lang === 'vi' ? 'Giữ và rê trái để giảm, phải để tăng; nhấn để chọn' : 'Drag left to decrease, right to increase; press to select';
   const prefix = unit.toUpperCase();
   return <div className={css.encoder}>
     <button type="button" className={css.knob} disabled={!view[unit]} ref={knob}
@@ -116,12 +116,32 @@ export function Encoder({ radio: { unit, view, lang }, turn, select }: EncoderPr
       onPointerDown={e => {
         if (e.button !== 0 || drag.current) return;
         moved.current = false;
-        drag.current = { id: e.pointerId, pos: e.clientX - e.clientY };
+        const rect = e.currentTarget.getBoundingClientRect();
+        const centerX = rect.left + rect.width / 2, centerY = rect.top + rect.height / 2;
+        const x = e.clientX - centerX, y = e.clientY - centerY;
+        // Mouse travel always turns the shaft the same way, even below its centre.
+        const horizontal = e.pointerType === 'mouse';
+        const radial = !horizontal && Math.hypot(x, y) > rect.width / 4;
+        drag.current = { id: e.pointerId, centerX, centerY, horizontal, originY: e.clientY, radial, remainder: 0,
+          pos: radial ? Math.atan2(y, x) : horizontal ? e.clientX : e.clientX - e.clientY };
         e.currentTarget.setPointerCapture?.(e.pointerId);
       }} onPointerMove={e => {
         const start = drag.current;
         if (!start || e.pointerId !== start.id) return;
-        const n = Math.trunc((e.clientX - e.clientY - start.pos) / 12);
+        if (start.radial) {
+          // Keep the centre fixed and unwrap +/-π so a full turn never jumps backwards.
+          const x = e.clientX - start.centerX, y = e.clientY - start.centerY;
+          if (Math.hypot(x, y) < 5) return;
+          const pos = Math.atan2(y, x), delta = pos - start.pos;
+          start.pos = pos;
+          start.remainder += Math.atan2(Math.sin(delta), Math.cos(delta)) * 10 / Math.PI;
+          const detents = Math.trunc(start.remainder);
+          if (detents) { moved.current = true; start.remainder -= detents; step(detents); }
+          return;
+        }
+        const delta = (start.horizontal ? e.clientX : e.clientX - e.clientY) - start.pos;
+        if (start.horizontal && (Math.abs(delta) >= 5 || Math.abs(e.clientY - start.originY) >= 5)) moved.current = true;
+        const n = Math.trunc(delta / 12);
         if (n) { moved.current = true; start.pos += n * 12; step(n); }
       }} onLostPointerCapture={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}
       onPointerUp={() => { drag.current = null; }}
@@ -133,8 +153,5 @@ export function Encoder({ radio: { unit, view, lang }, turn, select }: EncoderPr
       }}>
       <span style={{ transform: `rotate(${angle}deg)` }} />
     </button>
-    {[-1, 1].map(n => <button type="button" className={css.detent} disabled={!view[unit]} key={n}
-      aria-label={`${prefix} ${n === 1 ? 'CW' : 'CCW'} · ${lang === 'vi' ? (n === 1 ? 'Tăng' : 'Giảm') : (n === 1 ? 'Increase' : 'Decrease')}`}
-      onClick={() => step(n)}>{n === 1 ? '+' : '−'}</button>)}
   </div>;
 }

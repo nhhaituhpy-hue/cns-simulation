@@ -73,7 +73,7 @@ function catalog(u: Unit, level: number, group: string) {
     } else rows.push(field);
   }
   if (group === 'TX config' || group === 'RX config') rows.sort((a, b) => order.indexOf(a.label) - order.indexOf(b.label));
-  return list(group, rows);
+  return list(group === 'RX config' ? 'Rx config' : group === 'TX config' ? 'Tx config' : group, rows);
 }
 
 function measurements({ unit: u, state: { values: v }, view: s }: RadioProps) {

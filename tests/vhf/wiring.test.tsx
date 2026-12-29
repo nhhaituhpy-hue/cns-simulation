@@ -12,6 +12,7 @@ it("routes both ends of a transceiver link through the engine", () => {
     expect(send).toHaveBeenLastCalledWith({
       type: "connect",
       key: "link",
+      end: name === "TX RX" ? "tx" : "rx",
       value: false,
       source: "rear",
     });
@@ -38,8 +39,8 @@ it("shows source and can open monitoring without resetting the run", () => {
     source: "diagram",
     key: "pa",
   });
-  fireEvent.click(screen.getByRole("button", { name: "RCMS / MDT" }));
-  expect(open).toHaveBeenCalledWith("rcms");
+  fireEvent.click(screen.getByRole("button", { name: "RCMS" }));
+  expect(open).toHaveBeenCalledWith("rcms", "tx");
 });
 it("connects the receiver feed at the BNC only on shared antenna profiles", () => {
   const state = initial({ values: { sharedAntenna: true } });
@@ -50,6 +51,7 @@ it("connects the receiver feed at the BNC only on shared antenna profiles", () =
     type: "connect",
     source: "rear",
     key: "rxAnt",
+    end: "tx",
     value: false,
   });
 });

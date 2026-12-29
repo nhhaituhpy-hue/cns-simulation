@@ -75,7 +75,23 @@ function cw(n: number) {
   for (let k = 0; k < n; k++) fireEvent.keyDown(button(/TX Scroll\/Select/), { key: 'ArrowRight' });
 }
 
-describe('Front panel menus', () => {
+function openTx(label:string) {
+  const panel = tx().getByRole('group',{ name: 'TX display' });
+  for(let i=0; i<60; i++) {
+    if(panel.querySelector('[aria-current=true]')?.textContent === label){select();return;}
+    soft('B');
+  }
+  throw Error(`TX item not found: ${label} (${panel.textContent})`);
+}
+function enterCode(code:string) {
+  for(const [i,digit] of [...code.padEnd(4,'–')].entries()) {
+    if(i) soft('B');
+    if(digit==='–')fireEvent.keyDown(button(/TX Scroll/),{key:'ArrowLeft'});
+    else cw(Number(digit));
+  }
+}
+
+describe('Front panel menus' , () => {
   it('uses the manual quick cycle, changes mixed channel, stores CH 02 and returns to main', () => {
     const { read } = mount();
     select();
@@ -106,7 +122,7 @@ describe('Front panel menus', () => {
 
   it('reports inspected alarms, independent of acknowledgement and fault state', () => {
     const { read, sent } = mount(initial({ faults: { pa: true } }));
-    soft('A'); cw(3); select(); select();
+    soft('A'); openTx('Bite system'); openTx('Alarms'); soft('B');
     expect(tx().getByRole('img', { name: /AL ·/ })).toHaveAttribute('data-light', 'red');
     select();
     expect(sent).toHaveBeenCalledWith({ type: 'inspect', unit: 'tx', source: 'front', key: 'pa' });
@@ -120,7 +136,7 @@ describe('Front panel menus', () => {
     soft('A');
     expect(tx().queryByText('Radio control')).toBeNull();
     expect(tx().getByText('Access menu')).toBeVisible();
-    select(); select();
+    openTx('Access menu'); openTx('Menu PIN code');
     cw(1); soft('C');
     expect(tx().getByText('Access control')).toBeVisible();
     cw(3); soft('C');
@@ -134,11 +150,11 @@ describe('Front panel menus', () => {
     const { read } = mount();
     soft('A');
     const encoder = button(/TX Scroll\/Select/);
-    fireEvent.pointerDown(encoder, { button: 0, clientX: 0, clientY: 20, pointerId: 1 });
-    fireEvent.pointerMove(encoder, { clientX: 0, clientY: 8, pointerId: 1 });
+    fireEvent.pointerDown(encoder, { button: 0, clientX: 0, clientY: 20, pointerType: 'mouse', pointerId: 1 });
+    fireEvent.pointerMove(encoder, { clientX: -24, clientY: 8, pointerId: 1 });
     fireEvent.pointerUp(encoder, { pointerId: 1 });
     fireEvent.click(encoder, { detail: 1 });
-    select(); select(); select();
+    select(); soft('B'); select(); soft('B'); select();
     soft('B'); soft('C');
     expect(read().values.txPower).toBe(46.9);
     expect(read().dirty.tx).toBe(true);
@@ -154,13 +170,14 @@ describe('Feedback and save boundaries', () => {
     const { read } = mount(initial({ allowed: [] }));
     select(); select(); select(); cw(1); soft('C');
     expect(read().values.txFrequency).toBe(118000);
-    expect(tx().getByRole('status')).toHaveTextContent('Rejected');
+    expect(tx().getByRole('group', {name:'TX display'})).toHaveTextContent('118.000');
+    expect(tx().queryByText(/Rejected/)).toBeNull();
     expect(read().events.at(-1)?.accepted).toBe(false);
   });
   it('saves the access change on return to main', () => {
     const { read } = mount(initial({ values: { txLevel: 'Operator' } }));
-    soft('A'); select(); select();
-    for (const key of '1881') fireEvent.keyDown(button(/TX Scroll\/Select/), { key });
+    soft('A'); openTx('Access menu'); openTx('Menu PIN code');
+    enterCode('1881');
     soft('C'); cw(1); soft('C');
     expect(read().stored.txLevel).toBe('Technician');
   });
@@ -198,11 +215,11 @@ describe('Feedback and save boundaries', () => {
 describe('TST display responses', () => {
   it('gives transient speaker feedback without leaving the RX default screen', () => {
     mount();
-    fireEvent.click(button(/RX CW/));
+    fireEvent.keyDown(button(/RX Scroll\/Select/), { key: 'ArrowRight' });
     const rx = within(screen.getByRole('region', { name: /RA-7203/ }));
-    expect(rx.getByText(/Speaker/)).toHaveTextContent('51');
+    expect(rx.getByRole('meter', { name: 'Speaker' })).toHaveAttribute('aria-valuenow', '51');
     tick();
-    expect(rx.queryByText(/Speaker/)).toBeNull();
+    expect(rx.queryByRole('meter')).toBeNull();
     expect(rx.getByText('Menu')).toBeVisible();
   });
   it('keeps the reason for a blocked PTT visible after key-up', () => {
@@ -213,27 +230,16 @@ describe('TST display responses', () => {
     expect(read().events.at(-1)?.reason).toBe('key-source');
     expect(snapshot(read()).keyed).toBe(false);
   });
-  it('allows direct keyboard input for large port numbers while retaining the catalog bounds', () => {
-    const { read } = mount();
-    soft('A'); cw(2); select();
-    const find = (label: string) => {
-      for (let i = 0; i < 40; i++) {
-        const node = tx().queryByText(label);
-        if (node?.parentElement?.dataset.selected === 'true') return;
-        cw(1);
-      }
-      throw Error(`Not found: ${label}`);
-    };
-    find('LAN'); select(); find('SNMP port'); select();
-    const knob = button(/TX Scroll\/Select/);
-    for (const key of '16300') fireEvent.keyDown(knob, { key });
-    soft('C');
-    expect(read().values.txSnmp).toBe(16300);
-    select();
-    for (const key of '65536') fireEvent.keyDown(knob, { key });
-    soft('C');
-    expect(read().values.txSnmp).toBe(16300);
-    expect(read().events.at(-1)?.accepted).toBe(false);
+  it('sets large port values by encoder only and clamps the upper limit', () => {
+    const { read } = mount(initial({values:{txSnmp:16299}}));
+    soft('A');openTx('Interface config');openTx('LAN');openTx('SNMP port');
+    const dial=button(/TX Scroll/);
+    for(const key of '65536')fireEvent.keyDown(dial,{key});
+    expect(tx().getByRole('group',{name:'TX display'})).toHaveTextContent('16299');
+    cw(1);soft('C');expect(read().values.txSnmp).toBe(16300);
+    select();fireEvent.pointerDown(dial,{button:0,pointerId:4,pointerType:'mouse',clientX:0,clientY:5});
+    fireEvent.pointerMove(dial,{pointerId:4,clientX:600000,clientY:5});fireEvent.pointerUp(dial,{pointerId:4});
+    soft('C');expect(read().values.txSnmp).toBe(65535);
   });
   it('shows manual status lamps, including SWR, service priority over SIP and no extra PSU lamps', () => {
     mount(initial({ faults: { highSwr: true }, values: { txService: true, rxStandby: true } }));
@@ -252,17 +258,17 @@ describe('Manual front labels and key paths', () => {
     mount();
     expect(tx().getByText('PTT')).toBeVisible();
     expect(tx().getByText('ON/OFF')).toBeVisible();
-    soft('A'); soft('B'); soft('C');
-    expect(tx().getByText('TX config')).toBeVisible();
+    soft('A'); soft('B'); soft('B'); soft('C');
+    expect(tx().getByText('Tx config')).toBeVisible();
     expect(tx().getByText('AM')).toBeVisible();
   });
   it('reaches CH 100 and can clear the preset without changing the live designator', () => {
     const { read } = mount();
-    select(); fireEvent.click(button(/^TX CCW/));
-    expect(tx().getByText('CH 100')).toBeVisible();
+    select(); fireEvent.keyDown(button(/TX Scroll/),{key:'ArrowLeft'});
+    expect(tx().getByText('CH 100:')).toBeVisible();
     soft('C');
     expect(read().values.txFrequency).toBe(120475);
-    select(); select(); select(); select(); fireEvent.click(button(/^TX CCW/));
+    select(); select(); select(); select(); fireEvent.keyDown(button(/TX Scroll/),{key:'ArrowLeft'});
     soft('B');
     expect(read().channels.tx[99]).toBe(0);
     expect(read().values.txFrequency).toBe(120475);
@@ -270,11 +276,31 @@ describe('Manual front labels and key paths', () => {
   it('edits the RX RSSI level with unit-specific controls, returning through the menu', () => {
     const { read } = mount();
     const key = (letter: string) => fireEvent.click(button(new RegExp(`^RX ${letter} ·`)));
-    key('A'); key('B'); key('C'); key('B'); key('C'); key('B'); key('B'); key('C');
-    key('A'); key('C');
+    const rx = within(screen.getByRole('group', { name: 'RX display' }));
+    const open = (name: string, steps: number) => {
+      for (let i = 0; i < steps; i++) key('B');
+      expect(rx.getByText(name).closest('[aria-current=true]')).not.toBeNull();
+      key('C');
+    };
+    key('A');
+    open('Rx config', 2);
+    open('Squelch', 2);
+    open('RSSI SQ level', 3);
+    expect(rx.getByText('20 dBµV')).toBeVisible();
+    const knob = button(/RX Scroll\/Select/);
+    fireEvent.keyDown(knob, { key: '4' });
+    fireEvent.keyDown(knob, { key: 'ArrowRight' });
+    expect(rx.getByText('21 dBµV')).toBeVisible();
+    expect(read().values.rssiThreshold).toBe(20);
+    key('C');
     expect(read().values.rssiThreshold).toBe(21);
     expect(read().stored.rssiThreshold).toBe(20);
-    for (let i = 0; i < 3; i++) fireEvent.click(button(/^RX Back/));
+    for (const steps of [3, 2, 2]) {
+      for (let i = 0; i < steps; i++) key('A');
+      expect(rx.getByText('...').closest('[aria-current=true]')).not.toBeNull();
+      key('C');
+    }
+    expect(rx.getByText('Menu')).toBeVisible();
     expect(read().stored.rssiThreshold).toBe(21);
   });
 });
@@ -294,9 +320,8 @@ it('projects each accessible catalog value to a menu, quick view or direct key o
 
 it('accepts a short exercise PIN without inserting leading zeros or exposing it in the live region', () => {
   const { read } = mount(initial({ values: { txLevel: 'Restricted' }, pin: '27' }));
-  soft('A'); select(); select();
-  const knob = button(/TX Scroll\/Select/);
-  fireEvent.keyDown(knob, { key: '2' }); fireEvent.keyDown(knob, { key: '7' });
+  soft('A'); openTx('Access menu'); openTx('Menu PIN code');
+  enterCode('27');
   expect(tx().getByRole('group', { name: 'TX display' })).not.toHaveTextContent('27');
   select(); cw(1); select();
   expect(read().values.txLevel).toBe('Operator');

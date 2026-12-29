@@ -1,32 +1,53 @@
 "use client";
 
 import { useState } from "react";
-import { levels, params, type Unit } from "./engine";
+import { levels, type Unit } from "./engine";
 import type { PanelProps } from "./panel";
-import { Channels, fieldLock, Setting, Editor, security } from "./RemoteEditor";
+import { Channels, security } from "./RemoteEditor";
 import { alarmTitle, Log } from "./RemoteLog";
 import { clock, mhz, Tuning, words, type Lang } from "./RemoteReadouts";
 import { applicable } from "./rackMenu";
-import { RrcPtt } from "./RrcPtt";
+import { useDeviceEdits } from "./DeviceSettings";
+import { OperatorPanel } from "./OperatorPanel";
 import s from "./Remote.module.css";
 
-type Props = PanelProps & { mode: "rcms" | "rrc" };
+type Props = PanelProps & {
+  mode: "rcms" | "mdt" | "rrc" | "vcs";
+  onReviewAck?: () => void;
+  desk?: ReturnType<typeof useDesk>;
+};
 
-export function Remote({ mode, ...props }: Props) {
+export function Remote({ mode, desk, ...props }: Props) {
+  const local = useDesk();
   return (
-    <div className={s.remote} lang={props.lang} key={`${props.state.scenarioId}:${props.state.runId}`}>
-      {mode === "rrc" ? <Rrc {...props} /> : <Management {...props} />}
+    <div
+      className={s.remote}
+      lang={props.lang}
+      key={`${props.state.scenarioId}:${props.state.runId}`}
+    >
+      {mode === "rrc" || mode === "vcs" ? (
+        <OperatorPanel key={mode} {...props} mode={mode} tx={pathLock(props,"tx","rrc")} rx={pathLock(props,"rx","rrc")} sip={sipStatus(props)} txMode={modeText(props,"tx")} rxMode={modeText(props,"rx")} />
+      ) : (
+        <Management {...props} desk={desk ?? local} source={mode} />
+      )}
     </div>
   );
 }
 
 function status(active: boolean, lang: Lang) {
-  return words(lang)(active ? "Online" : "Offline", active ? "Trực tuyến" : "Mất kết nối");
+  return words(lang)(
+    active ? "Online" : "Offline",
+    active ? "Trực tuyến" : "Mất kết nối",
+  );
 }
 function sipStatus({ lang, view, state }: Omit<PanelProps, "send">) {
   const t = words(lang),
     v = state.values;
-  if (view.sip === "failed" && !v.sipAuth && (v.secure === 3 || v.rxSecure === 3))
+  if (
+    view.sip === "failed" &&
+    !v.sipAuth &&
+    (v.secure === 3 || v.rxSecure === 3)
+  )
     return t("SIP auth required", "Cần xác thực SIP");
   return {
     connected: t("Connected", "Đã kết nối"),
@@ -37,8 +58,12 @@ function sipStatus({ lang, view, state }: Omit<PanelProps, "send">) {
 }
 function modeText({ view, state, lang }: Omit<PanelProps, "send">, unit: Unit) {
   const t = words(lang);
-  if (!view[unit]) return view[unit === "tx" ? "txBoot" : "rxBoot"] ? t("Starting", "Khởi động") : "OFF";
-  if (state.values[unit + "Service"]) return t("Service · local only", "Bảo dưỡng · chỉ tại máy");
+  if (!view[unit])
+    return view[unit === "tx" ? "txBoot" : "rxBoot"]
+      ? t("Starting", "Khởi động")
+      : "OFF";
+  if (state.values[unit + "Service"])
+    return t("Service · local only", "Bảo dưỡng · chỉ tại máy");
   if (view[unit === "tx" ? "txStandby" : "rxStandby"]) return "STBY";
   return state.values[unit + "Main"] ? "MAIN" : "NORM";
 }
@@ -47,260 +72,25 @@ function pathLock(props: PanelProps, u: Unit, source: "rcms" | "mdt" | "rrc") {
     v = state.values,
     t = words(lang);
   if (!view[u] || v[u + "Service"]) return modeText(props, u);
-  if (!(u === "tx" ? view.txNet : view.rxNet)) return t("No LAN path", "Không có đường LAN");
+  if (!(u === "tx" ? view.txNet : view.rxNet))
+    return t("No LAN path", "Không có đường LAN");
   if (source === "rrc") {
     if (view.sip !== "connected") return sipStatus(props);
     if (!view.rtp) return t("RTP unavailable", "Mất RTP");
-    if (v[u + "Protocol"] !== "ED137") return t("ED-137 disabled", "ED-137 đã tắt");
+    if (v[u + "Protocol"] !== "ED137")
+      return t("ED-137 disabled", "ED-137 đã tắt");
   } else {
     const secure = v[u === "tx" ? "secure" : "rxSecure"];
     if (source === "rcms" && secure !== 0)
       return t("Secure mode blocks SNMPv1", "Chế độ bảo mật chặn SNMPv1");
     if (source === "mdt" && (secure === 1 || secure === 3))
       return t("Secure mode blocks TCP", "Chế độ bảo mật chặn TCP");
-    if (source === "rcms" && v[u + "Snmp"] !== 161) return `SNMP ${v[u + "Snmp"]} ≠ 161`;
-    if (source === "mdt" && v[u + "Tcp"] !== 3008) return `TCP ${v[u + "Tcp"]} ≠ 3008`;
+    if (source === "rcms" && v[u + "Snmp"] !== 161)
+      return `SNMP ${v[u + "Snmp"]} ≠ 161`;
+    if (source === "mdt" && v[u + "Tcp"] !== 3008)
+      return `TCP ${v[u + "Tcp"]} ≠ 3008`;
     if (!view[source]) return status(false, lang);
   }
-}
-
-function Rrc(props: PanelProps) {
-  const { state, view, send, lang } = props,
-    v = state.values,
-    t = words(lang);
-  const [target, select] = useState<Unit | undefined>();
-  const [details, show] = useState(false);
-  const tx = pathLock(props, "tx", "rrc"),
-    rx = pathLock(props, "rx", "rrc");
-  const lock = target === "tx" ? tx : target === "rx" ? rx : tx || rx;
-  const canRecall = !lock && (!state.allowed || state.allowed.includes("recall"));
-  const sq = params.find((p) => p.key === "squelch")!;
-  const sqLock = fieldLock({ values: v, unit: "rx", lang, allowed: state.allowed, lock: rx }, sq);
-  const p = params.find((p) => p.key === target + "Frequency");
-  const start = state.channels[target ?? "tx"].indexOf(Number(v[(target ?? "tx") + "Frequency"])) + 1;
-  const on = (flag: boolean) => t(flag ? "On" : "Off", flag ? "Bật" : "Tắt");
-  const ptt = state.held.rrc !== undefined;
-  const problem = view.alarms.some((a) => a.severity === "alarm");
-  return (
-    <div className={s.bezel}>
-      <div className={s.console}>
-        <div className={s.radio}>
-          <div className={s.band}>
-            VHF <b>01</b> · TST / TR-7750
-          </div>
-          <div className={s.pair}>
-            {(["rx", "tx"] as const).map((u) => (
-              <div key={u}>
-                <div className={s.radioName}>
-                  {u === "tx" ? "TX · TA-7650" : "RX · RA-7203"} <b>{modeText(props, u)}</b>
-                </div>
-                <Tuning khz={v[u + "Frequency"]} channels={state.channels[u]} lang={lang} />
-              </div>
-            ))}
-          </div>
-          <div className={s.targets} role="group" aria-label={t("Tuning target", "Chọn máy chỉnh tần số")}>
-            <button type="button" aria-pressed={target === "rx"} onClick={() => select("rx")}>
-              Rx
-            </button>
-            <button type="button" aria-pressed={target === "tx"} onClick={() => select("tx")}>
-              Tx
-            </button>
-            <button type="button" aria-pressed={!target} onClick={() => select(undefined)}>
-              TRx
-            </button>
-            <button
-              type="button"
-              aria-expanded={details}
-              onClick={() => show(!details)}
-              aria-label={t("Voice connection details", "Chi tiết kết nối thoại")}
-            >
-              <svg
-                viewBox="0 0 24 24"
-                width="22"
-                height="22"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                aria-hidden="true"
-              >
-                <path d="M9 3V1h6v2l3 2 2-1 3 5-2 1v4l2 1-3 5-2-1-3 2v2H9v-2l-3-2-2 1-3-5 2-1v-4L1 9l3-5 2 1z" />
-                <circle cx="12" cy="12" r="4" />
-              </svg>
-            </button>
-          </div>
-          <div className={s.tune}>
-            <span>
-              {t("Preset", "Kênh nhớ")} · {target?.toUpperCase() ?? "TX + RX"}
-            </span>
-            <Channels
-              key={`${target}:${start}`}
-              unit={target}
-              start={start || 1}
-              channels={state.channels}
-              disabled={!canRecall}
-              source="rrc"
-              lang={lang}
-              send={send}
-            />
-            {target && p ? (
-              <Setting
-                key={`${p.key}:${v[p.key]}`}
-                param={p}
-                send={send}
-                lang={lang}
-                source="rrc"
-                value={v[p.key]}
-                stored={state.stored[p.key]}
-                lock={fieldLock({ unit: target, lang, lock, allowed: state.allowed, values: v }, p)}
-              />
-            ) : (
-              <small>{t("Select Rx or Tx to dial a frequency.", "Chọn Rx hoặc Tx để nhập tần số.")}</small>
-            )}
-          </div>
-          <div className={s.operations}>
-            <button
-              type="button"
-              title={sqLock}
-              disabled={!!sqLock}
-              aria-pressed={!!v.squelch}
-              onClick={() =>
-                send({ type: "set", source: "rrc", unit: "rx", key: "squelch", value: !v.squelch })
-              }
-            >
-              {t("Squelch", "Khóa nhiễu")} · {on(!!v.squelch)}
-            </button>
-            <RrcPtt
-              engineFrame={state}
-              disabled={!!tx || view.txStandby}
-              send={send}
-              lang={lang}
-              active={ptt}
-            />
-          </div>
-          {view.timeout && (
-            <b role="alert">{t("TX timeout · release PTT", "Hết thời gian phát · nhả PTT")}</b>
-          )}
-          {tx && <div>TX · {tx}</div>}
-          {sqLock && <div>RX · {sqLock}</div>}
-        </div>
-        <div className={s.voice}>
-          <div className={s.band}>VCS · ED-137C</div>
-          <dl className={s.facts}>
-            <dt>SIP</dt>
-            <dd data-good={view.sip === "connected"}>
-              {sipStatus(props)} · {view.sessions}/{view.maxSessions}
-            </dd>
-            <dt>LAN1</dt>
-            <dd data-good={view.lan1}>{status(view.lan1, lang)}</dd>
-            <dt>LAN2</dt>
-            <dd data-good={view.lan2}>{status(view.lan2, lang)}</dd>
-            <dt>RTP / SCT</dt>
-            <dd>
-              {on(view.rtp)} / {on(view.sct)}
-            </dd>
-            <dt>RX · SQ</dt>
-            <dd>
-              {view.sq ? t("Open", "Mở") : t("Closed", "Đóng")} · {view.measuredRssi} dBµV
-            </dd>
-            <dt>RX · VoIP</dt>
-            <dd>
-              {on(view.voip)} · {v.voipVolume}%
-            </dd>
-            <dt>TX · OUT</dt>
-            <dd>
-              {view.watts} W{view.low && " · LOW"}
-            </dd>
-            <dt>{t("Sidetone", "Nghe lại")}</dt>
-            <dd>
-              {on(view.sidetone && ptt)} · {v.sidetoneLevel}%
-            </dd>
-            {details && (
-              <>
-                <dt>{t("Delay / jitter", "Trễ / jitter")}</dt>
-                <dd>
-                  {v.delayMs} / {v.jitterMs} ms
-                </dd>
-                <dt>{t("Recorder", "Luồng ghi")}</dt>
-                <dd>{on(view.recorder)}</dd>
-                <dt>{t("Audio input", "Ngõ vào âm thanh")}</dt>
-                <dd>{view.audioInput}</dd>
-                <dt>{t("TX timeout", "Giới hạn phát")}</dt>
-                <dd>{v.txTimeout} s</dd>
-              </>
-            )}
-          </dl>
-          {details && (
-            <div className={s.rrcOptions}>
-              {(["tx", "rx"] as const).map((unit) => {
-                const key = unit + "Standby";
-                const param = params.find((item) => item.key === key)!;
-                const reason = fieldLock(
-                  { unit, lang, values: v, allowed: state.allowed, lock: unit === "tx" ? tx : rx },
-                  param,
-                );
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    disabled={!!reason}
-                    title={reason}
-                    aria-pressed={!!v[key]}
-                    onClick={() => send({ type: "set", source: "rrc", unit, key, value: !v[key] })}
-                  >
-                    {unit.toUpperCase()} · {t("Standby", "Chế độ chờ")} · {on(!!v[key])}
-                  </button>
-                );
-              })}
-              {["voipVolume", "sidetoneLevel"].map((key) => {
-                const param = params.find((item) => item.key === key)!;
-                const unit = key === "voipVolume" ? "rx" : "tx";
-                return (
-                  <Setting
-                    key={`${key}:${v[key]}`}
-                    param={param}
-                    send={send}
-                    source="rrc"
-                    lang={lang}
-                    value={v[key]}
-                    stored={state.stored[key]}
-                    lock={fieldLock(
-                      { unit, lang, values: v, allowed: state.allowed, lock: unit === "tx" ? tx : rx },
-                      param,
-                    )}
-                  />
-                );
-              })}
-            </div>
-          )}
-          {view.backup && <b>{t("Backup active", "Đang dùng máy dự phòng")}</b>}
-          {view.alarms.map((a) => (
-            <div key={a.id} data-tone={a.severity === "alarm" ? "bad" : "warn"}>
-              {a.unit.toUpperCase()} · {alarmTitle(a, lang)}
-            </div>
-          ))}
-        </div>
-        <div className={s.base}>
-          <span>RRC / TST</span>
-          <span data-good={view.voip}>RX · {on(view.voip)}</span>
-          <span data-good={view.keyed}>
-            PTT · {on(ptt)} / TX · {on(view.keyed)}
-          </span>
-          <span>
-            {t("Alarms", "Báo động")} · {view.alarms.length}
-          </span>
-          <time>{clock(state.now)}</time>
-        </div>
-      </div>
-      <div className={s.lenses} aria-hidden="true">
-        <i data-on={view.sip === "connected"} />
-        <i data-on={view.keyed} />
-        <i data-on={problem} />
-      </div>
-      <div className={s.stamp}>
-        <b>JOTRON</b> Mô phỏng / Simulation
-      </div>
-    </div>
-  );
 }
 
 type Device = Unit | "psu" | "gateway";
@@ -308,163 +98,292 @@ const nodes: Device[] = ["tx", "rx", "psu", "gateway"];
 type ManagementSource = "rcms" | "mdt";
 type DeviceProps = PanelProps & { device: Device; source: ManagementSource };
 function model(device: Device, state: PanelProps["state"]) {
-  return { tx: "TA-7650", rx: "RA-7203", psu: String(state.values.psuModel), gateway: "Gateway" }[device];
+  return {
+    tx: "TA-7650",
+    rx: "RA-7203",
+    psu: String(state.values.psuModel),
+    gateway: "Gateway",
+  }[device];
 }
-function Management(props: PanelProps) {
-  const { state, view, send, lang } = props,
-    v = state.values,
-    t = words(lang);
-  const [source, choose] = useState<ManagementSource>("rcms");
+export function useDesk() {
   const [device, select] = useState<Device>("tx");
   const [removed, hide] = useState<Device[]>([]);
+  const [tree, showTree] = useState(false);
+  const [filter, search] = useState("");
+  const [zoom, scale] = useState(1);
+  const [expanded, expand] = useState(false);
+  return {
+    device,
+    select,
+    removed,
+    hide,
+    tree,
+    showTree,
+    filter,
+    search,
+    zoom,
+    scale,
+    expanded,
+    expand,
+  };
+}
+function Management(
+  props: PanelProps & {
+    onReviewAck?: () => void;
+    desk: ReturnType<typeof useDesk>;
+    source: ManagementSource;
+  },
+) {
+  const { state, view, send, lang, source, desk } = props,
+    v = state.values,
+    t = words(lang);
+  const {
+    device,
+    select,
+    removed,
+    hide,
+    tree,
+    showTree,
+    filter,
+    search,
+    zoom,
+    scale,
+    expanded,
+    expand,
+  } = desk;
   const rcms = source === "rcms";
+  const app = source.toUpperCase();
   const available = nodes.filter((id) => rcms || !removed.includes(id));
-  const current = available.includes(device) ? device : available[0];
-  const mode = view.tx ? v.secure : v.rxSecure;
-  const offlineReason =
-    !view.tx && !view.rx
-      ? t("No radio powered", "Cả hai máy đều tắt")
-      : !view.lan1 && !view.lan2
-        ? t("No LAN path", "Không có đường LAN")
-        : mode !== 0 && (rcms || mode !== 2)
-          ? `${t("Secure mode", "Bảo mật")} · ${security(mode, lang)}`
-          : rcms
-            ? t("Check SNMPv1 and LAN", "Kiểm tra SNMPv1 và LAN")
-            : t("Check TCP and LAN", "Kiểm tra TCP và LAN");
-  const online = (id: Device) => {
+  const current = available.includes(device) ? device : undefined;
+  const online = (id: Device): boolean => {
+    if (!view[source]) return false;
     if (id === "gateway") return view.sip === "connected";
-    if (id === "psu") return view[source] && view.psuBite && view.psu;
+    if (id === "psu") return view.psuBite && view.psu && online("tx");
     const secure = id === "tx" ? v.secure : v.rxSecure;
     return (
-      view[source] &&
-      (id === "tx" ? view.txNet : view.rxNet) &&
+      view[id === "tx" ? "txNet" : "rxNet"] &&
       (rcms
         ? secure === 0 && v[id + "Snmp"] === 161
         : (secure === 0 || secure === 2) && v[id + "Tcp"] === 3008)
     );
   };
-  return (
-    <section className={s.management}>
-      <div className={s.bar}>
-        {(["rcms", "mdt"] as const).map((app) => (
-          <button key={app} type="button" aria-pressed={source === app} onClick={() => choose(app)}>
-            {app.toUpperCase()}
-          </button>
-        ))}
-        <span>
-          {rcms ? "SNMPv1" : "TCP"} · {status(view[source], lang)}
-        </span>
-        <time>{clock(state.now)}</time>
-        <b>JOTRON</b>
-        <span>Mô phỏng / Simulation</span>
+  const choose = (id: Device) => {
+    select(id);
+    showTree(false);
+  };
+  const workspace = rcms && !expanded;
+  const treeOnly = !rcms && (tree || !current);
+  const nodeName = (id: Device) =>
+    (id === "gateway" ? "" : id.toUpperCase() + " · ") + model(id, state);
+  const nodeTree = (
+    <section className={s.tree} aria-label={t("Node tree", "Cây thiết bị")}>
+      <div className={s.title}>
+        {t("Node tree", "Cây thiết bị")}
+        <input
+          aria-label={t("Filter nodes", "Lọc thiết bị")}
+          type="search"
+          value={filter}
+          onChange={(e) => search(e.target.value)}
+          placeholder={t("Filter", "Lọc")}
+        />
       </div>
-      {!view[source] && (
-        <div className={s.issue} role="status">
-          {offlineReason} · {t("Read-only simulation", "Mô phỏng chỉ đọc")}
-        </div>
-      )}
-      <div className={s.desktop} data-mdt={!rcms}>
-        <section className={s.tree}>
-          <div className={s.title}>{t("Node tree", "Cây thiết bị")} · TST</div>
-          <div className={s.site}>
-            {t("Site", "Trạm")} TST <span>›</span> Rack 01
-          </div>
-          <div className={s.nodes}>
-            {available.map((id) => (
-              <div key={id}>
-                <button type="button" aria-pressed={id === current} onClick={() => select(id)}>
-                  <i className={s.dot} data-good={online(id)} />
-                  <b>
-                    {id !== "gateway" && id.toUpperCase() + " · "}
-                    {model(id, state)}
-                  </b>
-                  <span>
-                    {id === "tx" || id === "rx"
+      <div className={s.site}>{app} / TST / Rack 01</div>
+      <div className={s.nodes}>
+        {available
+          .filter((id) =>
+            nodeName(id).toLowerCase().includes(filter.toLowerCase()),
+          )
+          .map((id) => (
+            <div key={id}>
+              <button
+                type="button"
+                aria-pressed={id === current}
+                onClick={() => choose(id)}
+              >
+                <i className={s.dot} data-good={online(id)} />
+                <b>{nodeName(id)}</b>
+                <span>
+                  {!online(id)
+                    ? "—"
+                    : id === "tx" || id === "rx"
                       ? `${mhz(v[id + "Frequency"])} · ${modeText(props, id)}`
                       : id === "psu"
                         ? `${view.volts} V`
                         : sipStatus(props)}
-                  </span>
-                  <small>{status(online(id), lang)}</small>
-                </button>
-                {!rcms && (
-                  <button
-                    type="button"
-                    aria-label={`${t("Remove", "Gỡ")} ${model(id, state)}`}
-                    onClick={() => hide([...removed, id])}
-                  >
-                    −
-                  </button>
-                )}
-              </div>
-            ))}
-            {!rcms &&
-              removed.map((id) => (
+                </span>
+                <small>{status(online(id), lang)}</small>
+              </button>
+              {!rcms && (
                 <button
                   type="button"
-                  key={id}
+                  aria-label={`${t("Remove", "Gỡ")} ${model(id, state)}`}
+                  onClick={() => hide([...removed, id])}
+                >
+                  −
+                </button>
+              )}
+            </div>
+          ))}
+        {!rcms &&
+          removed.map((id) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => {
+                hide(removed.filter((k) => k !== id));
+                search("");
+                choose(id);
+              }}
+            >
+              {t("Add", "Thêm")} {model(id, state)}
+            </button>
+          ))}
+      </div>
+    </section>
+  );
+  return (
+    <section className={s.management} aria-label={app}>
+      <div className={s.bar}>
+        <button
+          type="button"
+          aria-pressed={rcms ? workspace : treeOnly}
+          onClick={() => (rcms ? expand(false) : showTree(true))}
+        >
+          {rcms
+            ? t("Workspace", "Không gian làm việc")
+            : t("Tree view", "Cây thiết bị")}
+        </button>
+        {(!rcms || expanded) &&
+          !treeOnly &&
+          available.map((id) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={current === id}
+              onClick={() => choose(id)}
+            >
+              {nodeName(id)}
+            </button>
+          ))}
+        <time>{clock(state.now)}</time>
+        <b>JOTRON</b>
+      </div>
+      <div className={s.desktop} data-mdt={!workspace}>
+        {(workspace || treeOnly) && nodeTree}
+        {workspace && (
+          <>
+            <section
+              className={s.map}
+              aria-label={t("World map", "Bản đồ thế giới")}
+            >
+              <div className={s.title}>
+                {t("World map", "Bản đồ thế giới")}
+                <button
+                  type="button"
+                  aria-label={t("Zoom out", "Thu nhỏ")}
+                  disabled={zoom <= 1}
+                  onClick={() => scale(zoom - 1)}
+                >
+                  −
+                </button>
+                <button
+                  type="button"
+                  aria-label={t("Zoom in", "Phóng to")}
+                  disabled={zoom >= 4}
+                  onClick={() => scale(zoom + 1)}
+                >
+                  +
+                </button>
+              </div>
+              <div className={s.world}>
+                <div style={{ transform: `scale(${zoom})` }} />
+                <button
+                  type="button"
+                  aria-label={t("Site TST", "Trạm TST")}
+                  data-good={view.rcms}
                   onClick={() => {
-                    hide(removed.filter((x) => x !== id));
-                    select(id);
+                    search("");
+                    choose("tx");
                   }}
                 >
-                  {t("Add", "Thêm")} {model(id, state)}
+                  TST
                 </button>
-              ))}
-          </div>
-        </section>
-        {rcms && (
-          <section className={s.map}>
-            <div className={s.title}>{t("Map · logical links", "Bản đồ · liên kết logic")}</div>
-            <div className={s.topology}>
-              <b>
-                RCMS
-                <br />
-                TST
-              </b>
-              <div>
-                {(["lan1", "lan2"] as const).map((link) => (
-                  <span key={link} data-good={view[link]}>
-                    {link.toUpperCase()} · {status(view[link], lang)}
+              </div>
+              <div className={s.legend}>
+                {(["lan1", "lan2"] as const).map((key) => (
+                  <span key={key}>
+                    {key.toUpperCase()} · {status(view[key], lang)}
                   </span>
                 ))}
+                <span>SNMPv1 · {status(view.snmp, lang)}</span>
               </div>
-              <b>
-                Rack 01
-                <br />
-                TR-7750
-              </b>
+            </section>
+            <section
+              className={s.log}
+              aria-label={t("Alarm view", "Giám sát báo động")}
+            >
+              <div className={s.title}>
+                {t("Live events", "Sự kiện trực tiếp")}
+              </div>
+              {view.rcms ? (
+                <Log
+                  lang={lang}
+                  send={send}
+                  onReviewAck={props.onReviewAck}
+                  online={view.rcms}
+                  ackLocked={(alarm) => {
+                    const unit =
+                      alarm.unit === "rx" ||
+                      (alarm.unit === "system" && !view.tx)
+                        ? "rx"
+                        : "tx";
+                    return (
+                      (view[unit] && !online(unit)) || !!v[unit + "Service"]
+                    );
+                  }}
+                  history={state.history}
+                  events={state.events}
+                  now={state.now}
+                  alarms={view.alarms}
+                />
+              ) : (
+                <p>{t("Event feed disconnected", "Mất kết nối nhật ký")}</p>
+              )}
+            </section>
+          </>
+        )}
+        {!treeOnly && current && (
+          <section className={s.device} aria-label={t("Device", "Thiết bị")}>
+            <div className={s.title}>
+              {app} / TST / {model(current, state)}
+              {rcms && (
+                <button type="button" onClick={() => expand(!expanded)}>
+                  {expanded
+                    ? t("Restore", "Thu lại")
+                    : t("Maximize", "Phóng lớn")}
+                </button>
+              )}
             </div>
-            <div className={s.legend}>
-              {v.dualLan ? "Dual MAC" : "LAN1"} · SNMPv1 {status(view.snmp, lang)} · TCP{" "}
-              {status(view.tcp, lang)} · SIP {sipStatus(props)}
-            </div>
+            {online(current) ? (
+              <DeviceView
+                key={`${current}:${source}`}
+                {...props}
+                device={current}
+              />
+            ) : (
+              <div className={s.issue} role="status">
+                {t("Telemetry unavailable", "Không có dữ liệu giám sát")} ·{" "}
+                {current === "tx" || current === "rx"
+                  ? pathLock(props, current, source)
+                  : status(false, lang)}
+              </div>
+            )}
           </section>
         )}
-        {rcms && (
-          <section className={s.log}>
-            <div className={s.title}>{t("Alarm view", "Giám sát báo động")}</div>
-            <Log
-              lang={lang}
-              send={send}
-              online={view.rcms}
-              ackLocked={(alarm) =>
-                !!v[(alarm.unit === "rx" || (alarm.unit === "system" && !view.tx) ? "rx" : "tx") + "Service"]
-              }
-              history={state.history}
-              events={state.events}
-              now={state.now}
-              alarms={view.alarms}
-            />
-          </section>
-        )}
-        <section className={s.device}>
-          {current ? (
-            <DeviceView key={`${current}:${source}`} {...props} device={current} source={source} />
-          ) : (
-            <p>{t("Add a device to MDT.", "Thêm thiết bị vào MDT.")}</p>
-          )}
-        </section>
+      </div>
+      <div className={s.footer}>
+        {app} · {rcms ? "SNMPv1" : "TCP"} · {status(view[source], lang)}
+        <span>Mô phỏng / Simulation</span>
       </div>
     </section>
   );
@@ -488,10 +407,22 @@ function DeviceView(props: DeviceProps) {
   const [tab, pick] = useState(source === "mdt" ? "control" : "system");
   const radio = device === "tx" || device === "rx";
   const lock = radio ? pathLock(props, device, source) : undefined;
+  const edit = useDeviceEdits({
+    ...props,
+    device: device === "rx" ? "rx" : "tx",
+    lock,
+  });
   const tabs: Record<string, string> = {
     system: t("System", "Hệ thống"),
     bite: "BITE",
     control: t("Control", "Điều khiển"),
+    rf: "RF",
+    ...(edit.sections.includes("monitor")
+      ? { monitor: t("Monitor", "Giám sát") }
+      : {}),
+    interface: t("Interface", "Giao tiếp"),
+    snmp: "SNMP",
+    voip: "VoIP",
     network: t("Connections", "Kết nối"),
   };
   const sip =
@@ -503,41 +434,62 @@ function DeviceView(props: DeviceProps) {
     device === "rx"
       ? v.lineOut || v.voipOut
       : v.audioSource !== "Mic" &&
-        (v.audioSource === "VoIP" || v.audioSource === "IpTRx" || v.keySource !== "Mic" || v.sipEnabled);
-  const alarms = view.alarms.filter((a) => a.unit === (device === "gateway" ? "system" : device));
+        (v.audioSource === "VoIP" ||
+          v.audioSource === "IpTRx" ||
+          v.keySource !== "Mic" ||
+          v.sipEnabled);
+  const alarms = view.alarms.filter(
+    (a) => a.unit === (device === "gateway" ? "system" : device),
+  );
   return (
     <>
-      <div className={s.title}>
-        {source.toUpperCase()} / TST / {model(device, state)}
-      </div>
+      {radio && edit.toolbar}
       <div className={s.content}>
         {radio && (
           <div className={s.mirror}>
+            <b>{device === "tx" ? "TRANSMITTER" : "RECEIVER"}</b>
             <div className={s.display} data-on={view[device]}>
               <span>
                 {device.toUpperCase()} · {v[device + "Modulation"]} ·{" "}
                 {device === "tx" ? view.txSource : view.rxSource}
               </span>
               {view[device] && (
-                <Tuning khz={v[device + "Frequency"]} channels={state.channels[device]} lang={lang} />
+                <Tuning
+                  khz={v[device + "Frequency"]}
+                  channels={state.channels[device]}
+                  lang={lang}
+                />
               )}
               <b>{modeText(props, device)}</b>
+            </div>
+            <div className={s.keys} aria-hidden="true">
+              {device === "tx" && <span>PTT</span>}
+              <span>◀</span>
+              <span>＊</span>
+              <span>▶</span>
             </div>
             <div className={s.lamps}>
               {Object.entries({
                 ...(device === "tx" ? { LOW: view.low } : { SQ: view.sq }),
-                AL: applicable({ unit: device, view }).some((a) => a.severity === "alarm"),
+                AL: applicable({ unit: device, view }).some(
+                  (a) => a.severity === "alarm",
+                ),
                 REM:
                   v[device + "Service"] ||
-                  ((device !== "tx" || v.audioSource !== "Modgen") && (remote || sip)),
+                  ((device !== "tx" || v.audioSource !== "Modgen") &&
+                    (remote || sip)),
                 STBY: device === "tx" ? view.txStandby : view.rxStandby,
-                ...(device === "tx" ? { OUT: view.keyed && view.watts > 0, SWR: view.swr > 3 } : {}),
+                ...(device === "tx"
+                  ? { OUT: view.keyed && view.watts > 0, SWR: view.swr > 3 }
+                  : {}),
               }).map(([key, on]) => (
                 <span
                   key={key}
                   data-lit={view[device] && !!on}
                   data-color={
-                    key === "AL" || key === "SWR" || (key === "REM" && v[device + "Service"])
+                    key === "AL" ||
+                    key === "SWR" ||
+                    (key === "REM" && v[device + "Service"])
                       ? "red"
                       : key === "REM" && sip
                         ? "green"
@@ -548,6 +500,7 @@ function DeviceView(props: DeviceProps) {
                 </span>
               ))}
             </div>
+            <b>JOTRON</b>
           </div>
         )}
         {radio && lock && (
@@ -558,43 +511,50 @@ function DeviceView(props: DeviceProps) {
         {radio && (
           <div className={s.tabs}>
             {Object.entries(tabs).map(([key, title]) => (
-              <button type="button" key={key} aria-pressed={key === tab} onClick={() => pick(key)}>
+              <button
+                type="button"
+                key={key}
+                aria-pressed={key === tab}
+                onClick={() => pick(key)}
+              >
                 {title}
               </button>
             ))}
           </div>
         )}
-        {radio && tab === "control" ? (
+        {radio && edit.sections.includes(tab) ? (
           <>
             <div className={s.site}>
               {t("Access", "Quyền")}: {v[device + "Level"]}
             </div>
-            <div className={s.memory}>
-              <Channels
-                channels={state.channels}
-                unit={device}
-                lang={lang}
-                send={send}
-                source={source}
-                start={state.channels[device].indexOf(Number(v[device + "Frequency"])) + 1 || 1}
-                disabled={!!lock || (!!state.allowed && !state.allowed.includes("recall"))}
-                canStore={
-                  !lock &&
-                  levels.indexOf(String(v[device + "Level"])) >= 1 &&
-                  (!state.allowed || state.allowed.includes("store"))
-                }
-              />
-            </div>
-            <Editor
-              unit={device}
-              values={v}
-              stored={state.stored}
-              allowed={state.allowed}
-              source={source}
-              lang={lang}
-              send={send}
-              lock={lock}
-            />
+            {tab === "control" && (
+              <div className={s.memory}>
+                <Channels
+                  channels={state.channels}
+                  unit={device}
+                  lang={lang}
+                  send={send}
+                  source={source}
+                  start={
+                    state.channels[device].indexOf(
+                      Number(v[device + "Frequency"]),
+                    ) + 1 || 1
+                  }
+                  disabled={
+                    edit.dirty ||
+                    !!lock ||
+                    (!!state.allowed && !state.allowed.includes("recall"))
+                  }
+                  canStore={
+                    !edit.dirty &&
+                    !lock &&
+                    levels.indexOf(String(v[device + "Level"])) >= 1 &&
+                    (!state.allowed || state.allowed.includes("store"))
+                  }
+                />
+              </div>
+            )}
+            {edit.fields(tab)}
           </>
         ) : (
           <div className={s.readings}>
@@ -607,7 +567,11 @@ function DeviceView(props: DeviceProps) {
               {t("Alarms / alerts", "Báo động / cảnh báo")} · {alarms.length}
             </div>
             {alarms.map((a) => (
-              <div className={s.incident} key={a.id} data-tone={a.severity === "alarm" ? "bad" : "warn"}>
+              <div
+                className={s.incident}
+                key={a.id}
+                data-tone={a.severity === "alarm" ? "bad" : "warn"}
+              >
                 <b>
                   {a.module} · {alarmTitle(a, lang)}
                 </b>{" "}
@@ -624,12 +588,15 @@ function DeviceView(props: DeviceProps) {
                     }
                   }}
                 >
-                  {t("Inspect", "Kiểm tra")}
+                  {t("Inspect", "Xem lỗi")}
                 </button>
                 {inspected === a.id && (
                   <div>
-                    {t("Module", "Khối")} · {lang === "vi" ? (moduleVi[a.module] ?? a.module) : a.module} ·{" "}
-                    {a.title} · {a.severity.toUpperCase()}
+                    {t("Module", "Khối")} ·{" "}
+                    {lang === "vi"
+                      ? (moduleVi[a.module] ?? a.module)
+                      : a.module}{" "}
+                    · {a.title} · {a.severity.toUpperCase()}
                   </div>
                 )}
               </div>
@@ -641,7 +608,13 @@ function DeviceView(props: DeviceProps) {
   );
 }
 
-function Measurements({ device, state, view, lang, bite }: DeviceProps & { bite: boolean }) {
+function Measurements({
+  device,
+  state,
+  view,
+  lang,
+  bite,
+}: DeviceProps & { bite: boolean }) {
   const v = state.values,
     t = words(lang),
     tx = device === "tx";
@@ -659,7 +632,9 @@ function Measurements({ device, state, view, lang, bite }: DeviceProps & { bite:
       {radio && (
         <>
           <dt>{t("Uptime", "Thời gian chạy")}</dt>
-          <dd>{view[device] ? clock(state.now - state.started[device]) : "—"}</dd>
+          <dd>
+            {view[device] ? clock(state.now - state.started[device]) : "—"}
+          </dd>
           <dt>{t("Mode", "Chế độ")}</dt>
           <dd>{modeText({ state, view, lang }, device)}</dd>
           <dt>LAN1 / LAN2</dt>
@@ -700,7 +675,8 @@ function Measurements({ device, state, view, lang, bite }: DeviceProps & { bite:
           <dd>{status(view.psuBite, lang)}</dd>
           <dt>AC / DC</dt>
           <dd>
-            {state.connections.ac ? v.acVoltage : "—"} V / {state.connections.dc ? v.dcVoltage : "—"} V
+            {state.connections.ac ? v.acVoltage : "—"} V /{" "}
+            {state.connections.dc ? v.dcVoltage : "—"} V
           </dd>
         </>
       )}
@@ -708,7 +684,8 @@ function Measurements({ device, state, view, lang, bite }: DeviceProps & { bite:
       <dd>{tx ? v.temperature : v[device + "Temperature"]} °C</dd>
       <dt>{t("Voltage / current", "Áp / dòng")}</dt>
       <dd>
-        {device === "rx" ? v.rx12V : view.volts} V / {device === "rx" ? view.rxCurrent : view.txCurrent} A
+        {device === "rx" ? v.rx12V : view.volts} V /{" "}
+        {device === "rx" ? view.rxCurrent : view.txCurrent} A
       </dd>
       {bite && radio && (
         <>

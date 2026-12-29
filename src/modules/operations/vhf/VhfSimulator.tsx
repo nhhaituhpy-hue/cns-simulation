@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Activity,
   useCallback,
   useEffect,
   useEffectEvent,
@@ -18,9 +19,17 @@ import {
   type Param,
   type Value,
 } from "./engine";
+import { workstationName, workstations } from "./workstations";
 import { AudioMonitor } from "./AudioMonitor";
+import { useRadioClock } from "./useRadioClock";
+import { OperatorPractice } from "./OperatorPractice";
+import { WorkstationPractice } from "./WorkstationPractice";
+import { WiringPractice } from "./WiringPractice";
+import { SupplyPractice } from "./SupplyPractice";
+import { TransmitterPractice } from "./TransmitterPractice";
+import { ReceiverPractice } from "./ReceiverPractice";
 import { Rack } from "./Rack";
-import { Remote } from "./Remote";
+import { Remote, useDesk } from "./Remote";
 import { Diagram, Rear, type Panel } from "./Wiring";
 import type { PanelProps } from "./panel";
 import css from "./station.module.css";
@@ -192,7 +201,11 @@ export function VhfSimulator({
   training = false,
   disabled = false,
 }: VhfSimulatorProps = {}) {
-  const [panel, open] = useState<Panel>(initialPanel);
+  const [drill, practise] = useState<
+    "rx" | "tx" | "psu" | "rear" | "rcms" | "mdt" | "rrc" | "vcs" | null
+  >(null);
+  const [selected, selectPanel] = useState<Panel>(initialPanel);
+  const [focusUnit, focus] = useState<"tx" | "rx" | "psu">();
   const [language, setLanguage] = useState<"vi" | "en" | null>(null);
   const lang = language ?? preferred ?? "vi";
   const t = (vi: string, en: string) => (lang === "vi" ? vi : en);
@@ -201,6 +214,8 @@ export function VhfSimulator({
     initialState,
     (s) => s ?? initial(),
   );
+  const panels = state.allowedPanels ?? workstations;
+  const panel = panels.includes(selected) ? selected : panels[0];
   const send = useCallback(
     (cmd: Command) => {
       if (!disabled && !(training && cmd.source === "trainer")) dispatch(cmd);
@@ -211,31 +226,24 @@ export function VhfSimulator({
   useEffect(() => {
     if (!disabled) emit(state);
   }, [state, disabled]);
-  useEffect(() => {
-    if (disabled) return;
-    let previous = performance.now();
-    const timer = window.setInterval(() => {
-      const now = performance.now();
-      const ms = Math.floor(now - previous);
-      if (ms > 0) {
-        previous += ms;
-        dispatch({ type: "tick", source: "system", ms });
-      }
-    }, 250);
-    return () => window.clearInterval(timer);
-  }, [disabled]);
+  useRadioClock(dispatch, disabled || !!drill, 250);
   const view = snapshot(state);
   const props = { state, view, send, lang };
+  const rcms = useDesk(),
+    mdt = useDesk();
+  function open(next: Panel, unit?: "tx" | "rx" | "psu") {
+    if (disabled || !panels.includes(next)) return;
+    focus(panel === "diagram" && next === "rack" ? unit : undefined);
+    if (unit && (next === "rcms" || next === "mdt")) {
+      const desk = next === "mdt" ? mdt : rcms;
+      desk.select(unit);
+      desk.showTree(false);
+    }
+    selectPanel(next);
+  }
   const c = state.connections,
     a = state.values;
   const last = state.events.at(-1);
-  const tabs: [Panel, string][] = [
-    ["rack", t("Mặt trước", "Front panel")],
-    ["rear", t("Mặt sau", "Rear panel")],
-    ["diagram", t("Sơ đồ khối", "Block diagram")],
-    ["rcms", "RCMS / MDT"],
-    ["rrc", "RRC / VCS"],
-  ];
   const recent = last && !last.accepted && state.now - last.at < 4500;
   return (
     <section className={css.station} aria-label="Jotron TR7750" lang={lang}>
@@ -253,47 +261,145 @@ export function VhfSimulator({
         )}
       </header>
       <fieldset disabled={disabled} inert={disabled}>
-        <nav className={css.nav} aria-label={t("Thiết bị VHF", "VHF station")}>
-          {tabs.map(([id, label]) => (
-            <button
-              type="button"
-              key={id}
-              aria-pressed={id === panel}
-              onClick={() => open(id)}
-            >
-              {label}
-            </button>
-          ))}
-        </nav>
-        <div className={css.strip}>
-          <b data-active={view.rx}>RX {view.rx ? view.rxSource : "OFF"}</b>
-          <b data-active={view.tx}>TX {view.tx ? view.txSource : "OFF"}</b>
-          <span data-active={view.keyed}>OUT {view.watts.toFixed(1)} W</span>
-          <span data-active={view.sq}>SQ {view.sq ? "OPEN" : "CLOSED"}</span>
-          <span data-active={view.sip === "connected"}>
-            SIP {view.sip.toUpperCase()}
-          </span>
-          <span data-warn={view.alarms.length > 0}>
-            BITE {view.alarms.length}
-          </span>
-        </div>
-        {recent && (
-          <div className={css.error} role="alert">
-            {t("Từ chối thao tác", "Command rejected")}: {last.reason}
-          </div>
+        {drill === "rx" && (
+          <ReceiverPractice lang={lang} exit={() => practise(null)} />
         )}
-        <div className={css.stage}>
-          {panel === "rack" ? (
-            <Rack {...props} />
-          ) : panel === "rear" ? (
+        {drill === "tx" && (
+          <TransmitterPractice lang={lang} exit={() => practise(null)} />
+        )}
+        {drill === "psu" && (
+          <SupplyPractice lang={lang} exit={() => practise(null)} />
+        )}
+        {drill === "rear" && (
+          <WiringPractice lang={lang} exit={() => practise(null)} />
+        )}
+        {(drill === "mdt" || drill === "rcms") && (
+          <WorkstationPractice
+            mode={drill}
+            lang={lang}
+            exit={() => {
+              practise(null);
+              open("rack");
+            }}
+          />
+        )}
+        {(drill === "rrc" || drill === "vcs") && (
+          <OperatorPractice
+            mode={drill}
+            lang={lang}
+            exit={() => {
+              practise(null);
+              open("rack");
+            }}
+          />
+        )}
+        {!drill && (
+          <nav
+            className={css.nav}
+            aria-label={t("Thiết bị VHF", "VHF station")}
+          >
+            {!training && !initialState && !onState && panel === "rack" && (
+              <>
+                <button
+                  className={css.tryRx}
+                  type="button"
+                  onClick={() => practise("rx")}
+                >
+                  {t("Thực hành tại máy thu", "Practise on receiver")}
+                </button>
+                <button
+                  className={css.tryTx}
+                  type="button"
+                  onClick={() => practise("tx")}
+                >
+                  {t("Thực hành tại máy phát", "Practise on transmitter")}
+                </button>
+                <button
+                  className={css.tryPsu}
+                  type="button"
+                  onClick={() => practise("psu")}
+                >
+                  {t("Thực hành tại bộ nguồn", "Practise on power supply")}
+                </button>
+              </>
+            )}
+            {!training && !initialState && !onState && panel === "rear" && (
+              <button
+                type="button"
+                className={css.tryRx}
+                onClick={() => practise("rear")}
+              >
+                {t("Thực hành đấu nối", "Practise wiring")}
+              </button>
+            )}
+            {!training &&
+              !initialState &&
+              !onState &&
+              (panel === "mdt" || panel === "rcms") && (
+                <button
+                  className={css.tryRx}
+                  type="button"
+                  onClick={() => practise(panel)}
+                >
+                  {t("Thực hành", "Practise")} {panel.toUpperCase()}
+                </button>
+              )}
+            {!training &&
+              !initialState &&
+              !onState &&
+              (panel === "rrc" || panel === "vcs") && (
+                <button
+                  className={css.tryRx}
+                  type="button"
+                  onClick={() => practise(panel)}
+                >
+                  {t("Thực hành", "Practise")} {panel.toUpperCase()}
+                </button>
+              )}
+            {panels.map((id) => (
+              <button
+                type="button"
+                key={id}
+                aria-pressed={id === panel}
+                onClick={() => open(id)}
+              >
+                {workstationName(id, lang)}
+              </button>
+            ))}
+          </nav>
+        )}
+        {!drill &&
+          panel !== "rack" &&
+          recent &&
+          last.command.source !== "front" && (
+            <div className={css.error} role="alert">
+              {t("Từ chối thao tác", "Command rejected")}: {last.reason}
+            </div>
+          )}
+        <div hidden={!!drill} className={css.stage}>
+          {panels.includes("rack") && (
+            <Activity mode={!drill && panel === "rack" ? "visible" : "hidden"}>
+              <Rack
+                key={state.runId}
+                {...props}
+                focusUnit={focusUnit}
+                showTrace={!training && !initialState && !onState}
+              />
+            </Activity>
+          )}
+          {drill || panel === "rack" || (disabled && (panel==="rrc"||panel==="vcs")) ? null : panel === "rear" ? (
             <Rear {...props} />
           ) : panel === "diagram" ? (
-            <Diagram {...props} open={open} />
+            <Diagram {...props} panels={panels} open={open} />
           ) : (
-            <Remote {...props} mode={panel} />
+            <Remote
+              {...props}
+              mode={panel}
+              desk={panel === "mdt" ? mdt : rcms}
+            />
           )}
         </div>
-        {!disabled && (
+        {!disabled && !drill && panel !== "rrc" && panel !== "vcs" && (
           <AudioMonitor
             lang={lang}
             input={{
@@ -318,7 +424,7 @@ export function VhfSimulator({
             }}
           />
         )}
-        {!training && <Trainer {...props} />}
+        {!training && !state.allowedPanels && !drill && <Trainer {...props} />}
       </fieldset>
     </section>
   );

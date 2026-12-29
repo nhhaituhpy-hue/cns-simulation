@@ -47,7 +47,8 @@ const messages: Record<string, string> = {
   psuTemperature: "Nhiệt độ PSU",
   psuCurrent: "Dòng PSU",
 };
-export const alarmTitle = (a: Alarm, lang: Lang) => (lang === "vi" ? (messages[a.id] ?? a.title) : a.title);
+export const alarmTitle = (a: Alarm, lang: Lang) =>
+  lang === "vi" ? (messages[a.id] ?? a.title) : a.title;
 
 function EventRow({ event, lang }: { event: Event; lang: Lang }) {
   const { command: c, accepted, reason, at, before, after } = event;
@@ -91,11 +92,22 @@ function EventRow({ event, lang }: { event: Event; lang: Lang }) {
 
 type Props = Pick<PanelProps, "send" | "lang"> &
   Pick<State, "events" | "history" | "now"> & {
+    onReviewAck?: () => void;
     online: boolean;
     alarms: Alarm[];
     ackLocked?: (alarm: Alarm) => boolean;
   };
-export function Log({ lang, send, online, ackLocked, alarms, history, events, now }: Props) {
+export function Log({
+  lang,
+  send,
+  online,
+  onReviewAck,
+  ackLocked,
+  alarms,
+  history,
+  events,
+  now,
+}: Props) {
   const t = words(lang);
   const [tab, setTab] = useState(0);
   const [count, more] = useState(40);
@@ -116,11 +128,15 @@ export function Log({ lang, send, online, ackLocked, alarms, history, events, no
   const visible = useMemo(
     () =>
       tab === 3
-        ? [...events.filter((e) => e.command.source !== "trainer"), ...history].sort((a, b) => a.at - b.at)
+        ? [
+            ...events.filter((e) => e.command.source !== "trainer"),
+            ...history,
+          ].sort((a, b) => a.at - b.at)
         : [],
     [tab, events, history],
   );
-  const size = tab === 2 ? history.length : tab === 3 ? visible.length : live.length;
+  const size =
+    tab === 2 ? history.length : tab === 3 ? visible.length : live.length;
   return (
     <>
       <div className={s.tabs}>
@@ -130,6 +146,7 @@ export function Log({ lang, send, online, ackLocked, alarms, history, events, no
             key={i}
             aria-pressed={tab === i}
             onClick={() => {
+              if (i === 1 && alarms.some((a) => a.ack)) onReviewAck?.();
               setTab(i);
               more(40);
             }}
@@ -196,8 +213,15 @@ export function Log({ lang, send, online, ackLocked, alarms, history, events, no
                           </tr>
                         ))
                     : live.map((a) => (
-                        <tr key={a.id} data-tone={a.severity === "alarm" ? "bad" : "warn"}>
-                          <td>{a.severity === "alarm" ? t("Alarm", "Báo động") : t("Alert", "Cảnh báo")}</td>
+                        <tr
+                          key={a.id}
+                          data-tone={a.severity === "alarm" ? "bad" : "warn"}
+                        >
+                          <td>
+                            {a.severity === "alarm"
+                              ? t("Alarm", "Báo động")
+                              : t("Alert", "Cảnh báo")}
+                          </td>
                           <td>
                             {a.unit.toUpperCase()} · {a.module}
                           </td>
@@ -212,7 +236,13 @@ export function Log({ lang, send, online, ackLocked, alarms, history, events, no
                                 type="button"
                                 disabled={!online || ackLocked?.(a)}
                                 aria-label={`${t("Acknowledge", "Xác nhận")} ${alarmTitle(a, lang)}`}
-                                onClick={() => send({ type: "ack", source: "rcms", key: a.id })}
+                                onClick={() =>
+                                  send({
+                                    type: "ack",
+                                    source: "rcms",
+                                    key: a.id,
+                                  })
+                                }
                               >
                                 {t("Acknowledge", "Xác nhận")}
                               </button>

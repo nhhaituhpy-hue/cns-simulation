@@ -1,3 +1,4 @@
+import {attached} from "./cables";
 import type { Options, State, Flags, Snapshot, Unit, KeyInput, Values } from "./engine-types";
 import { params, validValue, connectors, faultIds, units } from "./engine-catalog";
 import { frequency } from "./engine-frequency";
@@ -56,6 +57,7 @@ export function initial(o: Options = {}): State {
   };
   if (pin !== undefined) s[verifier] = (entry) => /^\d{1,4}$/.test(entry) && entry === pin;
   if (o.allowed) s.allowed = [...o.allowed];
+  if (o.allowedPanels) s.allowedPanels = [...o.allowedPanels];
   settle(s);
   return s;
 }
@@ -65,6 +67,7 @@ export function edit(s: State): State {
     values: { ...s.values },
     stored: { ...s.stored },
     connections: { ...s.connections },
+    ...(s.plugs?{plugs:{...s.plugs}}:{}),
     faults: { ...s.faults },
     channels: { ...s.channels },
     storedChannels: { ...s.storedChannels },
@@ -126,10 +129,11 @@ export function settle(s: State, old?: Snapshot) {
   else if (old && (old.sip === "failed" || old.sip === "disconnected"))
     s.sipAt = s.now + 1000 + Number(v.delayMs);
   b = snapshot(s);
-  const fail = (u: Unit) =>
-    v[u + "Main"] && v[u + "PullUp"] && b.alarms.some((a) => a.unit === u && a.severity === "alarm");
-  const failedMain = s.backupUnit && fail(s.backupUnit) ? s.backupUnit : units.find(fail);
-  const target = v.backupEnabled && c.alarm && c.select && c.aux && failedMain ? failedMain : null;
+  const eligible = (u: Unit) =>
+    v[u + "Main"] && v[u + "PullUp"] && attached(s, "aux", u) &&
+    b.alarms.some((a) => a.unit === u && a.severity === "alarm");
+  const failedMain = s.backupUnit && eligible(s.backupUnit) ? s.backupUnit : units.find(eligible);
+  const target = v.backupEnabled && c.alarm && c.select && failedMain ? failedMain : null;
   if (target !== s.backupUnit) {
     s.backupAt = target ? s.now + 500 : null;
     s.backupUnit = target;

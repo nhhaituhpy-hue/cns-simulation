@@ -1,3 +1,5 @@
+import { permitsCommand } from "./workstations";
+import {setCable} from "./cables";
 import type { Command, Event, Source, State, Unit, Value, Values } from "./engine-types";
 import { params, levels, connectors, faultIds, units, validValue } from "./engine-catalog";
 import { edit, drop, save, settle, verifies } from "./engine-state";
@@ -15,7 +17,7 @@ const fields: Record<Command["type"], string[]> = {
   main: ["unit"],
   inspect: ["unit", "key"],
   tick: ["ms"],
-  connect: ["unit", "key", "value"],
+  connect: ["unit", "key", "value", "end"],
   fault: ["key", "value"],
 };
 const inputs: Source[] = ["front", "rear", "mdt", "rcms", "rrc", "system", "trainer", "diagram"];
@@ -31,7 +33,10 @@ export function isCommand(x: unknown): x is Command {
   )
     return false;
   const allowed = Object.entries(fields).find(([key]) => key === x.type)?.[1] ?? [];
-  if (Object.keys(x).some((k) => k !== "source" && k !== "type" && !allowed.includes(k))) return false;
+  if (Object.hasOwn(x, "operatorPanel") &&
+    (x.source !== "rrc" || (x.operatorPanel !== "rrc" && x.operatorPanel !== "vcs"))) return false;
+  if (Object.keys(x).some((k) => k !== "source" && k !== "type" && k !== "operatorPanel" && !allowed.includes(k))) return false;
+  if (x.end !== undefined && (x.type!=="connect" || x.source!=="rear" || x.unit!==undefined || typeof x.end!=="string" || !["tx","rx","psu"].includes(x.end)))return false;
   if (x.unit !== undefined && x.unit !== "tx" && x.unit !== "rx") return false;
   if (x.key !== undefined && (typeof x.key !== "string" || x.key.length > 96)) return false;
   if (x.pin !== undefined && typeof x.pin !== "string") return false;
@@ -135,6 +140,7 @@ function preset(s: State, u: Unit, value: Value, source: Source) {
 // not an application login. Public transition always checks the local entry.
 export function dispatch(s: State, c: Command, replayAccess?: boolean): State {
   if (!isCommand(c)) return log(s, { type: "inspect", source: "system" }, false, "invalid-command");
+  if (!permitsCommand(s.allowedPanels, c)) return log(s, c, false, "workstation-lock");
   const { source, unit: u, type, key = "", value } = c;
   const d = edit(s),
     v = d.values,
@@ -183,6 +189,7 @@ export function dispatch(s: State, c: Command, replayAccess?: boolean): State {
           if (value !== d.on[unit]) d.boot[unit] = value ? d.now + 1000 : 0;
           d.on[unit] = !!value;
         }
+        if(key==="sharedAntenna" && v[key]!==value)setCable(d,"rxAnt",d.connections.rxAnt);
         d.stored[key] = v[key] = value;
         return done(s.values[key], value);
       }
@@ -276,8 +283,8 @@ export function dispatch(s: State, c: Command, replayAccess?: boolean): State {
         return denied("source");
       if (!allowed(key)) return denied("exercise-lock");
       if (!connectors.includes(key) || typeof value !== "boolean") return denied("connector");
-      d.connections[key] = value;
-      return done(s.connections[key], value);
+      if(!setCable(d,key,value,c.end))return denied("connector");
+      return done(s.connections[key], d.connections[key]);
     }
     case "fault": {
       if (source !== "trainer") return denied("trainer-only");

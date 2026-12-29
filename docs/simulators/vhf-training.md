@@ -12,6 +12,14 @@
 
 **English:** Select **EN** on the training page. Create or edit both task texts, set initial conditions, add ordered actions and final checks, then preview. Saving updates the source only. Publish to Practice and Exam separately. In Practice, select the assigned exercise, optionally enable **Step guide**, operate the radio and select **Submit practice**. Retry an unconfirmed request without leaving the attempt. **Restart** begins a new attempt. No live guide or score is provided by this module in exams.
 
+## Vị trí được phép / Allowed workstations
+
+Ở bước 3, bật **Giới hạn vị trí thao tác** và chọn các màn hình thực sự cấp cho học viên. Khi chỉ cho phép MDT, học viên không thể dùng mặt trước hoặc RCMS thay cho MDT. Không nhầm quyền mở vị trí với quyền thay đổi tham số, cấp vận hành, tình trạng thiết bị hay kết nối. Phải có ít nhất một vị trí và có vị trí phù hợp cho từng thao tác cần chấm. Kiểm tra tính khả thi thực tế bằng cách làm thử sau khi cấp Ôn tập. Sơ đồ chỉ để tra cứu, không thay cho kiểm tra BITE tại máy.
+
+`allowedPanels` là lựa chọn riêng của đề. Khi không khai báo, giữ nguyên cách mở bài và định dạng bằng chứng cũ. Bản tóm tắt của thí sinh chỉ nhận danh sách vị trí, không nhận barem. Máy chủ kiểm tra nguồn lệnh với bản đề được cấp, không lấy quyền từ bài nộp. Hai bàn thoại cùng dùng `source: rrc`; đề giới hạn có thêm `operatorPanel` để phân biệt RRC/VCS. Không dùng thông tin nguồn lệnh làm bằng chứng định danh con người hay thiết bị vật lý.
+
+**English:** Step 3 → **Limit workstations**. Select only the stations available in this exercise. This narrows the workspace without granting additional parameter access. Leave unchecked for legacy behavior. Save and publish separately.
+
 ## Căn cứ và quyết định
 
 Jotron 7000 Series VHF & UHF Operator, Installation and Technical Manual, Doc. 1300848 Rev. 21. Số trang là **trang PDF**, không phải chỉ số mảng. Cột giữa chỉ mô tả căn cứ thiết bị; chuỗi thao tác, ngưỡng đích cụ thể, lỗi và điểm là **training-model**. Sửa `samples` và kiểm lại `tests/vhf/training.test.ts` khi chuyên gia thay đổi bài. Không hồi tố thay bản đã cấp.

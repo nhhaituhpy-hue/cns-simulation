@@ -67,6 +67,7 @@ export function RrcPtt({ send, lang, disabled, active, engineFrame }: Props) {
       disabled={disabled}
       aria-pressed={active}
       data-ptt="rrc"
+      aria-label={lang==="vi"?"PTT · Nhấn giữ":"PTT · Hold"}
       onPointerDown={(e) => {
         if (e.button !== 0 || owner.current !== null || e.currentTarget.matches(":disabled")) return;
         e.currentTarget.setPointerCapture?.(e.pointerId);
@@ -82,7 +83,7 @@ export function RrcPtt({ send, lang, disabled, active, engineFrame }: Props) {
         if (!e.repeat) press(e.key);
       }}
     >
-      PTT · {lang === "vi" ? "Nhấn giữ" : "Hold"}
+      PTT
     </button>
   );
 }

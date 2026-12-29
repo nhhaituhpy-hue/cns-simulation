@@ -1,3 +1,4 @@
+import {attached} from "./cables";
 import type { Alarm, State, Snapshot, Unit } from "./engine-types";
 
 // Rev. 21 tables 85 and 94; the narrower operating band raises an alert only.
@@ -370,7 +371,7 @@ export function standby(s: State, alarms: Alarm[], u: Unit) {
   return Boolean(
     v[u + "Standby"] ||
     (s.connections.select &&
-      s.connections.aux &&
+      attached(s,"aux",u) &&
       (s.faults[u === "tx" ? "standbyTx" : "standbyRx"] || v[u + "Polarity"] === "High")) ||
     (v[u + "Main"] && alarms.some((a) => a.unit === u && a.severity === "alarm")),
   );

@@ -1,12 +1,13 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Activity, createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { PanelProps } from './panel';
 import type { Command, Unit } from './engine';
 import { Hold, type RadioProps } from './RackControls';
 import { RackDisplay } from './RackDisplay';
 import { applicable, model } from './rackMenu';
 import css from './rack.module.css';
+import {SignalTrace} from './SignalTrace';
 
 type Light = 'red' | 'green' | 'yellow' | 'off';
 type Device = Unit | 'psu';
@@ -34,9 +35,14 @@ function remoteLamp({ unit, state: { values: v }, view }: RadioProps): Light {
   return v.audioSource === 'VoIP' || v.audioSource === 'IpTRx' || v.keySource !== 'Mic' || v.sipEnabled ? 'yellow' : 'off';
 }
 
+const Zoom = createContext<{ device: Device | 'all'; select?: (d: Device | 'all') => void }>({ device: 'all' });
+
 function Rails({ kind, name, children }: { kind: Device; name: string; children: ReactNode }) {
+  const { device, select } = useContext(Zoom);
+  const focused = device === kind;
   return <section className={`${css.face} ${css[kind]}`} aria-label={`${title[kind]} ${name}`}>
-    <div className={css.cap}>{title[kind]}</div>
+    {select ? <button type="button" className={css.cap} aria-label={focused ? 'Rack' : name} title={focused ? 'Rack' : name}
+      onClick={() => select(focused ? 'all' : kind)}>{title[kind]}</button> : <div className={css.cap}>{title[kind]}</div>}
     <div aria-hidden="true" className={css.screws}><i /><i /><i /><i /></div>
     {children}
     <div className={css.badge} aria-hidden="true">
@@ -66,8 +72,8 @@ function Jack({ radio }: { radio: RadioProps }) {
     onClick={() => send({ type: 'connect', source: 'front', unit, key, value: !connected })}>
     <span />
     <svg viewBox="0 0 42 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.4">
-      <path d="M11 17v-5a10 10 0 0 1 20 0v5M12 12h3v8h-3zM27 12h3v8h-3z" />
-      {tx && <path d="M11 16q0 6 8 6h4" />}
+      {tx ? <path d="M2 16v-5a8 8 0 0 1 16 0v5M2 11h3v7H2zM15 11h3v7h-3zM19 22l9-20M31 6a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0zM28 10v1a6 6 0 0 0 12 0v-1M34 17v4m-4 0h8" />
+        : <path d="M11 17v-5a10 10 0 0 1 20 0v5M12 12h3v8h-3zM27 12h3v8h-3z" />}
     </svg>
   </button>;
 }
@@ -121,23 +127,27 @@ function Supply({ state, view, lang }: PanelProps) {
   </Rails>;
 }
 
-export function Rack(props: PanelProps) {
-  const [zoom, setZoom] = useState<Device | 'all'>('all');
-  const vi = props.lang === 'vi';
-  const buttons = { all: 'Rack', rx: model.rx, tx: model.tx, psu: String(props.state.values.psuModel) };
-  return <div className={css.rack}>
-    <div className={css.tools} role="group" aria-label={vi ? 'Phóng to mặt máy' : 'Zoom unit'}>
-      {(['all', 'rx', 'tx', 'psu'] as const).map(k => <button type="button" key={k} aria-pressed={zoom === k}
-        onClick={() => setZoom(k)}>{buttons[k]}</button>)}
-      <details><summary>{vi ? 'Thao tác' : 'Controls'}</summary>
-        {vi ? 'Nhấn núm để chuyển kênh, âm lượng, tần số, lưu kênh và độ sáng. Kéo núm lên/xuống, lăn chuột, dùng phím mũi tên hoặc −/+ để chỉnh. A: Menu · B: IP · C: SQ (RX). Trong menu: A/B di chuyển, C chọn, … hoặc Esc quay lại. Giữ nguồn 2 giây; giữ PTT để phát.'
-          : 'Press the knob to cycle through recall, volume, frequency, store and intensity. Drag up/down, use the wheel, arrow keys or −/+ to adjust. A: Menu · B: IP · C: SQ (RX). In menus use A/B to move, C to select and … or Esc to return. Hold power for 2 seconds. Hold PTT to transmit.'}
-      </details>
+export function Rack({ standalone, focusUnit, showTrace, ...props }: PanelProps & { standalone?: Device;focusUnit?:Device;showTrace?:boolean }) {
+  const [zoom, setZoom] = useState<Device | 'all'>(focusUnit??'all');
+  const [lastFocus, remember] = useState(focusUnit);
+  if (lastFocus!==focusUnit) {remember(focusUnit);if(focusUnit)setZoom(focusUnit);}
+  if (standalone) return <div className={css.rack}><div className={css.frame} data-zoom={standalone}>
+    {standalone==='psu'? <Supply {...props}/> : <Radio key={props.state.runId} {...props} unit={standalone} />}
+  </div></div>;
+  return <Zoom.Provider value={{ device: zoom, select: setZoom }}>
+    <div className={css.rack}>
+      <div className={css.frame} data-zoom={zoom} key={props.state.runId}>
+        <Activity mode={zoom === 'all' || zoom === 'rx' ? 'visible' : 'hidden'}>
+          <Radio key="rx" {...props} unit="rx" />
+        </Activity>
+        <Activity mode={zoom === 'all' || zoom === 'tx' ? 'visible' : 'hidden'}>
+          <Radio key="tx" {...props} unit="tx" />
+        </Activity>
+        <Activity mode={zoom === 'all' || zoom === 'psu' ? 'visible' : 'hidden'}>
+          <Supply key="psu" {...props} />
+        </Activity>
+      </div>
     </div>
-    <div className={css.frame} data-zoom={zoom} key={props.state.runId}>
-      {(zoom === 'all' || zoom === 'rx') && <Radio {...props} unit="rx" />}
-      {(zoom === 'all' || zoom === 'tx') && <Radio {...props} unit="tx" />}
-      {(zoom === 'all' || zoom === 'psu') && <Supply {...props} />}
-    </div>
-  </div>;
+    {showTrace&&<SignalTrace {...props}/>}
+  </Zoom.Provider>;
 }

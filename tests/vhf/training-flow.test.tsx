@@ -5,7 +5,7 @@ import { VhfReview } from "@/modules/operations/vhf/Training";
 import { useScenarioStore } from "@/stores/scenario-store";
 
 it("uses the real MDT workspace and the same evidence for guide, submission and server feedback", async () => {
-  const d = samples[2];
+  const d = { ...samples[2], allowedPanels: ["mdt"] as const };
   const membershipId = crypto.randomUUID();
   const assigned = {
     id: crypto.randomUUID(),
@@ -50,13 +50,14 @@ it("uses the real MDT workspace and the same evidence for guide, submission and 
     click(d.titleEn);
     click("Step guide");
     expect(screen.queryByText("SOLVED")).toBeNull();
-    click("RCMS / MDT");
+    expect(screen.getByText("Allowed workstations: MDT")).toBeVisible();
+    expect(screen.getByText(/^MDT › .*Control › Squelch › RSSI SQ level/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Front panel" })).toBeNull();
     click("MDT");
     click(/^RX · RA-7203/);
-    click("RX config");
     const input = screen.getByLabelText("RSSI SQ level (dBµV)");
     fireEvent.change(input, { target: { value: "10" } });
-    click("Save · RSSI SQ level");
+    click("Save");
     expect(await screen.findByText("SOLVED")).toBeVisible();
     await act(async () => {
       click("Submit practice");

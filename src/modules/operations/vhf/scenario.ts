@@ -1,3 +1,4 @@
+import { hasControl, workstationName, validWorkstations, type Workstation } from "./workstations";
 import {
   levels,
   connectors,
@@ -27,6 +28,7 @@ export type VhfBrief = {
   connections: Flags;
   faults: Flags;
   allowed: string[];
+  allowedPanels?: readonly Workstation[];
 };
 export const stepKinds = [
   "set",
@@ -135,10 +137,11 @@ const briefKeys = [
   "allowed",
 ];
 function keysFor(x: Record<string, unknown>) {
-  return Object.hasOwn(x, "accessProfile") ? [...briefKeys, "accessProfile"] : briefKeys;
+  return [...briefKeys, ...["accessProfile", "allowedPanels"].filter((key) => Object.hasOwn(x, key))];
 }
 function isBrief(x: Record<string, unknown>): x is Record<string, unknown> & VhfBrief {
   return (
+    (!("allowedPanels" in x) || validWorkstations(x.allowedPanels)) &&
     (!("accessProfile" in x) || x.accessProfile === "TST-A" || x.accessProfile === "TST-B") &&
     x.moduleId === "vhf" &&
     x.schemaVersion === 1 &&
@@ -194,6 +197,7 @@ export function scenarioBrief(def: VhfScenarioDefinition): VhfBrief {
     connections,
     faults,
     allowed,
+    ...(def.allowedPanels ? { allowedPanels: [...def.allowedPanels] } : {}),
     ...(def.accessProfile ? { accessProfile: def.accessProfile } : {}),
   };
 }
@@ -254,6 +258,22 @@ function isStep(x: unknown): x is VhfStep {
       return false;
   }
 }
+// A rubric can be narrower than the protocol: BITE requires a front-panel
+// inspection; a diagram click or a remote inspection cannot prove that step.
+export function stepWorkstations(s: VhfStep, panels: readonly Workstation[]) {
+  return panels.filter((id) => {
+    switch (s.kind) {
+      case "state": return true;
+      case "inspect":
+      case "timeout": return id === "rack";
+      case "press":
+      case "release": return s.key === "rrc" ? id === "rrc" || id === "vcs" : id === "rack";
+      case "outage": return id === "rear";
+      default: return hasControl(id, s.kind, s.key);
+    }
+  });
+}
+
 export function parseVhfScenarioDefinition(x: unknown): VhfScenarioDefinition | null {
   if (
     !record(x) ||
@@ -268,6 +288,10 @@ export function parseVhfScenarioDefinition(x: unknown): VhfScenarioDefinition | 
   const steps = x.steps;
   if (!steps.some((s) => s.kind !== "state" && s.kind !== "timeout")) return null;
   for (const s of steps) {
+    if (x.allowedPanels && !stepWorkstations(s, x.allowedPanels).length) return null;
+    if (x.allowedPanels && s.kind === "press" && s.key === "offline" &&
+      ["lan1", "lan2"].some((key) => x.connections[key] !== false &&
+        (!x.allowedPanels?.includes("rear") || !x.allowed.includes(key)))) return null;
     const permission = requiredPermission(s);
     if (permission && !x.allowed.includes(permission)) return null;
     const target = s.kind === "set" ? params.find((p) => p.key === s.key) : null;
@@ -276,7 +300,7 @@ export function parseVhfScenarioDefinition(x: unknown): VhfScenarioDefinition | 
     if (
       level > 0 &&
       levels.indexOf(String(x.values[unit + "Level"] ?? "SysOp")) < level &&
-      !x.allowed.includes("access")
+      (!x.allowed.includes("access") || (x.allowedPanels && !x.allowedPanels.includes("rack")))
     )
       return null;
     if (s.kind === "state" && steps.some((b) => b !== s && b.kind === s.kind && b.key === s.key)) return null;
@@ -293,6 +317,7 @@ export function startScenario(d: VhfBrief, runId: string): State {
     connections: d.connections,
     faults: d.faults,
     allowed: d.allowed,
+    allowedPanels: d.allowedPanels,
     runId,
     scenarioId: d.id,
   });
@@ -557,7 +582,11 @@ export const signalLabels: Record<string, [string, string]> = {
   lan1: ["LAN1", "LAN1"],
   lan2: ["LAN2", "LAN2"],
 };
-export function stepLabel(s: VhfStep, lang: "vi" | "en") {
+export function stepLabel(s: VhfStep, lang: "vi" | "en", panels?: readonly Workstation[]) {
+  const usable = panels && stepWorkstations(s, panels);
+  const location = usable?.map((id) => workstationName(id, lang)).join(" / ");
+  const operator = location || "RRC";
+  const prefix = location ? `${location} › ` : "";
   const vi = lang === "vi";
   const unit = s.key.toUpperCase();
   const on = s.value ? "ON" : "OFF";
@@ -570,7 +599,10 @@ export function stepLabel(s: VhfStep, lang: "vi" | "en") {
         typeof s.value === "boolean"
           ? on
           : `${s.value}${s.max === undefined ? "" : `–${s.max}`} ${p?.suffix ?? ""}`;
-      return `${vi ? "Đặt" : "Set"} ${p?.unit.toUpperCase()} › ${p?.group} › ${s.key === "rssiThreshold" || s.key === "snThreshold" ? "Squelch › " : ""}${p?.label}: ${target}${band ? ` (${band} kHz)` : ""}`;
+      const threshold = s.key === "rssiThreshold" || s.key === "snThreshold";
+      const remote = usable && !usable.includes("rack");
+      const menu = !remote ? `${p?.group} › ` : threshold ? (vi ? "Điều khiển › " : "Control › ") : "";
+      return `${prefix}${vi ? "Đặt" : "Set"} ${p?.unit.toUpperCase()} › ${menu}${threshold ? "Squelch › " : ""}${p?.label}: ${target}${band ? ` (${band} kHz)` : ""}`;
     }
     case "power":
       return `${vi ? "Giữ" : "Hold"} ${unit} ON/OFF (2 s) → ${on}`;
@@ -579,29 +611,31 @@ export function stepLabel(s: VhfStep, lang: "vi" | "en") {
         ? "Khi PSU đang chạy DC, rút DC INPUT ở mặt sau"
         : "With the PSU on DC, disconnect rear DC INPUT";
     case "connect":
-      return `${s.value ? (vi ? "Cắm" : "Connect") : vi ? "Rút" : "Disconnect"} ${deviceName(s.key, lang)} · ${vi ? "Mặt sau" : "Rear panel"}`;
+      return `${s.value ? (vi ? "Cắm" : "Connect") : vi ? "Rút" : "Disconnect"} ${deviceName(s.key, lang)} · ${location || workstationName("rear", lang)}`;
     case "recall":
-      return `${unit} › ${vi ? "Gọi" : "Recall"} CH ${String(s.value).padStart(2, "0")}`;
+      return `${prefix}${unit} › ${vi ? "Gọi" : "Recall"} CH ${String(s.value).padStart(2, "0")}`;
     case "store":
-      return `${unit} › ${vi ? "Lưu" : "Store"} CH ${String(s.value).padStart(2, "0")}`;
+      return `${prefix}${unit} › ${vi ? "Lưu" : "Store"} CH ${String(s.value).padStart(2, "0")}`;
     case "inspect":
       return `${vi ? "Mặt máy" : "Front panel"} › BITE › Alarms / Alerts › ${s.key === "highSwr" ? "PA · High SWR" : s.key === "pa" ? "PA · PA output power error" : s.key}`;
     case "ack":
-      return `RCMS › ${vi ? "Xác nhận" : "Acknowledge"}: ${deviceName(s.key, lang)}`;
+      return `${location || "RCMS"} › ${vi ? "Xác nhận" : "Acknowledge"}: ${deviceName(s.key, lang)}`;
     case "press":
+      if (s.key === "offline" && panels)
+        return vi ? "Khi cả hai LAN mất kết nối, nhấn PTT trên TX" : "With both LANs offline, press TX PTT";
       return s.key === "offline"
         ? vi
           ? "Ngắt cả hai LAN rồi nhấn PTT trên TX"
           : "Disconnect both LANs and press TX PTT"
         : s.key === "rrc"
           ? vi
-            ? "Nhấn PTT trên RRC"
-            : "Press RRC PTT"
+            ? `Nhấn PTT trên ${operator}`
+            : `Press ${operator} PTT`
           : vi
             ? "Nhấn PTT trên TX và kiểm tra tiếng hồi"
             : "Press TX PTT and check sidetone";
     case "release":
-      return `${vi ? "Nhả" : "Release"} PTT · ${s.key === "front" ? "TX" : "RRC"}`;
+      return `${vi ? "Nhả" : "Release"} PTT · ${s.key === "front" ? "TX" : operator}`;
     case "timeout":
       return vi ? "Tiếp tục giữ PTT tới khi TX Timeout" : "Keep holding PTT until TX timeout";
     case "state":
@@ -782,7 +816,7 @@ export function gradeScenario(d: VhfScenarioDefinition, state: State) {
     const last = !d.steps.slice(i + 1).some((next) => next.kind === s.kind && next.key === s.key);
     const proved = s.kind === "state" ? cursor === actions.length : positions[i] < cursor;
     const passed = Boolean(replay && proved && (!last || finalMatch(s, replay)));
-    return { id: `vhf-${i + 1}-${s.kind}`, label: stepLabel(s, "vi"), labelEn: stepLabel(s, "en"), passed };
+    return { id: `vhf-${i + 1}-${s.kind}`, label: stepLabel(s, "vi", d.allowedPanels), labelEn: stepLabel(s, "en", d.allowedPanels), passed };
   });
   const total = checks.filter((c) => c.passed).length;
   return {

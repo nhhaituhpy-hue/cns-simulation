@@ -93,6 +93,7 @@ it("edits both languages, previews a real definition and saves source before sep
   expect(screen.getByRole("button", { name: "Test SQ" })).toBeEnabled();
   await click("Save scenario");
   expect(await screen.findByRole("button", { name: "My squelch" })).toBeVisible();
+  expect(saved.definition).not.toHaveProperty("allowedPanels");
   expect(published).toBe(false);
   fireEvent.click(screen.getByRole("checkbox", { name: "Practice: My squelch" }));
   await waitFor(() => expect(screen.getByRole("checkbox", { name: "Practice: My squelch" })).toBeChecked());
@@ -251,4 +252,36 @@ it("offers diagnostic IDs rather than injected inputs for both BITE and ACK", as
     for (const key of ["txPowerLoss", "rxPowerLoss"]) expect(ids.includes(key)).toBe(kind === "ack");
     for (const input of ["lowInput", "standbyTx", "standbyRx", "keepalive"]) expect(ids).not.toContain(input);
   }
+});
+
+it("opts a source into specific workstations, checks reachability and saves the selection", async () => {
+  let saved = row;
+  vi.stubGlobal("fetch", async (url: string, opts: RequestInit = {}) => {
+    if (url === "/api/scenario-parameters" && opts.method === "POST") {
+      saved = { ...row, definition: JSON.parse(String(opts.body)).definition, revision: 3 };
+      return json({ success: true, scenario: saved });
+    }
+    return json({ available: [saved], practice: [], exam: [], libraryRevisions: { practice: 0, exam: 0 } });
+  });
+  render(<VhfAuthoring />);
+  await click(d.title);
+  await click("EN");
+  await click("Next");
+  await click("Next");
+  const toggle = (name: string) => fireEvent.click(screen.getByRole("checkbox", { name }));
+  toggle("Limit workstations");
+  for (const label of ["Front panel", "Rear panel", "Block diagram", "RCMS", "MDT", "RRC"]) toggle(label);
+  await click("Next");
+  expect(screen.getByRole("alert")).toHaveTextContent(/workstation/i);
+  toggle("MDT");
+  toggle("VCS");
+  await click("Next");
+  expect(screen.getByText("Allowed workstations: MDT")).toBeVisible();
+  await click("Save scenario");
+  expect(saved.definition.allowedPanels).toEqual(["mdt"]);
+  await click(d.titleEn);
+  await click("Next");
+  await click("Next");
+  expect(screen.getByRole("checkbox", { name: "MDT" })).toBeChecked();
+  expect(screen.getByRole("checkbox", { name: "Front panel" })).not.toBeChecked();
 });

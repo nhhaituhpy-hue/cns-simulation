@@ -12,6 +12,7 @@ import {
   startScenario,
   type VhfScenarioDefinition as Definition,
 } from "./scenario";
+import { workstationSummary } from "./workstations";
 import { VhfSimulator } from "./VhfSimulator";
 import { Wizard, difficultyNames, taskOf, titleOf, type Lang } from "./TrainingWizard";
 import styles from "./Training.module.css";
@@ -284,6 +285,7 @@ function Exercise({
         <h2>{titleOf(d, lang)}</h2>
         <p>{taskOf(d, lang)}</p>
         <small>{d.reference}</small>
+        {d.allowedPanels && <p>{workstationSummary(d.allowedPanels, lang)}</p>}
         <div className={styles.line}>
           {exit && <BackControl disabled={submission.pending} onBack={exit} />}
           {!locked && (

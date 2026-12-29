@@ -256,12 +256,15 @@ it("RRC shows live dual LAN, targeted frequency, squelch, transport and local-on
   );
   const { rerender } = render(panel(initial({ connections: { lan1: false } })));
   const button = (name: RegExp) => screen.getByRole("button", { name });
+  fireEvent.click(button(/^Tx$/));
   expect(button(/^PTT/)).toBeEnabled();
   fireEvent.click(button(/^Squelch/));
   expect(send).toHaveBeenCalledWith({ source: "rrc", type: "set", unit: "rx", key: "squelch", value: false });
-  fireEvent.click(button(/^Rx$/));
+  fireEvent.click(button(/^Radio options$/));
+  fireEvent.click(button(/^Rx only$/));
   fireEvent.change(screen.getByLabelText("Frequency (MHz)"), { target: { value: "118.010" } });
-  fireEvent.click(button(/Save/));
+  fireEvent.click(button(/^Save · Frequency/));
+  fireEvent.click(button(/^Close$/));
   expect(send).toHaveBeenLastCalledWith({
     source: "rrc",
     type: "set",
@@ -281,8 +284,8 @@ it("RRC shows live dual LAN, targeted frequency, squelch, transport and local-on
 });
 
 it("RCMS and MDT mirror TX AL for a critical PSU BITE alarm only while REM is connected", () => {
-  const panel = (state: State) => (
-    <Remote mode="rcms" lang="en" state={state} view={snapshot(state)} send={vi.fn()} />
+  const panel = (state: State, mode:"rcms"|"mdt"="rcms") => (
+    <Remote mode={mode} lang="en" state={state} view={snapshot(state)} send={vi.fn()} />
   );
   const lamp = () => screen.getByText("AL");
   const hot = initial({ values: { psuTemperature: 86 } });
@@ -293,7 +296,7 @@ it("RCMS and MDT mirror TX AL for a critical PSU BITE alarm only while REM is co
   rerender(panel(initial({ values: { psuTemperature: 85 } })));
   expect(lamp()).toHaveAttribute("data-lit", "false");
   rerender(panel(hot));
-  fireEvent.click(screen.getByRole("button", { name: "MDT" }));
+  rerender(panel(hot,"mdt"));
   expect(lamp()).toHaveAttribute("data-lit", "true");
   fireEvent.click(screen.getByRole("button", { name: /RX · RA-7203/ }));
   expect(lamp()).toHaveAttribute("data-lit", "false");
@@ -304,19 +307,19 @@ it("RCMS tree, alarm ACK, MDT workspace and remote write through the real transi
   const send = (c: Command) => {
     state = transition(state, c);
   };
-  const panel = () => <Remote mode="rcms" state={state} view={snapshot(state)} send={send} lang="en" />;
+  const panel = (mode:"rcms"|"mdt"="rcms") => <Remote mode={mode} state={state} view={snapshot(state)} send={send} lang="en" />;
   const { rerender } = render(panel());
   const click = (name: RegExp) => fireEvent.click(screen.getByRole("button", { name }));
   click(/^Acknowledge PA/);
   rerender(panel());
   expect(snapshot(state).alarms.find((a) => a.id === "pa")?.ack).toBe(true);
-  click(/^MDT$/);
+  rerender(panel("mdt"));click(/^Tree view$/);
   click(/^Remove TA-7650/);
   expect(screen.queryByRole("button", { name: /^TX · TA-7650/ })).toBeNull();
   click(/^Add TA-7650/);
   fireEvent.change(screen.getByLabelText("Frequency (MHz)"), { target: { value: "118.010" } });
-  click(/^Save · Frequency/);
-  rerender(panel());
+  click(/^Save$/);
+  rerender(panel("mdt"));
   expect(state.values.txFrequency).toBe(118010);
   expect(state.stored.txFrequency).toBe(118010);
   expect(state.events.at(-1)?.command.source).toBe("mdt");
@@ -333,41 +336,45 @@ it("RRC transmission drives the shared carrier and sidetone; standby and volume 
   const panel = () => <Remote mode="rrc" state={state} view={snapshot(state)} send={send} lang="en" />;
   const { rerender } = render(panel());
   const ptt = screen.getByRole("button", { name: /^PTT/ });
+  fireEvent.click(screen.getByRole("button",{name:"Tx"}));
   fireEvent.keyDown(ptt, { key: " " });
   rerender(panel());
   expect(snapshot(state)).toMatchObject({ keyed: true, sidetone: true, txAudio: true });
   fireEvent.keyUp(ptt, { key: " " });
   rerender(panel());
   expect(snapshot(state).keyed).toBe(false);
-  fireEvent.click(screen.getByRole("button", { name: "Voice connection details" }));
+  fireEvent.click(screen.getByRole("button", { name: "Radio options" }));
   fireEvent.click(screen.getByRole("button", { name: /^TX · Standby/ }));
   rerender(panel());
   expect(snapshot(state).txStandby).toBe(true);
   expect(ptt).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: /^TX · Standby/ }));
   rerender(panel());
-  expect(ptt).toBeEnabled();
+  expect(snapshot(state).txStandby).toBe(false);
   fireEvent.change(screen.getByRole("spinbutton", { name: /VoIP volume/ }), { target: { value: "35" } });
   fireEvent.click(screen.getByRole("button", { name: /Save · Audio \/ VoIP volume/ }));
   expect(state.values.voipVolume).toBe(35);
+  fireEvent.click(screen.getByRole("button",{name:"Close"}));
+  fireEvent.click(screen.getByRole("button",{name:"Tx"}));
+  expect(ptt).toBeEnabled();
 });
 
 it("explains secure-mode and per-unit port locks, inspects active alarms without ACK", () => {
   const send = vi.fn();
-  const remote = (state: State) => (
-    <Remote mode="rcms" lang="vi" state={state} view={snapshot(state)} send={send} />
+  const remote = (state: State,mode:"rcms"|"mdt"="rcms") => (
+    <Remote mode={mode} lang="vi" state={state} view={snapshot(state)} send={send} />
   );
   const { rerender } = render(remote(initial({ faults: { pa: true } })));
-  fireEvent.click(screen.getByRole("button", { name: "Kiểm tra" }));
+  fireEvent.click(screen.getByRole("button", { name: "Xem lỗi" }));
   expect(send).toHaveBeenCalledWith({ type: "inspect", source: "rcms", key: "pa" });
   expect(screen.getByText(/Khối khuếch đại công suất/)).toBeVisible();
   rerender(remote(initial({ values: { secure: 2 } })));
   expect(screen.getAllByText(/chặn SNMPv1/i).length).toBeGreaterThan(0);
-  fireEvent.click(screen.getByRole("button", { name: "MDT" }));
+  rerender(remote(initial({values:{secure:2}}),"mdt"));
   expect(screen.getByLabelText("Tần số (MHz)")).toBeEnabled();
-  rerender(remote(initial({ values: { rxTcp: 3009 } })));
+  rerender(remote(initial({ values: { rxTcp: 3009 } }),"mdt"));
   fireEvent.click(screen.getByRole("button", { name: /RX · RA-7203/ }));
-  expect(screen.getByLabelText("Tần số (MHz)")).toBeDisabled();
+  expect(screen.queryByLabelText("Tần số (MHz)")).toBeNull();
   expect(screen.getAllByText(/TCP 3009/).length).toBeGreaterThan(0);
 });
 
@@ -385,6 +392,7 @@ it("does not send spurious releases after engine rejects a PA-fault press or dro
   expect(state.events.every((event) => event.reason !== "not-held")).toBe(true);
   state = initial();
   rerender(panel());
+  fireEvent.click(screen.getByRole("button",{name:"Tx"}));
   fireEvent.pointerDown(key, { pointerId: 2, button: 0 });
   rerender(panel());
   expect(snapshot(state).keyed).toBe(true);
@@ -420,9 +428,8 @@ it("MDT stores a selected memory only for the current radio; recall-only runs ca
   const send = (c: Command) => {
     state = transition(state, c);
   };
-  const panel = () => <Remote mode="rcms" state={state} view={snapshot(state)} send={send} lang="en" />;
+  const panel = () => <Remote mode="mdt" state={state} view={snapshot(state)} send={send} lang="en" />;
   const { rerender } = render(panel());
-  fireEvent.click(screen.getByRole("button", { name: "MDT" }));
   fireEvent.change(screen.getByLabelText("Channel"), { target: { value: "100" } });
   fireEvent.click(screen.getByRole("button", { name: "Store channel" }));
   rerender(panel());
@@ -442,6 +449,7 @@ it("leaves a timed-out PTT held until explicit release; hidden page safely relea
   const panel = () => <Remote mode="rrc" state={state} view={snapshot(state)} send={send} lang="vi" />;
   const { rerender } = render(panel());
   const button = screen.getByRole("button", { name: /^PTT/ });
+  fireEvent.click(screen.getByRole("button",{name:"Tx"}));
   fireEvent.pointerDown(button, { pointerId: 7, button: 0 });
   rerender(panel());
   send({ type: "tick", source: "system", ms: 5000 });
