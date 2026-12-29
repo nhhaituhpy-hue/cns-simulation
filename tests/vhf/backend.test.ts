@@ -11,7 +11,7 @@ import { types } from 'pg';
 
 it('allows VHF alongside all six existing modules in one code, without duplicates', () => {
   expect(getScenarioParametersModule('vhf')).toMatchObject({ label: 'VHF Jotron TR7750', schemaVersion: 1 });
-  const moduleIds = SCENARIO_PARAMETERS_MODULES.map(item => item.moduleId);
+  const moduleIds = SCENARIO_PARAMETERS_MODULES.filter(m => m.moduleId !== 'vsat').map(item => item.moduleId);
   const input = { examId: crypto.randomUUID(), candidateName: 'Test', candidateUnit: 'TST', moduleIds };
   expect(validateIssueScenarioExamCodeInput(input).moduleIds).toHaveLength(7);
   expect(() => validateIssueScenarioExamCodeInput({ ...input, moduleIds: ['vhf', 'vhf'] })).toThrow();
@@ -25,7 +25,7 @@ it('expands all five database allowlists, with empty libraries and no publicatio
     'simulator_scenario_library_revisions', 'scenario_exam_code_subjects', 'scenario_exam_session_items']) {
     const statement = sql.split(';').find(s => s.includes(`add constraint ${table}_module_valid`));
     expect(statement).toContain(`alter table public.${table}`);
-    for (const { moduleId } of SCENARIO_PARAMETERS_MODULES) expect(statement).toContain(`'${moduleId}'`);
+    for (const { moduleId } of SCENARIO_PARAMETERS_MODULES.filter(m => m.moduleId !== 'vsat')) expect(statement).toContain(`'${moduleId}'`);
   }
   for (const kind of ['practice', 'exam']) expect(sql).toContain(`('vhf', '${kind}', 0)`);
   expect(sql).not.toMatch(/\b(update|delete|truncate)\b|insert into (?!public\.simulator_scenario_library_revisions)/i);

@@ -50,7 +50,9 @@ export async function practiceSubmissionResponse(request: Request) {
   if (!body || Object.keys(body).some(k => !["moduleId", "scenarioId", "payload", "libraryMembershipId"].includes(k)) || typeof body.moduleId !== "string" || !isScenarioParametersModuleId(body.moduleId)
     || typeof body.scenarioId !== "string" || !body.scenarioId || body.scenarioId.length > 200 || (body.payload !== null && !isRecord(body.payload)) || !/^[A-Za-z0-9._:-]{1,128}$/.test(key)) return json({ code: "INVALID_INPUT" }, 400);
   try {
-    return json(await createPracticeSubmission(getDatabasePool(), profile.id, key, { moduleId: body.moduleId, scenarioId: body.scenarioId, payload: sanitizeScenarioExamPayload(body.payload) as Record<string,unknown> | null,
+    return json(await createPracticeSubmission(getDatabasePool(), profile.id, key, { moduleId: body.moduleId, scenarioId: body.scenarioId,
+      // Native VSAT replay validates the original journal; stripping unknown fields would hide invalid evidence.
+      payload: body.moduleId === "vsat" ? body.payload : sanitizeScenarioExamPayload(body.payload) as Record<string,unknown> | null,
       ...(body.libraryMembershipId !== undefined ? { libraryMembershipId: body.libraryMembershipId as string } : {}),
     }), 202);
   } catch (error) { return failure(error); }

@@ -1,3 +1,4 @@
+import { VsatSimulator } from "./vsat/VsatSimulator";
 import { VhfSimulator } from "./vhf/VhfSimulator";
 import { ArrowLeft } from "@phosphor-icons/react/dist/ssr/ArrowLeft";
 import { DesktopTower } from "@phosphor-icons/react/dist/ssr/DesktopTower";
@@ -10,6 +11,8 @@ type OperationsModule = SimulatorModuleDefinition<OperationsSoftwareModuleId>;
 
 export function OperationsSoftwareSimulator({ module }: { module: OperationsModule }) {
   switch (module.id) {
+    case "vsat":
+      return <VsatSimulator />;
     case "vhf":
       return <VhfSimulator />;
     case "dvor-220":

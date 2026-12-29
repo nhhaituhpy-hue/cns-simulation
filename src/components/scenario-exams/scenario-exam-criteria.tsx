@@ -22,7 +22,7 @@ export function ScenarioExamCriteria({ summary, moduleId, hardwareEvidence }: { 
     <header className="flex flex-wrap items-start justify-between gap-3">
       <div>
         <h3 id={titleId} className="text-base font-bold text-[var(--text-primary)]">Tiêu chí đạt <span className="ml-1 text-xs font-normal text-[var(--text-secondary)]">Success criteria</span></h3>
-        {moduleId === "vhf" && verified && summary.score !== undefined ? (
+        {(moduleId === "vhf" || moduleId === "vsat") && verified && summary.score !== undefined ? (
           <p className="mt-1 font-semibold">Điểm kỹ thuật / Technical score: {summary.score}/100</p>
         ) : null}
         <p className="mt-1 text-xs leading-5 text-[var(--text-secondary)]">{combined

@@ -1,3 +1,4 @@
+import { samples as vsatSamples, scenarioBrief as vsatBrief } from "@/modules/operations/vsat/scenario";
 import { samples, scenarioBrief } from "@/modules/operations/vhf/scenario";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -163,6 +164,23 @@ describe("getScenarioExamSubmissionReview", () => {
     expect((await getScenarioExamSubmissionReview(examId, codeId))?.subjects[0]).toMatchObject({ technicalSummary: frozen, examinerScore: 0 });
   });
 
+  it("never recalculates closed VSAT work or replaces a missing frozen verdict with a new grade", async () => {
+    const def = vsatSamples[0];
+    const frozen = { status: "SOLVED", solved: true, score: 100, checks: [
+      { id: "link", label: "Tuyến", labelEn: "Link", passed: true, detail: "Link" },
+    ], blockers: [] };
+    const saved = { ...result, moduleId: "vsat", scenarioId: def.id, payload: { scenarioId: def.id, runId: itemId, now: 0, events: [] } };
+    const base = { module_id: "vsat", scenario_id: def.id, definition_snapshot_json: def, result_json: saved };
+    mocks.queryDatabase.mockResolvedValueOnce({ rows: [code()] }).mockResolvedValueOnce({ rows: [
+      subject({ ...base, result_summary_json: frozen }), subject({ ...base, result_summary_json: null }),
+      subject({ ...base, status: "timed_out", result_summary_json: frozen }),
+    ] });
+    const review = await getScenarioExamSubmissionReview(examId, codeId);
+    expect(review?.subjects[0]).toMatchObject({ technicalSummary: frozen, examinerScore: 0 });
+    expect(review?.subjects[1].technicalSummary?.status).toBe("UNVERIFIED");
+    expect(review?.subjects[2].technicalSummary).toEqual(frozen);
+  });
+
   it("returns null for an unknown code or code outside the exam", async () => {
     expect(await getScenarioExamSubmissionReview(examId, codeId)).toBeNull();
     expect(mocks.queryDatabase).toHaveBeenCalledOnce();
@@ -223,6 +241,20 @@ describe("getCandidateScenarioExamItem", () => {
     const item = await getCandidateScenarioExamItem(itemId);
     expect(item?.definition).toEqual(scenarioBrief(def));
     expect(item).toHaveProperty("vhfDraft", saved);
+    expect(await getCandidateScenarioExamItem(itemId)).toBeNull();
+    expect(sqlAt(0)).toContain("item.result_json");
+  });
+
+  it("projects the VSAT brief without steps and only returns this exact item and revision's server draft", async () => {
+    const def = vsatSamples[0];
+    const saved = { version: 1, sessionItemId: itemId, moduleId: "vsat", scenarioId: def.id, revision: 7, capturedAt: timestamp,
+      payload: { scenarioId: def.id, runId: itemId, events: [], now: 0, answer: { reasoning: "Saved" } } };
+    const row = itemRow({ module_id: "vsat", scenario_id: def.id, definition_snapshot_json: def, result_json: saved });
+    mocks.queryDatabase.mockResolvedValueOnce({ rows: [row] }).mockResolvedValueOnce({ rows: [{ ...row, result_json: { ...saved, revision: 6 } }] });
+    const item = await getCandidateScenarioExamItem(itemId);
+    expect(item?.definition).toEqual(vsatBrief(def));
+    for (const key of ["steps", "targets", "reference"]) expect(item?.definition).not.toHaveProperty(key);
+    expect(item).toHaveProperty("vsatDraft", saved);
     expect(await getCandidateScenarioExamItem(itemId)).toBeNull();
     expect(sqlAt(0)).toContain("item.result_json");
   });
@@ -350,12 +382,13 @@ describe("Scenario Exam list queries", () => {
     },
   );
 
-  it("returns all seven modules and a zero count for empty active exam pools", async () => {
+  it("returns all eight modules and a zero count for empty active exam pools", async () => {
     mocks.queryDatabase.mockResolvedValueOnce({ rows: [{ module_id: "dvor-1150a", count: 2 }] });
 
     const pools = await listScenarioExamPoolCounts();
 
-    expect(pools).toHaveLength(7);
+    expect(pools).toHaveLength(8);
+    expect(pools).toContainEqual({ moduleId: "vsat", count: 0 });
     expect(pools).toContainEqual({ moduleId: "vhf", count: 0 });
     expect(pools.find((pool) => pool.moduleId === "dvor-1150a")).toEqual({ moduleId: "dvor-1150a", count: 2 });
     expect(pools.find((pool) => pool.moduleId === "ads-b")).toEqual({ moduleId: "ads-b", count: 0 });

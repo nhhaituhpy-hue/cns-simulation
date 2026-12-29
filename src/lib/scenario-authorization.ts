@@ -27,7 +27,7 @@ export function canManageScenarioResource(input: {
 }
 
 export function scenarioOwnerPredicate(input: {
-  profile: AuthProfile;
+  profile: Pick<AuthProfile, "id" | "role">;
   sourceAlias?: string;
   parameterStart?: number;
 }): { sql: string; values: unknown[] } {

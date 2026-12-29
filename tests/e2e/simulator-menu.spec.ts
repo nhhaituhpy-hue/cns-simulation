@@ -11,6 +11,7 @@ const devices = [
   ["DME 320", "/simulator/software/dme-320", "section[aria-label=\"Simulator Tools\"]", "section[aria-label=\"Sơ đồ khối DME 320\"]"],
   ["ADS-B", "/simulator/ads-b", ".adsb-simulator-page", "[aria-label=\"Chọn COMSOFT Quadrant ADS-B Sensor — Outdoor\"]"],
   ["VHF", "/simulator/software/vhf", '[aria-label="Jotron TR7750"]', 'section[aria-label="Sơ đồ khối VHF"]'],
+  ["VSAT", "/simulator/software/vsat", '[aria-label="VSAT TST"]', 'section[aria-label="Sơ đồ khối VSAT"]'],
 ] as const;
 
 for (const [name, path, software, diagram] of devices) {
@@ -35,8 +36,8 @@ test("catalog lists every model once and retains the old DVOR bookmark", async (
   await page.route("**/api/**", (route) => route.abort());
   await page.goto("/simulator");
   const menu = page.getByRole("region", { name: "Danh sách công cụ mô phỏng" });
-  await expect(menu.getByRole("heading")).toHaveText([...devices.map(([name]) => name), "VSAT"]);
-  await expect(menu.getByText("Đang hoàn thiện", { exact: true })).toHaveCount(1);
+  await expect(menu.getByRole("heading")).toHaveText(devices.map(([name]) => name));
+  await expect(menu.getByText("Đang hoàn thiện", { exact: true })).toHaveCount(0);
   await page.goto("/simulator/software/dvor-1150?from=bookmark");
   await expect(page).toHaveURL("/simulator/dvor-1150?from=bookmark");
   await expect(page.locator(".dvor1150-pmdt-page")).toBeVisible();

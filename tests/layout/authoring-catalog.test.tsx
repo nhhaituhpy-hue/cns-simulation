@@ -20,16 +20,12 @@ describe("AuthoringPage", () => {
       ["DME 320", "/authoring/dme-320"],
       ["ADS-B", "/authoring/ads-b"],
       ["VHF", "/authoring/vhf"],
+      ["VSAT", "/authoring/vsat"],
     ] as const;
 
     for (const [name, href] of availableModules) {
       const card = cardForHeading(name);
       expect(card.getByRole("link", { name: "Mở kịch bản" })).toHaveAttribute("href", href);
-    }
-
-    for (const name of ["VSAT"]) {
-      const card = cardForHeading(name);
-      expect(card.getByText("Đang hoàn thiện")).toHaveAttribute("aria-disabled", "true");
     }
   });
 });

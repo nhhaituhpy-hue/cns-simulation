@@ -1,6 +1,12 @@
 # Hệ thống kiểm tra mô phỏng CNS (CNS Simulation Lab)
 
-Ứng dụng web phục vụ xây dựng kịch bản, thực hành chẩn đoán sự cố kỹ thuật và sát hạch/đánh giá kỹ thuật viên trên các nhóm thiết bị bảo đảm hoạt động bay (CNS): **VOR**, **DME**, **ADS-B** và **VHF**.
+Ứng dụng web phục vụ xây dựng kịch bản, thực hành chẩn đoán sự cố kỹ thuật và sát hạch/đánh giá kỹ thuật viên trên các nhóm thiết bị bảo đảm hoạt động bay (CNS): **VOR**, **DME**, **ADS-B**, **VHF** và **VSAT**.
+
+## VSAT TST — SCPC + TDM/TDMA
+
+- `/simulator/software/vsat` · `/simulator/software/vsat/block-diagram`. Mở **GEO** để xem TP. Hồ Chí Minh ↔ Song Tử Tây / Trường Sa Lớn và thử mưa, lệch anten. Chọn **Sơ đồ khối** để xem thiết bị hoặc **Đi theo tín hiệu**. **Chế độ 2D nhẹ** giảm số gói hiển thị và hiệu ứng khi máy yếu. Mặt máy, đấu nối, Web, RADview và sơ đồ dùng chung trạng thái. **Điều kiện mô phỏng** chỉ có khi thực hành tự do. Đổi tuyến sẽ đặt lại trạm. Điều khiển phát hình không dừng giờ làm bài.
+- `/authoring/vsat` và `/review/vsat`: soạn theo mẫu, lưu, cấp bài riêng cho Ôn tập hoặc Kiểm tra. Trước khi cấp bài cần migration mới `0022_vsat_scenario_parameters.sql`. Dùng PostgreSQL thử nghiệm cô lập; `npx vitest run tests/vsat`. Không dùng cấu hình, tài khoản hay thiết bị thật.
+- [Đối chiếu nguồn và giới hạn](docs/simulators/vsat-fidelity-audit.md) · [Dựng hình](docs/simulators/vsat-assets.md) · [Soạn và chấm](docs/simulators/vsat-training.md).
 
 ## VHF Jotron TR7750 — TST
 
@@ -75,7 +81,7 @@
 - Header và footer dùng bảng màu tối của trang chủ trên mọi trang có khung chung. Phần nội dung vẫn theo giao diện của từng trang, không đổi màu màn hình mô phỏng, không thêm khung vào trang đăng nhập.
 
 - Các trang chọn thiết bị **Simulator**, **Kịch bản** và **Ôn tập** dùng chung nền lưới caro 5 rem với danh sách kịch bản. Lưới chỉ hiện ở khoảng trống quanh các thẻ thiết bị.
-- Thẻ thiết bị chuyển nhẹ từ xanh nhạt sang trắng. Ảnh và tên nằm bên trái, nút bên phải: hai nút xếp dọc trên Simulator, một nút căn giữa trên Kịch bản và Ôn tập. VSAT chỉ hiện trạng thái đang hoàn thiện.
+- Thẻ thiết bị chuyển nhẹ từ xanh nhạt sang trắng. Ảnh và tên nằm bên trái, nút bên phải: hai nút xếp dọc trên Simulator, một nút căn giữa trên Kịch bản và Ôn tập.
 
 ## Kịch bản — danh sách theo thiết bị
 
@@ -129,7 +135,7 @@
 
 ## Danh mục Simulator
 
-Mỗi model có một thẻ, dùng cùng tên thiết bị với menu điều hướng. Trên máy tính, cả bảy model đang hoạt động đều có hai lối vào trên cùng thẻ: **Phần mềm khai thác** và **Sơ đồ khối**. Danh mục và trang chủ dùng chung đường dẫn khai báo của từng thiết bị. Liên kết phần mềm DVOR 1150 cũ vẫn chuyển về PMDT và giữ tham số URL. **DVOR 1150A** là model riêng; VSAT vẫn đang hoàn thiện.
+Mỗi model có một thẻ, dùng cùng tên thiết bị với menu điều hướng. Trên máy tính, các model đang hoạt động đều có hai lối vào trên cùng thẻ: **Phần mềm khai thác** và **Sơ đồ khối**. Danh mục và trang chủ dùng chung đường dẫn khai báo của từng thiết bị. Liên kết phần mềm DVOR 1150 cũ vẫn chuyển về PMDT và giữ tham số URL. **DVOR 1150A** là model riêng.
 
 Trên desktop, nút **Phần mềm khai thác** hiện con trỏ bàn tay khi có thể bấm. Cả ba nút “Phần mềm khai thác”, “Mở kịch bản” và “Vào ôn tập” dùng chữ 16 px, nét thường (400).
 
@@ -286,7 +292,7 @@ Trên desktop, nút **Phần mềm khai thác** hiện con trỏ bàn tay khi c�
 
 ## Giao diện gọn
 
-- Áp dụng nguyên tắc **“Tránh các nhãn phụ và mô tả không cần thiết. Hãy để bố cục tự giải thích.”** ở trang chủ, catalog Simulator/Kịch bản/Ôn tập và trình tạo kịch bản. Bỏ nhãn `ready`, phân loại lặp, mô tả catalog và hướng dẫn hiển nhiên; dùng hành động **Mở simulator**, **Mở kịch bản**, **Vào ôn tập**. VSAT vẫn báo **Đang hoàn thiện**.
+- Áp dụng nguyên tắc **“Tránh các nhãn phụ và mô tả không cần thiết. Hãy để bố cục tự giải thích.”** ở trang chủ, catalog Simulator/Kịch bản/Ôn tập và trình tạo kịch bản. Bỏ nhãn `ready`, phân loại lặp, mô tả catalog và hướng dẫn hiển nhiên; dùng hành động **Mở simulator**, **Mở kịch bản**, **Vào ôn tập**.
 - Giữ nhãn biểu mẫu, điều khiển/keyboard, cảnh báo/lỗi, quyền truy cập và ranh giới **chưa xuất bản**. Không thay engine, store, barem, snapshot, dữ liệu hay logic chấm thi.
 
 ## Màn hình Ôn tập ba cột

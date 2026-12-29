@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ExamPageFrame, primaryButtonClassName, secondaryButtonClassName, textareaClassName } from "@/components/exams/shared";
 import { selexScenarioTask } from "@/lib/selex-scenario-task";
+import { isJournalModule } from "@/lib/scenario-exams/results";
 import { getScenarioParametersModule } from "@/lib/scenario-parameters";
 import type { CandidateScenarioExamItem, ScenarioExamAnswer } from "@/lib/scenario-exams/types";
 import { CandidateExamTimer, useScenarioExamExpiration, useScenarioExamRemainingTime } from "./candidate-exam-timer";
@@ -22,6 +23,7 @@ const Dvor1150a = dynamic(() => import("@/components/vor/pmdt-layout").then((mod
 const Dme1119a = dynamic(() => import("@/components/dme/pmdt-layout").then((module) => module.PmdtLayout), { loading, ssr: false });
 const Dvor220 = dynamic(() => import("@/modules/operations/dvor-220/dvor220-simulator").then((module) => module.Dvor220Simulator), { loading, ssr: false });
 const Dme320 = dynamic(() => import("@/modules/operations/dme-320/dme320-simulator").then((module) => module.Dme320Simulator), { loading, ssr: false });
+const Vsat = dynamic(() => import("./candidate-vsat-runtime").then((module) => module.CandidateVsatRuntime), { loading, ssr: false });
 const Vhf = dynamic(() => import("./candidate-vhf-runtime").then((module) => module.CandidateVhfRuntime), { loading, ssr: false });
 const Adsb = dynamic(() => import("./candidate-adsb-runtime").then((module) => module.CandidateAdsbRuntime), { loading, ssr: false });
 
@@ -32,6 +34,7 @@ function AssignedSimulator({ item }: { item: CandidateScenarioExamItem }) {
     case "dme-1119a": return <Dme1119a mode="student" sessionUserId={item.sessionId} />;
     case "dvor-220": return <Dvor220 />;
     case "dme-320": return <Dme320 />;
+    case "vsat": return <Vsat item={item} />;
     case "vhf": return <Vhf item={item} />;
     case "ads-b": return <Adsb item={item} />;
   }
@@ -47,10 +50,11 @@ function CandidateItemSession({ item }: { item: CandidateScenarioExamItem }) {
   const [pending, startTransition] = useTransition();
   const [submitted, setSubmitted] = useState(false);
   const [feedback, setFeedback] = useState<{ message: string; error: boolean } | null>(null);
-  const serverAnswer = item.vhfDraft ? item.vhfDraft.payload.answer ?? {} : undefined;
+  const draft = item.moduleId === "vsat" ? item.vsatDraft : item.vhfDraft;
+  const serverAnswer = draft ? draft.payload.answer ?? {} : undefined;
   const [answer, setAnswer] = useState(() => readCandidateAnswer(item.sessionId, item.id, serverAnswer));
   // Keep the server baseline separate from live edits and shared browser storage.
-  const vhfAnswerBase = useRef(serverAnswer ?? {});
+  const answerBase = useRef(serverAnswer ?? {});
   const resultReader = useRef<ScenarioExamResultReader | null>(null);
   const inFlight = useRef<Promise<ScenarioExamActionResult<{ id: string }>> | null>(null);
   const active = remaining > 0 && !submitted;
@@ -70,12 +74,12 @@ function CandidateItemSession({ item }: { item: CandidateScenarioExamItem }) {
     // A blocked browser cache must not prevent saving evidence on the server.
     try { cacheCandidateScenarioExamResult(item.sessionId, result); } catch { /* Server ACK remains authoritative. */ }
     const action = submit ? submitScenarioExamItemAction : saveScenarioExamItemAction;
-    const request = item.moduleId === "vhf" ? action(item.id, result, vhfAnswerBase.current) : action(item.id, result);
+    const request = isJournalModule(item.moduleId) ? action(item.id, result, answerBase.current) : action(item.id, result);
     inFlight.current = request;
     try {
       const response = await request;
       if (!response.ok) throw new Error(response.message);
-      if (item.moduleId === "vhf") vhfAnswerBase.current = answer;
+      if (isJournalModule(item.moduleId)) answerBase.current = answer;
       setFeedback({ message: response.message, error: false });
       if (submit) setSubmitted(true);
       return response;
@@ -120,7 +124,7 @@ function CandidateItemSession({ item }: { item: CandidateScenarioExamItem }) {
             <p className="mt-3 text-xs text-[var(--text-secondary)]">{item.examName} · {item.candidateName} · {item.candidateUnit}</p>
             <h1 className="mt-1 text-xl font-bold text-[var(--text-primary)]">{moduleLabel} · {item.scenarioName}</h1>
             {item.definition.description ? <p className="mt-2 max-w-4xl text-sm text-[var(--text-secondary)]">{item.definition.description}</p> : null}
-            {item.moduleId === "vhf" && "descriptionEn" in item.definition ? (
+            {isJournalModule(item.moduleId) && "descriptionEn" in item.definition ? (
               <p lang="en" className="mt-1 max-w-4xl text-sm text-[var(--text-secondary)]">{item.definition.descriptionEn}</p>
             ) : null}
             {task ? <p className="mt-2 text-sm font-semibold text-[var(--text-primary)]">{task}</p> : null}
@@ -132,7 +136,7 @@ function CandidateItemSession({ item }: { item: CandidateScenarioExamItem }) {
           </div>
         </header>
         {feedback ? <p role={feedback.error ? "alert" : "status"} className={`mt-3 text-sm ${feedback.error ? "text-[var(--color-danger)]" : "text-[var(--text-secondary)]"}`}>{feedback.message}</p> : null}
-        {active && item.moduleId !== "vhf" ? <div className="mt-3"><ScenarioExamLiveStatus item={item} reader={resultReader} /></div> : null}
+        {active && !isJournalModule(item.moduleId) ? <div className="mt-3"><ScenarioExamLiveStatus item={item} reader={resultReader} /></div> : null}
       </ExamPageFrame>
       {submitted ? <div className="mx-4 grid gap-3"><p role="status" className="text-sm text-[var(--color-success)]">Đã nộp môn thi. Bạn có thể quay lại phiên thi để nộp toàn bộ bài.</p><p className="text-sm text-[var(--text-secondary)]">Nhận xét chỉ được tải sau khi kết thúc toàn bộ phiên thi.</p></div> : remaining === 0 ? (
         <p role="alert" className="mx-4 rounded border border-[#fecaca] bg-[#fef2f2] px-4 py-3 text-sm text-[#991b1b]">Phiên thi đã hết thời gian. Hãy quay lại phiên thi để xem trạng thái các môn.</p>

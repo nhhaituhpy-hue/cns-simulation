@@ -3,7 +3,7 @@ import { gradeActions } from "@/lib/grading";
 import { isScenarioParametersModuleId, parseScenarioParameters, type ScenarioParametersModuleId } from "@/lib/scenario-parameters";
 import { evaluateScenarioExamResult } from "@/lib/scenario-exams/evaluation";
 import { presentExamHardwareEvidence, selexReferenceCriterionIds } from "@/lib/scenario-exams/hardware-presentation";
-import { isRecord, sanitizeScenarioExamPayload } from "@/lib/scenario-exams/results";
+import { isJournalModule, isRecord, sanitizeScenarioExamPayload } from "@/lib/scenario-exams/results";
 import type { ScenarioExamReviewSubject, ScenarioExamTechnicalSummary } from "@/lib/scenario-exams/types";
 import type { RecordedAction } from "@/lib/types";
 import type { ManualCitation, ScenarioRubric } from "../scenario-blueprint/types";
@@ -63,7 +63,7 @@ export function analyzeAttemptEvidence(
   definitionValue: unknown,
   rawPayload: Record<string, unknown> | null,
   rubric?: ScenarioRubric | null,
-  frozenVhfSummary?: ScenarioExamTechnicalSummary,
+  frozenJournalSummary?: ScenarioExamTechnicalSummary,
 ): AttemptFeedbackReport {
   if (!isScenarioParametersModuleId(moduleId)) {
     throw new Error("INVALID_INPUT");
@@ -75,9 +75,9 @@ export function analyzeAttemptEvidence(
   const payload = rawPayload && isRecord(rawPayload)
     ? (sanitizeScenarioExamPayload(rawPayload) as Record<string, unknown>)
     : null;
-  const technical = moduleId === "vhf" && frozenVhfSummary
-    ? frozenVhfSummary : evaluateScenarioExamResult(moduleId, definition, payload);
-  const stepAssessment = moduleId !== "vhf" && rubric ? assessAttemptSteps(moduleId, definition, payload, rubric) : undefined;
+  const technical = isJournalModule(moduleId) && frozenJournalSummary
+    ? frozenJournalSummary : evaluateScenarioExamResult(moduleId, definition, payload);
+  const stepAssessment = !isJournalModule(moduleId) && rubric ? assessAttemptSteps(moduleId, definition, payload, rubric) : undefined;
 
   const whatToAchieve: string[] = [];
   const correctActions: string[] = [];
@@ -256,7 +256,7 @@ export function analyzeAttemptEvidence(
     moduleId,
     scenarioId: definition.id,
     scenarioName: definition.name,
-    ...(moduleId === "vhf" ? { score: technical.score, checks: technical.checks } : {}),
+    ...(isJournalModule(moduleId) ? { score: technical.score, checks: technical.checks } : {}),
     status: technical.status,
     solved: technical.solved,
     sourceMode: "deterministic-only",

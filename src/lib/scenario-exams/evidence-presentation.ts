@@ -168,6 +168,8 @@ const criterionDetails: Record<string, string> = {
 };
 
 export function presentExamCriterion(check: ScenarioExamTechnicalSummary["checks"][number], moduleId: ScenarioParametersModuleId) {
+  // Native VSAT action-N identifiers are ordered rubric steps, not PMDT control IDs.
+  if (moduleId === "vsat") return { label: check.label, detail: check.labelEn ?? check.detail };
   const actionId = check.id.startsWith("action-") ? check.id.slice(7) : /^PMDT action:\s*(.+)$/.exec(check.label)?.[1];
   return { label: actionId ? examEvidenceControl(actionId, actionId, moduleId).title : criterionLabels[check.id] ?? check.label,
     detail: criterionDetails[check.detail] ?? check.detail };

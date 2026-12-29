@@ -1,9 +1,12 @@
+import { isTeacherScenarioAuthoringEnabled, scenarioOwnerPredicate } from "@/lib/scenario-authorization";
+import type { AppRole } from "@/lib/auth/profile";
 import { createHash } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
+import { replayScenario as replayVsat, parseVsatScenarioDefinition } from "@/modules/operations/vsat/scenario";
 import { replayScenario, parseVhfScenarioDefinition } from "@/modules/operations/vhf/scenario";
 import { isScenarioParametersModuleId, type ScenarioParametersModuleId } from "@/lib/scenario-parameters";
 import { readFrozenTechnicalSummary } from "@/lib/scenario-exams/frozen-technical-summary";
-import { isRecord, sanitizeScenarioExamPayload } from "@/lib/scenario-exams/results";
+import { isJournalModule, isRecord, journalReplayPayload, sanitizeScenarioExamPayload } from "@/lib/scenario-exams/results";
 import { assertSafeJson } from "../scenario-authoring/forms/helpers";
 import type { ScenarioRubric } from "../scenario-blueprint/types";
 import { analyzeAttemptEvidence, analyzeLegacyPmdtEvidence, type AttemptFeedbackReport } from "./attempt-feedback";
@@ -59,13 +62,20 @@ export async function readAttemptFeedback(pool: Pool, actorId: string, target: F
       snapshot = row;
       column = "legacy_attempt_item_id";
     }
-    // Only after the current owner and release checks: a completed historical
-    // report is authoritative. Never claim, update or wait for unfinished jobs.
-    const historical = (await client.query<{ feedback_json: AttemptFeedbackReport }>(
-      `select feedback_json from public.ai_attempt_feedback_jobs where ${column}=$1
-        and feedback_version=1 and status='completed' and feedback_json is not null`, [entries[0][1]],
-    )).rows[0];
-    if (historical) return { status: "completed", feedback: historical.feedback_json };
+    // A VSAT publication is always native. It has no historical worker results.
+    if (snapshot.module_id === "vsat") {
+      const { payload_json: payload, definition_json: definition, run_id: runId } = snapshot;
+      if (!payload || !runId || payload.runId !== runId || !isRecord(definition)
+        || payload.scenarioId !== definition.id || !journalReplayPayload(payload)) return { status: "failed" };
+    } else {
+      // Only after the current owner and release checks: a completed historical
+      // report is authoritative. Never claim, update or wait for unfinished jobs.
+      const historical = (await client.query<{ feedback_json: AttemptFeedbackReport }>(
+        `select feedback_json from public.ai_attempt_feedback_jobs where ${column}=$1
+          and feedback_version=1 and status='completed' and feedback_json is not null`, [entries[0][1]],
+      )).rows[0];
+      if (historical) return { status: "completed", feedback: historical.feedback_json };
+    }
 
     const { module_id, definition_json, assessment_rubric_json, payload_json } = snapshot;
     try {
@@ -73,9 +83,9 @@ export async function readAttemptFeedback(pool: Pool, actorId: string, target: F
         return { status: "completed", feedback: analyzeLegacyPmdtEvidence(module_id, definition_json, payload_json) };
       }
       if (!isScenarioParametersModuleId(module_id)) return { status: "failed" };
-      if (module_id === "vhf" && payload_json && (!snapshot.run_id || payload_json.runId !== snapshot.run_id)) return { status: "failed" };
-      if (module_id === "vhf" && column === "exam_item_id" && payload_json) {
-        const frozen = readFrozenTechnicalSummary(snapshot.result_summary_json);
+      if (isJournalModule(module_id) && payload_json && (!snapshot.run_id || payload_json.runId !== snapshot.run_id)) return { status: "failed" };
+      if (isJournalModule(module_id) && column === "exam_item_id" && payload_json) {
+        const frozen = readFrozenTechnicalSummary(snapshot.result_summary_json, module_id);
         if (!frozen) return { status: "failed" };
         return { status: "completed", feedback: analyzeAttemptEvidence(module_id, definition_json, payload_json, null, frozen) };
       }
@@ -101,7 +111,7 @@ async function transaction<T>(pool: Pool, work: (client: PoolClient) => Promise<
 async function requireActor(client: PoolClient, id: string) {
   const actor = (await client.query("select id,role,email from public.users where id=$1 and is_active and not must_change_password for share", [id])).rows[0];
   if (!actor) throw new FeedbackError("ACTOR_FORBIDDEN");
-  return actor as { id: string; role: string; email: string };
+  return actor as { id: string; role: AppRole; email: string };
 }
 function canonical(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonical);
@@ -112,15 +122,21 @@ export async function createPracticeSubmission(pool: Pool, actorId: string, idem
   if (!isFeedbackId(actorId) || !/^[A-Za-z0-9._:-]{1,128}$/.test(idempotencyKey) || !isScenarioParametersModuleId(input.moduleId)
     || !input.scenarioId || input.scenarioId.length > 200 || (input.payload !== null && !isRecord(input.payload))
     || (input.libraryMembershipId !== undefined && (typeof input.libraryMembershipId !== "string" || !isFeedbackId(input.libraryMembershipId)))) throw new FeedbackError("INVALID_INPUT");
-  if (input.moduleId === "vhf" && (!input.libraryMembershipId || !isFeedbackId(idempotencyKey)
+  if (isJournalModule(input.moduleId) && (!input.libraryMembershipId || !isFeedbackId(idempotencyKey)
     || input.payload?.runId !== idempotencyKey || input.payload.scenarioId !== input.scenarioId)) throw new FeedbackError("INVALID_INPUT");
   try { assertSafeJson(input); } catch { throw new FeedbackError("INVALID_INPUT"); }
-  const payload = sanitizeScenarioExamPayload(input.payload);
+  if (input.moduleId === "vsat" && (!input.payload || "answer" in input.payload || !journalReplayPayload(input.payload))) {
+    throw new FeedbackError("INVALID_INPUT");
+  }
+  const payload = input.moduleId === "vsat" ? input.payload : sanitizeScenarioExamPayload(input.payload);
   const serialized = JSON.stringify(canonical({ ...input, payload }));
   if (Buffer.byteLength(serialized) > 500_000) throw new FeedbackError("INVALID_INPUT");
   const hash = createHash("sha256").update(serialized).digest("hex");
   return transaction(pool, async client => {
-    await requireActor(client, actorId);
+    const actor = await requireActor(client, actorId);
+    if (input.moduleId === "vsat" && actor.role === "teacher" && !isTeacherScenarioAuthoringEnabled()) {
+      throw new FeedbackError("ACTOR_FORBIDDEN");
+    }
     await client.query("select pg_advisory_xact_lock(hashtextextended($1,0))", [`practice-feedback:${actorId}`]);
     const prior = (await client.query(`select id,input_hash from public.practice_submissions
       where actor_id=$1 and idempotency_key=$2`, [actorId, idempotencyKey])).rows[0];
@@ -135,9 +151,23 @@ export async function createPracticeSubmission(pool: Pool, actorId: string, idem
       where module_id=$1 and library_kind='practice' and archived_at is null and (scenario_id=$2 or scenario_parameters_id::text=$2)
       order by published_at desc,id limit 1 for share`, [input.moduleId, input.scenarioId])).rows[0];
     if (!membership) throw new FeedbackError("NOT_FOUND");
+    if (input.moduleId === "vsat" && actor.role === "teacher") {
+      // Match the teacher's library view. Only check ownership here; never read mutable grading data.
+      const owner = scenarioOwnerPredicate({ profile: actor, parameterStart: 3 });
+      const access = await client.query(`select sp.id from public.simulator_scenario_parameters sp
+        where sp.id=$1 and sp.module_id=$2 and ${owner.sql} for share`,
+        [membership.scenario_parameters_id, input.moduleId, ...owner.values]);
+      if (!access.rows.length) throw new FeedbackError("NOT_FOUND");
+    }
     if (input.libraryMembershipId && membership.id !== input.libraryMembershipId) throw new FeedbackError("PUBLICATION_CHANGED");
-    // Validate new VHF runs against the locked publication, never the source.
+    // Validate new journal runs against the locked publication, never the source.
     // A retry of a committed submission has already returned above.
+    if (input.moduleId === "vsat") {
+      const definition = parseVsatScenarioDefinition(membership.definition_json);
+      if (!definition || definition.id !== membership.scenario_id || !replayVsat(definition, payload, idempotencyKey)) {
+        throw new FeedbackError("INVALID_INPUT");
+      }
+    }
     if (input.moduleId === "vhf") {
       const definition = parseVhfScenarioDefinition(membership.definition_json);
       if (!definition || definition.id !== membership.scenario_id || !replayScenario(definition, payload, idempotencyKey)) {

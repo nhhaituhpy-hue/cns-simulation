@@ -26,6 +26,34 @@ beforeEach(() => { vi.clearAllMocks(); vi.spyOn(globalThis,"fetch").mockResolved
 afterEach(async()=>{await act(async()=>{});cleanup();vi.restoreAllMocks();});
 
 describe("examiner submission UI", () => {
+  it("replays the frozen VSAT journal at an event boundary without changing the examiner mark", async () => {
+    const { samples, makePayload, solveSample } = await import("@/modules/operations/vsat/scenario");
+    const def = samples[0];
+    const payload = makePayload(solveSample(def, itemId));
+    const data = review();
+    const subject = data.subjects[0];
+    subject.moduleId = "vsat";
+    subject.definition = def;
+    subject.result = { ...subject.result!, moduleId: "vsat", scenarioId: def.id, payload };
+    subject.examinerScore = 73;
+    render(<ScenarioExamSubmissionReviewView review={data} />);
+    expect(screen.getByText(def.reference)).toBeTruthy();
+    expect(screen.getByText("targets")).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: /Replay VSAT/ }));
+    const slider = screen.getByRole("slider", { name: /Event position/ });
+    const status = screen.getByLabelText(/Replay state/);
+    expect(status).toHaveTextContent("TX OFF");
+    fireEvent.change(slider, { target: { value: String(payload.events.length) } });
+    expect(status).toHaveTextContent("TX ON");
+    expect(status).toHaveTextContent("service");
+    fireEvent.click(screen.getByRole("button", { name: /Previous event/ }));
+    expect(slider).toHaveValue(String(payload.events.length - 1));
+    fireEvent.click(screen.getByRole("button", { name: /Next event/ }));
+    expect(status).toHaveTextContent("service");
+    expect(screen.getByText("Điểm: 73/100")).toBeTruthy();
+    expect(mocks.save).not.toHaveBeenCalled();
+  });
+
   it("colors only submitted text green and opens the correct code's review from the roster", () => {
     const detail: ScenarioExamDetail = { id: examId, name: "Exam", description: "", opensAt: null, closesAt: null, durationMinutes: 60, status: "open", availability: "available", codeCount: 1, terminalCodeCount: 1,
       codes: [{ id: codeId, examId, candidateName: "Thí sinh A", candidateUnit: "Đơn vị A", codeHint: "7EGD", status: "submitted", issuedAt: timestamp, redeemedAt: timestamp, terminalAt: timestamp, moduleIds: ["dvor-1150a"], completedModules: 1, subjects: [] }] };

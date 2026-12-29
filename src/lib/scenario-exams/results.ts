@@ -1,6 +1,11 @@
 import { isScenarioParametersModuleId } from "@/lib/scenario-parameters";
 import type { CandidateScenarioExamResult } from "./types";
 
+/** Native simulators whose evidence is a replayable, run-scoped journal. */
+export function isJournalModule(moduleId: string): moduleId is "vhf" | "vsat" {
+  return moduleId === "vhf" || moduleId === "vsat";
+}
+
 const sensitiveKey = /password|secret|token|privatekey|api.?key|encryption.?key|securityaccounts/i;
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
@@ -26,12 +31,12 @@ export function sanitizeScenarioExamPayload(value: unknown): unknown {
 
 /** Separate free-text exam answers from the exact replay envelope. The engine
  * validates every command and recomputes its outcome before persistence. */
-export function vhfReplayPayload(payload: Record<string, unknown>) {
+export function journalReplayPayload(payload: Record<string, unknown>) {
   const { answer, ...evidence } = payload;
   if (answer !== undefined && (!isRecord(answer) || Object.entries(answer).some(([key, text]) =>
     !["suspectedFault", "reasoning", "remediation"].includes(key) || typeof text !== "string" || text.length > 4000))) return null;
   if (Object.keys(evidence).some(key => !["scenarioId", "runId", "events", "now"].includes(key))
-    || !Array.isArray(evidence.events) || !Number.isSafeInteger(evidence.now)
+    || !Array.isArray(evidence.events) || !Number.isSafeInteger(evidence.now) || Number(evidence.now) < 0
     || evidence.events.some(event => !isRecord(event) || !isRecord(event.command) || "pin" in event.command)) return null;
   return evidence;
 }
@@ -44,8 +49,8 @@ export function parseCandidateScenarioExamResult(value: unknown): CandidateScena
     || typeof value.revision !== "number" || !Number.isInteger(value.revision) || value.revision < 1
     || typeof value.capturedAt !== "string" || Number.isNaN(Date.parse(value.capturedAt))
     || !isRecord(value.payload) || !Object.keys(value.payload).length || !safeJson(value.payload)) return null;
-  if (value.moduleId === "vhf" && (value.payload.runId !== value.sessionItemId
-    || value.payload.scenarioId !== value.scenarioId || !vhfReplayPayload(value.payload))) return null;
+  if (isJournalModule(value.moduleId) && (value.payload.runId !== value.sessionItemId
+    || value.payload.scenarioId !== value.scenarioId || !journalReplayPayload(value.payload))) return null;
   const serialized = JSON.stringify({ version: 1, sessionItemId: value.sessionItemId,
     moduleId: value.moduleId, scenarioId: value.scenarioId, revision: value.revision,
     capturedAt: value.capturedAt, payload: value.payload });

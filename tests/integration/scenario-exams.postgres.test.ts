@@ -938,24 +938,43 @@ describe.skipIf(!testUrl)("Scenario Exam actions against real PostgreSQL", () =>
     expect(await getCandidateScenarioExamItem(itemId)).toBeNull();
   });
 
-  it("VHF: publishes independently, pins practice runs and freezes validated exam evidence through the real actions", async () => {
+  async function vhfFixture() {
+    const { transition } = await import("@/modules/operations/vhf/engine");
+    const { samples, startScenario, makePayload, scenarioBrief } = await import("@/modules/operations/vhf/scenario");
+    const def = samples[2];
+    return {
+      def, replacement: samples[1], brief: scenarioBrief(def),
+      initialPayload: (runId: string) => makePayload(startScenario(def, runId)),
+      solved: (runId: string) => makePayload(transition(startScenario(def, runId), {
+        type: "set", key: "rssiThreshold", source: "front", value: 10,
+      })),
+    };
+  }
+
+  async function vsatFixture() {
+    const { samples, startScenario, makePayload, scenarioBrief, solveSample } = await import("@/modules/operations/vsat/scenario");
+    const def = samples[0];
+    return {
+      def, replacement: samples[2], brief: scenarioBrief(def),
+      initialPayload: (runId: string) => makePayload(startScenario(def, runId)),
+      solved: (runId: string) => makePayload(solveSample(def, runId)),
+    };
+  }
+
+  it.each(["vhf", "vsat"] as const)("%s: publishes independently, pins practice runs and freezes validated exam evidence through the real actions", async moduleId => {
     const { POST: save } = await import("@/app/api/scenario-parameters/route");
     const { PATCH: publish } = await import("@/app/api/scenario-libraries/route");
     const { GET: list } = await import("@/app/api/review-scenarios/route");
     const { POST: submit } = await import("@/app/api/ai/practice-submissions/route");
     const { GET: report } = await import("@/app/api/ai/attempt-feedback/route");
-    const { transition } = await import("@/modules/operations/vhf/engine");
-    const { samples, startScenario, makePayload, scenarioBrief } = await import("@/modules/operations/vhf/scenario");
-    const def = samples[2];
+    const exercise = moduleId === "vhf" ? await vhfFixture() : await vsatFixture();
+    const { def, replacement, solved, initialPayload, brief } = exercise;
     const origin = process.env.CNS_PUBLIC_ORIGIN || "http://localhost";
     const request = (path: string, body: unknown, key = "", method = "POST") => new Request(`${origin}/api/${path}`, {
       method, headers: { "Content-Type": "application/json", origin, "Idempotency-Key": key }, body: JSON.stringify(body),
     });
     const feedback = async (target: string) => (await report(new Request(`${origin}/api/ai/attempt-feedback?${target}`))).json();
-    const solved = (runId: string) => makePayload(transition(startScenario(def, runId), {
-      type: "set", key: "rssiThreshold", source: "front", value: 10,
-    }));
-    const source = { moduleId: "vhf", definition: def };
+    const source = { moduleId, definition: def };
     vi.mocked(getCurrentProfile).mockResolvedValue(student);
     expect((await save(request("scenario-parameters", source))).status).toBe(403);
     vi.mocked(getCurrentProfile).mockResolvedValue(admin);
@@ -964,26 +983,35 @@ describe.skipIf(!testUrl)("Scenario Exam actions against real PostgreSQL", () =>
     const { scenario } = await created.json();
     expect(scenario.definition).toEqual(def);
     const delta = (libraryKind: string, expectedRevision = 0, selected = true) => publish(request("scenario-libraries", {
-      moduleId: "vhf", libraryKind, expectedRevision, selected, scenarioIds: [scenario.id],
+      moduleId, libraryKind, expectedRevision, selected, scenarioIds: [scenario.id],
     }, "", "PATCH"));
-    const poolSize = async () => (await listScenarioExamPoolCounts()).find(row => row.moduleId === "vhf")?.count;
+    const poolSize = async () => (await listScenarioExamPoolCounts()).find(row => row.moduleId === moduleId)?.count;
+    vi.mocked(getCurrentProfile).mockResolvedValue(student);
+    expect((await delta("exam")).status).toBe(403);
+    const libraries = (await import("@/app/api/scenario-libraries/route")).GET;
+    const studentLibraries = () => libraries(new Request(`${origin}/api/scenario-libraries?moduleId=${moduleId}`));
+    expect(await (await studentLibraries()).json()).toMatchObject({ available: [], practice: [], exam: [] });
+    vi.mocked(getCurrentProfile).mockResolvedValue(admin);
     expect((await delta("practice")).status).toBe(200);
     expect((await delta("practice")).status).toBe(409);
     expect(await poolSize()).toBe(0);
     expect((await delta("exam")).status).toBe(200);
     expect(await poolSize()).toBe(1);
     const examId = await openExam();
-    const code = await issueCode(examId, ["vhf"]);
-    const expiryCode = await issueCode(examId, ["vhf"]);
+    const code = await issueCode(examId, [moduleId]);
+    const expiryCode = await issueCode(examId, [moduleId]);
     vi.mocked(getCurrentProfile).mockResolvedValue(student);
-    const assigned = await (await list(new Request(`${origin}/api/review-scenarios?moduleId=vhf`))).json();
+    const assigned = await (await list(new Request(`${origin}/api/review-scenarios?moduleId=${moduleId}`))).json();
+    expect(await (await studentLibraries()).json()).toMatchObject({ available: [], exam: [] });
     expect(assigned.assigned).toMatchObject([{ definition: def }]);
     expect(assigned).not.toHaveProperty("available");
     const runId = randomUUID();
-    const input = { moduleId: "vhf", scenarioId: def.id, libraryMembershipId: assigned.assigned[0].membershipId, payload: solved(runId) };
+    const input = { moduleId, scenarioId: def.id, libraryMembershipId: assigned.assigned[0].membershipId, payload: solved(runId) };
     const post = (data: unknown) => submit(request("ai/practice-submissions", data, runId));
     expect((await post({ ...input, libraryMembershipId: randomUUID() })).status).toBe(409);
     expect((await post({ ...input, payload: { ...input.payload, score: 100 } })).status).toBe(400);
+    const altered = input.payload.events.map(event => ({ ...event, accepted: false }));
+    expect((await post({ ...input, payload: { ...input.payload, events: altered } })).status).toBe(400);
     const accepted = await post(input);
     expect(accepted.status).toBe(202);
     const receipt = await accepted.json();
@@ -994,7 +1022,7 @@ describe.skipIf(!testUrl)("Scenario Exam actions against real PostgreSQL", () =>
     const expiredSession = await getCandidateScenarioExamSession();
     const expiredStart = await startScenarioExamSubjectAction(expiredSession!.subjects[0].id);
     const expired = (await getCandidateScenarioExamItem(expiredStart.data!.id))!;
-    const unfinished = buildCandidateScenarioExamResult(expired, makePayload(startScenario(def, expired.id)));
+    const unfinished = buildCandidateScenarioExamResult(expired, initialPayload(expired.id));
     expect((await saveScenarioExamItemAction(expired.id, unfinished)).ok).toBe(true);
     await queryDatabase("update public.scenario_exam_sessions set started_at=now()-interval '2 hours',deadline_at=now()-interval '1 hour' where id=$1", [expiredSession!.id]);
     expect((await submitScenarioExamItemAction(expired.id, buildCandidateScenarioExamResult(expired, solved(expired.id)))).ok).toBe(false);
@@ -1004,22 +1032,30 @@ describe.skipIf(!testUrl)("Scenario Exam actions against real PostgreSQL", () =>
     const started = await startScenarioExamSubjectAction(session!.subjects[0].id);
     expect(started.ok).toBe(true);
     const item = (await getCandidateScenarioExamItem(started.data!.id))!;
-    expect(item.definition).toEqual(scenarioBrief(def));
-    const result = buildCandidateScenarioExamResult(item, { ...solved(item.id), answer: { reasoning: "RSSI" } });
+    expect(item.definition).toEqual(brief);
+    expect(item.definition).not.toHaveProperty("steps");
+    if (moduleId === "vsat") {
+      expect(item.definition).not.toHaveProperty("targets");
+      expect(item.definition).not.toHaveProperty("reference");
+    }
+    const result = buildCandidateScenarioExamResult(item, { ...solved(item.id), answer: { reasoning: "TST" } });
     expect((await saveScenarioExamItemAction(item.id, { ...result, payload: input.payload })).ok).toBe(false);
     const forged = { ...result, payload: { ...result.payload, events: [{ ...solved(item.id).events[0], after: 42 }] } };
     expect((await saveScenarioExamItemAction(item.id, forged)).ok).toBe(false);
     expect((await saveScenarioExamItemAction(item.id, result)).ok).toBe(true);
-    const stale = buildCandidateScenarioExamResult(item, makePayload(startScenario(def, item.id)));
+    const stale = buildCandidateScenarioExamResult(item, initialPayload(item.id));
     expect((await saveScenarioExamItemAction(item.id, stale)).ok).toBe(false);
-    expect((await getCandidateScenarioExamItem(item.id))?.vhfDraft).toEqual(result);
+    const resumed = await getCandidateScenarioExamItem(item.id);
+    expect(moduleId === "vhf" ? resumed?.vhfDraft : resumed?.vsatDraft).toEqual(result);
     vi.mocked(getCurrentProfile).mockResolvedValue(admin);
     expect((await delta("practice", 1, false)).status).toBe(200);
     expect((await delta("exam", 1, false)).status).toBe(200);
+    await expect(getCandidateScenarioExamItem(item.id)).rejects.toThrow(/Thí sinh/);
     expect((await save(request("scenario-parameters", { ...source, expectedRevision: scenario.revision,
-      definition: { ...samples[1], id: def.id } }))).status).toBe(200);
+      definition: { ...replacement, id: def.id } }))).status).toBe(200);
     expect((await feedback(target)).code).toBe("NOT_FOUND");
     vi.mocked(getCurrentProfile).mockResolvedValue(student);
+    expect(await (await studentLibraries()).json()).toMatchObject({ practice: [], available: [], exam: [] });
     expect(await (await post(input)).json()).toEqual(receipt);
     expect((await post({ ...input, payload: { ...input.payload, events: [] } })).status).toBe(409);
     expect((await feedback(target)).feedback.score).toBe(100);

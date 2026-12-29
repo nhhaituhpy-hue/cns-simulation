@@ -38,6 +38,8 @@ export async function practiceFeedbackResponse(request: Request) {
   if(!validOrigin(request))return json({code:"INVALID_ORIGIN"},403);
   const body=await readBoundedJson(request,500_000);
   if(!body||Object.keys(body).some(k=>!["moduleId","scenarioId","payload"].includes(k))||typeof body.moduleId!=="string"||!isScenarioParametersModuleId(body.moduleId)||typeof body.scenarioId!=="string"||!body.scenarioId||body.scenarioId.length>200||(body.payload!==null&&!isRecord(body.payload)))return json({code:"INVALID_INPUT"},400);
+  // VSAT has no legacy submissions. Require the immutable, run-bound receipt.
+  if (body.moduleId === "vsat") return json({ code: "INVALID_INPUT" }, 400);
   try{
     // Compatibility endpoint: analyze published practice without creating a submission.
     // Resolve only published practice; no fallback to exam or mutable sources.

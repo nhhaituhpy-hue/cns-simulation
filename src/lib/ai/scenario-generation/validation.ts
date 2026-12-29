@@ -7,7 +7,7 @@ import { AiScenarioError, type GenerationInput, type EvidenceDocument, type Evid
 function record(value: unknown): value is Record<string, unknown> { return typeof value === "object" && value !== null && !Array.isArray(value); }
 function fail(code = "INVALID_SELECTION"): never { throw new AiScenarioError(code, "AI output is unsupported or not grounded in the supplied evidence."); }
 export function validateGenerationInput(value: unknown): asserts value is GenerationInput {
-  if (!record(value) || typeof value.moduleId !== "string" || !isScenarioParametersModuleId(value.moduleId)
+  if (!record(value) || typeof value.moduleId !== "string" || !isScenarioParametersModuleId(value.moduleId) || value.moduleId === "vsat"
     || typeof value.name !== "string" || !value.name.trim() || value.name.length > 200
     || typeof value.description !== "string" || !value.description.trim() || value.description.length > 2000
     || !["basic", "intermediate", "advanced"].includes(String(value.difficulty))) fail("INVALID_INPUT");

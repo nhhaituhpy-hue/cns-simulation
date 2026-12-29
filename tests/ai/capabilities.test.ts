@@ -5,7 +5,7 @@ import * as validationModule from "@/lib/ai/scenario-generation/validation";
 import { buildScenarioPrompt } from "@/lib/ai/scenario-generation/prompt";
 import { SCENARIO_PARAMETERS_MODULES, parseScenarioParameters } from "@/lib/scenario-parameters";
 
-const legacyModules = SCENARIO_PARAMETERS_MODULES.filter(({ moduleId }) => moduleId !== "vhf");
+const legacyModules = SCENARIO_PARAMETERS_MODULES.filter(({ moduleId }) => moduleId !== "vhf" && moduleId !== "vsat");
 
 describe("native AI capability boundary", () => {
   it.each(legacyModules)("materializes a native supported fault for $moduleId", ({ moduleId }) => {

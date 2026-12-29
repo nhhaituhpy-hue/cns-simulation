@@ -6,7 +6,10 @@ import { transition } from '@/modules/operations/vhf/engine';
 import { evaluateScenarioExamResult } from '@/lib/scenario-exams/evaluation';
 import { analyzeAttemptEvidence } from '@/lib/ai/feedback/attempt-feedback';
 import { createPracticeSubmission } from '@/lib/ai/feedback/jobs';
-import { isVhfDraftContinuation as append } from '@/lib/scenario-exams/vhf-draft';
+import { isJournalDraftContinuation } from '@/lib/scenario-exams/journal-draft';
+
+const append = (saved: unknown, payload: Record<string, unknown>, base?: unknown) =>
+  isJournalDraftContinuation(saved, payload, base, 'vhf', 1);
 
 const definition = samples[2];
 const runId = crypto.randomUUID();

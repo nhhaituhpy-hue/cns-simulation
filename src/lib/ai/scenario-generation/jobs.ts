@@ -26,7 +26,7 @@ export const isGenerationJobId = (id: string) => /^[a-f0-9]{8}-[a-f0-9]{4}-[1-5]
 export function validateGenerationInput(value: unknown): GenerationInput {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new GenerationJobError("INVALID_INPUT", "Thông tin yêu cầu không hợp lệ.");
   const v = value as Record<string, unknown>;
-  if (typeof v.moduleId !== "string" || !isScenarioParametersModuleId(v.moduleId)
+  if (typeof v.moduleId !== "string" || !isScenarioParametersModuleId(v.moduleId) || v.moduleId === "vsat"
     || typeof v.name !== "string" || !v.name.trim() || v.name.trim().length > 200
     || typeof v.description !== "string" || !v.description.trim() || v.description.trim().length > 2000
     || !["basic", "intermediate", "advanced"].includes(String(v.difficulty))) throw new GenerationJobError("INVALID_INPUT", "Thông tin yêu cầu không hợp lệ.");

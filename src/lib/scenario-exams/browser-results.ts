@@ -1,4 +1,4 @@
-import { isRecord, parseCandidateScenarioExamResult, sanitizeScenarioExamPayload } from "./results";
+import { isJournalModule, isRecord, parseCandidateScenarioExamResult, sanitizeScenarioExamPayload } from "./results";
 import type { CandidateScenarioExamItem, CandidateScenarioExamResult, CandidateScenarioExamSession, CandidateSessionSubject, ScenarioExamAnswer } from "./types";
 
 export function candidateResultStorageKey(sessionId: string, itemId: string): string {
@@ -39,8 +39,8 @@ export function cacheCandidateScenarioExamResult(sessionId: string, result: Cand
 /** Recover the existing Selex evidence cache so already-completed work can be submitted. */
 export function readCandidateScenarioExamResult(session: CandidateScenarioExamSession, subject: CandidateSessionSubject): CandidateScenarioExamResult | null {
   // Session submission has no per-tab edit baseline. Use the acknowledged
-  // VHF result rather than splicing another tab's text into its journal.
-  if (subject.moduleId === "vhf" && subject.hasSavedResult) return null;
+  // journal rather than splicing another tab's text into its journal.
+  if (isJournalModule(subject.moduleId) && subject.hasSavedResult) return null;
   const result = readStoredResult(session, subject);
   if (!result || !subject.sessionItemId) return result;
   try {

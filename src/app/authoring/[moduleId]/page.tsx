@@ -1,3 +1,4 @@
+import { VsatAuthoring } from "@/modules/operations/vsat/Training";
 import { VhfAuthoring } from "@/modules/operations/vhf/Training";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -36,6 +37,7 @@ export default async function AuthoringModulePage({
   const { moduleId } = await params;
   if (!isScenarioParametersModuleId(moduleId)) notFound();
 
+  if (moduleId === "vsat") return <VsatAuthoring />;
   if (moduleId === "vhf") return <VhfAuthoring />;
   return <ScenarioManagementWorkspace moduleId={moduleId} />;
 }

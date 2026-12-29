@@ -140,11 +140,11 @@ const showcaseVisuals: Record<SimulatorModuleId, ShowcaseVisual> = {
   vsat: {
     categoryLabel: "Thông tin vệ tinh",
     summary:
-      "Khung thực hành VSAT cho quy trình vận hành và bảo dưỡng thông tin vệ tinh.",
+      "Vận hành trạm VSAT TST trên hai tuyến SCPC và TDM/TDMA.",
     keyFacts: [
-      "Chuẩn bị nội dung theo phương pháp CBTA.",
-      "Sẵn sàng bổ sung kịch bản vận hành và bảo dưỡng.",
-      "Định hướng học viên trước khi mở simulator.",
+      "Theo dõi đường truyền qua vệ tinh GEO.",
+      "Kiểm tra modem, router và chuỗi cao tần.",
+      "Khoanh vùng lỗi qua số đo và cảnh báo.",
     ],
     cardImage: getSimulatorCatalogueImage("vsat"),
     cardImageFit: "contain",

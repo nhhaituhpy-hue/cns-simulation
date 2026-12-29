@@ -1,3 +1,4 @@
+import type { VsatBrief } from "@/modules/operations/vsat/scenario";
 import type { VhfBrief } from "@/modules/operations/vhf/scenario";
 import type { ScenarioParametersDefinition, ScenarioParametersModuleId } from "@/lib/scenario-parameters";
 
@@ -127,7 +128,8 @@ export interface CandidateScenarioExamItem {
   startedAt: string;
   deadlineAt: string;
   revision: number;
-  definition: ScenarioParametersDefinition | VhfBrief;
+  definition: ScenarioParametersDefinition | VhfBrief | VsatBrief;
+  vsatDraft?: CandidateScenarioExamResult;
   vhfDraft?: CandidateScenarioExamResult;
 }
 

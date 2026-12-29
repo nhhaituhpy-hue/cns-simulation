@@ -21,7 +21,7 @@ import type { StoredScenarioParameters } from "@/lib/scenario-parameters-storage
 import type { AssignedReviewScenario } from "@/lib/review-scenarios";
 
 // VHF mounts its native practice host directly in the review route.
-type ReviewModuleId = Exclude<ScenarioParametersModuleId, "vhf">;
+type ReviewModuleId = Exclude<ScenarioParametersModuleId, "vhf" | "vsat">;
 
 const moduleCopy: Record<
   ReviewModuleId,

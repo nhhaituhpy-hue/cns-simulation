@@ -5,7 +5,7 @@ import type { ScenarioExamTechnicalSummary } from "./types";
 
 /** Only use the separately stored server verdict for closed items. Never read
  * a candidate's technicalSummary, nor return arbitrary JSON to the examiner. */
-export function readFrozenTechnicalSummary(value: unknown): ScenarioExamTechnicalSummary | null {
+export function readFrozenTechnicalSummary(value: unknown, moduleId?: string): ScenarioExamTechnicalSummary | null {
   if (!isRecord(value)) return null;
   const { status, solved, checks, blockers, pmdtComplete, hardwareComplete } = value;
   if (!(status === "SOLVED" && solved === true || status === "IN_PROGRESS" && solved === false
@@ -18,6 +18,9 @@ export function readFrozenTechnicalSummary(value: unknown): ScenarioExamTechnica
     if (typeof id !== "string" || typeof label !== "string" || typeof passed !== "boolean" || typeof detail !== "string") return null;
     rows.push({ id, label, passed, detail, ...(typeof check.labelEn === "string" ? { labelEn: check.labelEn } : {}) });
   }
+  if (moduleId === "vsat" && (status === "UNVERIFIED" || !Number.isInteger(value.score)
+    || typeof value.score !== "number" || value.score < 0 || value.score > 100 || !rows.length
+    || rows.some(row => !row.labelEn) || solved !== rows.every(row => row.passed))) return null;
   return { status, solved, checks: rows, blockers,
     ...(typeof value.score === "number" && value.score >= 0 && value.score <= 100 ? { score: value.score } : {}),
     ...(typeof pmdtComplete === "boolean" ? { pmdtComplete } : {}),
@@ -30,7 +33,7 @@ export function readFrozenTechnicalSummary(value: unknown): ScenarioExamTechnica
 export async function freezeActivePmdtDrafts(client: PoolClient, sessionId: string) {
   const drafts = await client.query(`select id, module_id, scenario_id, library_revision_number, definition_snapshot_json, result_json
     from public.scenario_exam_session_items where session_id=$1 and status='in_progress'
-      and module_id in ('dme-1119a','dvor-220','vhf') and result_json is not null order by id for update`, [sessionId]);
+      and module_id in ('dme-1119a','dvor-220','vhf','vsat') and result_json is not null order by id for update`, [sessionId]);
   for (const row of drafts.rows) {
     const result = parseCandidateScenarioExamResult(row.result_json);
     if (!result || result.sessionItemId !== row.id || result.moduleId !== row.module_id

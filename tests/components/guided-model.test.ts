@@ -9,7 +9,7 @@ import {
   createTemplateDefinition,
 } from "@/lib/ai/scenario-generation/capabilities";
 import { SCENARIO_PARAMETERS_MODULES } from "@/lib/scenario-parameters";
-it.each(SCENARIO_PARAMETERS_MODULES.filter((m) => m.moduleId !== "ads-b" && m.moduleId !== "vhf"))(
+it.each(SCENARIO_PARAMETERS_MODULES.filter((m) => m.moduleId !== "ads-b" && m.moduleId !== "vhf" && m.moduleId !== "vsat"))(
   "round-trips every built-in PMDT task without losing evidence or reusing identity for $moduleId",
   ({ moduleId }) => {
     const templates = examples(moduleId);

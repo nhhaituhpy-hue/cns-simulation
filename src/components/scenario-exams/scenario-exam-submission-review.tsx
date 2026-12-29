@@ -4,7 +4,8 @@ import Link from "next/link";
 import { ExamPageHeader, secondaryButtonClassName } from "@/components/exams/shared";
 import { presentPmdtResult } from "@/lib/exams/result-presentation";
 import { getScenarioParametersModule } from "@/lib/scenario-parameters";
-import { isRecord, sanitizeScenarioExamPayload } from "@/lib/scenario-exams/results";
+import { VsatExamReplay } from "./vsat-exam-replay";
+import { isJournalModule, isRecord, sanitizeScenarioExamPayload } from "@/lib/scenario-exams/results";
 import { formatScenarioExamDate } from "@/lib/scenario-exams/presentation";
 import type { ScenarioExamReviewSubject, ScenarioExamSubmissionReview } from "@/lib/scenario-exams/types";
 import { ScenarioExamScoreEditor } from "./scenario-exam-score-editor";
@@ -46,10 +47,11 @@ function EvidenceData({ value, depth = 0 }: { value: unknown; depth?: number }) 
 function SubmittedEvidence({ subject }: { subject: ScenarioExamReviewSubject }) {
   if (!subject.result) return <p role={subject.resultInvalid ? "alert" : "status"} className="text-sm text-[var(--text-secondary)]">{subject.resultInvalid ? "Dữ liệu bài làm không hợp lệ hoặc không khớp với Scenario đã cấp." : "Môn này chưa có dữ liệu bài làm được lưu."}</p>;
   const payload = subject.result.payload;
-  const pmdt = subject.moduleId === "vhf" ? null : presentPmdtResult({ ...payload, events: payload.attemptEvents ?? payload.events });
+  const pmdt = isJournalModule(subject.moduleId) ? null : presentPmdtResult({ ...payload, events: payload.attemptEvents ?? payload.events });
   const hardware = presentExamHardwareEvidence(subject);
   return <div className="grid gap-5">
     <section><h4 className="mb-3 text-sm font-bold text-[var(--text-primary)]">Câu trả lời của thí sinh</h4><EvidenceData value={isRecord(payload.answer) ? payload.answer : { scenarioHardwareReasoning: payload.scenarioHardwareReasoning ?? "" }} /></section>
+    {subject.moduleId === "vsat" ? <VsatExamReplay key={`${subject.itemId}:${subject.revision}`} subject={subject} /> : null}
     {hardware ? <ScenarioExamHardwareEvidence evidence={hardware} /> : null}
     {pmdt && (pmdt.actionHistory.length || ["dvor-1150", "dvor-1150a", "dme-1119a"].includes(subject.moduleId)) ? <ScenarioExamActionJournal events={pmdt.actionHistory} moduleId={subject.moduleId} truncated={isRecord(payload.evidenceStats) && payload.evidenceStats.evidenceTruncated === true} /> : null}
     <details className="rounded border border-[var(--border)] p-3"><summary className="min-h-11 cursor-pointer content-center rounded text-sm font-semibold text-[var(--text-secondary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-focus-ring)]">Chi tiết kỹ thuật · Dữ liệu bài làm đã nộp</summary><p className="my-3 text-xs text-[var(--text-secondary)]">Bản lưu: {formatScenarioExamDate(subject.result.capturedAt)}. Mở từng mục để xem cấu hình, thao tác, chẩn đoán và phần cứng.</p><EvidenceData value={payload} /></details>
@@ -59,7 +61,8 @@ function SubmittedEvidence({ subject }: { subject: ScenarioExamReviewSubject }) 
 function ScenarioReference({ subject }: { subject: ScenarioExamReviewSubject }) {
   if (!subject.definition) return null;
   const definition = subject.definition as unknown as Record<string, unknown>;
-  const fields = subject.moduleId === "vhf" ? ["values", "connections", "faults", "allowed", "steps", "reference"]
+  const fields = isJournalModule(subject.moduleId)
+    ? ["chain", "values", "connections", "faults", "allowed", "steps", "targets", "timeLimitSeconds", "reference"]
     : ["diagnosis", "successCriteria", "expectedActions", "faultInjections"];
   const reference = Object.fromEntries(fields.filter((key) => definition[key] !== undefined).map((key) => [key, definition[key]]));
   return <details className="rounded border border-[var(--border)] p-3"><summary className="cursor-pointer rounded text-sm font-semibold text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]">Scenario và đáp án tham chiếu đã cấp · revision {subject.revision ?? "—"}</summary>

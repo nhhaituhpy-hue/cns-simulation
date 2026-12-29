@@ -23,6 +23,13 @@ describe("compatibility feedback endpoints never invoke the model in web", () =>
     expect(mocks.analyze).toHaveBeenCalledWith("dvor-1150a",definition,{actionHistory:[]},rubric);
     expect(mocks.create).not.toHaveBeenCalled();
   });
+  it("rejects VSAT at the legacy endpoint without a pinned practice submission", async () => {
+    const { POST } = await import("@/app/api/ai/practice-feedback/route");
+    const result = await POST(request({ moduleId: "vsat", scenarioId: "exercise", payload: null }));
+    expect(result.status).toBe(400);
+    expect(mocks.query).not.toHaveBeenCalled();
+    expect(mocks.analyze).not.toHaveBeenCalled();
+  });
   it("reads persisted examiner feedback and binds all supplied resource identifiers", async () => {
     const { POST } = await import("@/app/api/ai/exam-review-feedback/route");
     mocks.read.mockResolvedValue({ status: "completed", feedback: { summary: "Frozen result" } });

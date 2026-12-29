@@ -55,6 +55,7 @@ describe("operations software availability", () => {
     ["DME 320", "/simulator/software/dme-320"],
     ["ADS-B", "/simulator/ads-b"],
     ["VHF", "/simulator/software/vhf"],
+    ["VSAT", "/simulator/software/vsat"],
   ])("opens the two distinct tools on the %s card", (name, route) => {
     push.mockClear();
     render(<SimulatorCatalog />);
@@ -62,14 +63,6 @@ describe("operations software availability", () => {
     expect(card.getByRole("link", { name: `Sơ đồ khối ${name}` })).toHaveAttribute("href", `${route}/block-diagram`);
     fireEvent.click(card.getByRole("button", { name: "Phần mềm khai thác" }));
     expect(push).toHaveBeenCalledExactlyOnceWith(route);
-  });
-
-  it.each(["VSAT"])("does not offer unavailable tools on the %s card", (name) => {
-    render(<SimulatorCatalog />);
-    const card = cardForHeading(name);
-    expect(card.getByText("Đang hoàn thiện")).toBeVisible();
-    expect(card.queryByRole("link")).not.toBeInTheDocument();
-    expect(card.queryByRole("button")).not.toBeInTheDocument();
   });
 
   it("redirects the Operations URL to the native PMDT and preserves the query", async () => {

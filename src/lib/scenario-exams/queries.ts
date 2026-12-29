@@ -1,5 +1,6 @@
 import "server-only";
 
+import { scenarioBrief as vsatBrief } from "@/modules/operations/vsat/scenario";
 import { scenarioBrief } from "@/modules/operations/vhf/scenario";
 import { getCurrentProfile } from "@/lib/auth/profile";
 import { queryDatabase, withDatabaseTransaction } from "@/lib/db";
@@ -22,7 +23,7 @@ import type {
 } from "./types";
 import { getScenarioExamSessionToken, hashScenarioExamSessionToken } from "./session";
 import { validateScenarioExamUuid } from "./validation";
-import { parseCandidateScenarioExamResult } from "./results";
+import { isJournalModule, parseCandidateScenarioExamResult } from "./results";
 import { readFrozenTechnicalSummary } from "./frozen-technical-summary";
 import { evaluateScenarioExamResult } from "./evaluation";
 
@@ -206,9 +207,12 @@ export async function getScenarioExamSubmissionReview(examIdValue: string, codeI
     const parsed = parseCandidateScenarioExamResult(row.result_json);
     const result = parsed && parsed.sessionItemId === row.item_id && parsed.moduleId === moduleId
       && parsed.scenarioId === row.scenario_id && parsed.revision === number(row.library_revision_number) ? parsed : null;
-    const frozen = result && (moduleId === "dme-1119a" || moduleId === "dvor-220" || moduleId === "vhf")
-      && row.submitted_at && (row.status === "submitted" || row.status === "timed_out")
-      ? readFrozenTechnicalSummary(row.result_summary_json) : null;
+    const closed = row.status === "submitted" || row.status === "timed_out";
+    const frozen = result && (moduleId === "dme-1119a" || moduleId === "dvor-220" || isJournalModule(moduleId))
+      && row.submitted_at && closed
+      ? readFrozenTechnicalSummary(row.result_summary_json, moduleId) : null;
+    // A missing closed VSAT verdict is not permission to regrade with today's engine.
+    const evidence = moduleId === "vsat" && closed ? null : result?.payload ?? null;
     return { subjectId: string(row.subject_id), moduleId, status: string(row.status) as ScenarioExamReviewSubject["status"],
       itemId: nullableString(row.item_id), scenarioName: nullableString(row.scenario_name),
       revision: row.library_revision_number == null ? null : number(row.library_revision_number),
@@ -217,7 +221,7 @@ export async function getScenarioExamSubmissionReview(examIdValue: string, codeI
       result, resultInvalid: row.result_json != null && result === null,
       examinerScore: row.examiner_score == null ? null : number(row.examiner_score), examinerComment: string(row.examiner_comment),
       reviewedAt: nullableString(row.reviewed_at), reviewedByName: nullableString(row.reviewed_by_name),
-      technicalSummary: frozen ?? evaluateScenarioExamResult(moduleId, row.definition_snapshot_json, result?.payload ?? null) };
+      technicalSummary: frozen ?? evaluateScenarioExamResult(moduleId, row.definition_snapshot_json, evidence) };
   });
   return { examId, examName: string(code.exam_name), codeId, codeHint: string(code.code_hint),
     candidateName: string(code.candidate_name), candidateUnit: string(code.candidate_unit),
@@ -361,12 +365,12 @@ export async function getCandidateScenarioExamItem(itemIdValue: string): Promise
   if (!row) return null;
   const moduleId = string(row.module_id);
   if (!isScenarioParametersModuleId(moduleId)) return null;
-  const vhf = moduleId === "vhf" ? parseScenarioParameters("vhf", row.definition_snapshot_json) : null;
-  const definition = moduleId === "vhf" ? (vhf && scenarioBrief(vhf)) : parseScenarioParameters(moduleId, row.definition_snapshot_json);
+  const definition = candidateDefinition(moduleId, row.definition_snapshot_json);
   if (!definition || definition.id !== string(row.scenario_id)) return null;
-  const vhfDraft = vhf && row.result_json != null ? parseCandidateScenarioExamResult(row.result_json) : null;
-  if (vhf && row.result_json != null && (!vhfDraft || vhfDraft.moduleId !== moduleId || vhfDraft.sessionItemId !== itemId
-    || vhfDraft.scenarioId !== definition.id || vhfDraft.revision !== number(row.library_revision_number))) return null;
+  const resume = isJournalModule(moduleId) && row.result_json != null;
+  const draft = resume ? parseCandidateScenarioExamResult(row.result_json) : null;
+  if (resume && (!draft || draft.moduleId !== moduleId || draft.sessionItemId !== itemId
+    || draft.scenarioId !== definition.id || draft.revision !== number(row.library_revision_number))) return null;
   return {
     id: string(row.id),
     sessionId: string(row.session_id),
@@ -380,6 +384,20 @@ export async function getCandidateScenarioExamItem(itemIdValue: string): Promise
     deadlineAt: string(row.deadline_at),
     revision: number(row.library_revision_number),
     definition,
-    ...(vhfDraft ? { vhfDraft } : {}),
+    ...(draft && moduleId === "vhf" ? { vhfDraft: draft } : {}),
+    ...(draft && moduleId === "vsat" ? { vsatDraft: draft } : {}),
   };
+}
+
+/** Project just the initial conditions and task. Never send the grading key to an exam client. */
+function candidateDefinition(moduleId: ScenarioParametersModuleId, snapshot: unknown) {
+  if (moduleId === "vsat") {
+    const definition = parseScenarioParameters(moduleId, snapshot);
+    return definition && vsatBrief(definition);
+  }
+  if (moduleId === "vhf") {
+    const definition = parseScenarioParameters(moduleId, snapshot);
+    return definition && scenarioBrief(definition);
+  }
+  return parseScenarioParameters(moduleId, snapshot);
 }

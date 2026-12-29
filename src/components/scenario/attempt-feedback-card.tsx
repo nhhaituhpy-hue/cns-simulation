@@ -33,7 +33,7 @@ export function AttemptFeedbackCard({
         ) : null}
       </div>
 
-      {report.moduleId === "vhf" && report.score !== undefined && report.checks ? (
+      {(report.moduleId === "vhf" || report.moduleId === "vsat") && report.score !== undefined && report.checks ? (
         <section className="rounded-lg border border-[var(--border)] p-3.5">
           <h4 className="font-bold">Điểm kỹ thuật / Technical score: {report.score}/100</h4>
           <ol className="mt-2 grid gap-2">{report.checks.map(check => (

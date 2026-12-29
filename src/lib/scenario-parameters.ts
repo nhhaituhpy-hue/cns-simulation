@@ -21,6 +21,7 @@ import type { Dvor220ScenarioDefinition } from "@/modules/operations/dvor-220/do
 import { parseDme320ScenarioDefinition } from "@/modules/operations/dme-320/domain/scenario";
 import type { Dme320ScenarioDefinition } from "@/modules/operations/dme-320/domain/types";
 
+import { parseVsatScenarioDefinition, type VsatScenarioDefinition } from "@/modules/operations/vsat/scenario";
 import { parseVhfScenarioDefinition, type VhfScenarioDefinition } from "@/modules/operations/vhf/scenario";
 
 /** Simulator modules with a versioned Scenario Parameters adapter. */
@@ -67,6 +68,12 @@ export const SCENARIO_PARAMETERS_MODULES = [
     category: "VHF / RCMS",
     schemaVersion: 1,
   },
+  {
+    moduleId: "vsat",
+    label: "VSAT TST",
+    category: "SCPC / TDM-TDMA",
+    schemaVersion: 1,
+  },
 ] as const;
 
 export type ScenarioParametersModuleId =
@@ -79,7 +86,8 @@ export type ScenarioParametersDefinition =
   | Dvor220ScenarioDefinition
   | Dme320ScenarioDefinition
   | AdsbScenarioDefinition
-  | VhfScenarioDefinition;
+  | VhfScenarioDefinition
+  | VsatScenarioDefinition;
 
 export type ScenarioParametersDefinitionFor<
   TModuleId extends ScenarioParametersModuleId,
@@ -95,7 +103,8 @@ export type ScenarioParametersDefinitionFor<
           ? Dme320ScenarioDefinition
           : TModuleId extends "ads-b"
             ? AdsbScenarioDefinition
-            : TModuleId extends "vhf" ? VhfScenarioDefinition : never;
+            : TModuleId extends "vhf" ? VhfScenarioDefinition
+            : TModuleId extends "vsat" ? VsatScenarioDefinition : never;
 
 type ScenarioParametersParser<TDefinition extends ScenarioParametersDefinition> =
   (value: unknown) => TDefinition | null;
@@ -134,6 +143,7 @@ const adapters: {
     moduleId: "dme-320",
     parse: parseDme320ScenarioDefinition,
   },
+  vsat: { moduleId: "vsat", parse: parseVsatScenarioDefinition },
   vhf: { moduleId: "vhf", parse: parseVhfScenarioDefinition },
   "ads-b": {
     moduleId: "ads-b",

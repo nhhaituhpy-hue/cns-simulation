@@ -1,3 +1,4 @@
+import { VsatReview } from "@/modules/operations/vsat/Training";
 import { VhfReview } from "@/modules/operations/vhf/Training";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -30,6 +31,7 @@ export default async function ReviewModulePage({ params }: ReviewModulePageProps
   if (!simulatorModule) notFound();
   const profile = await getCurrentProfile();
   if (!profile) notFound();
+  if (moduleId === "vsat") return <VsatReview />;
   if (moduleId === "vhf") return <VhfReview />;
   return (
     <div className="cns-grid-canvas">

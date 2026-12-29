@@ -10,7 +10,8 @@ import { evaluateDme320Scenario } from "@/modules/operations/dme-320/domain/scen
 import type { Dme320SimulationState } from "@/modules/operations/dme-320/domain/types";
 import { gradeActions, gradeHardwareSelection } from "@/lib/grading";
 import type { RecordedAction } from "@/lib/types";
-import { isRecord, vhfReplayPayload } from "./results";
+import { isRecord, journalReplayPayload } from "./results";
+import * as vsat from "@/modules/operations/vsat/scenario";
 import { gradeScenario, replayScenario } from "@/modules/operations/vhf/scenario";
 import type { ScenarioExamTechnicalSummary } from "./types";
 import type { Dvor1150aScenarioEvidence } from "@/lib/dvor1150a/scenario";
@@ -45,9 +46,19 @@ export function evaluateScenarioExamResult(moduleId: ScenarioParametersModuleId,
   const unverified: ScenarioExamTechnicalSummary = { status: "UNVERIFIED", solved: null, checks: [], blockers: ["Chưa đủ dữ liệu hợp lệ để đánh giá trạng thái kỹ thuật."] };
   if (!payload) return unverified;
   try {
+    if (moduleId === "vsat") {
+      const definition = parseScenarioParameters(moduleId, definitionValue);
+      const journal = journalReplayPayload(payload);
+      if (!definition || !journal) return unverified;
+      const state = vsat.replayScenario(definition, journal);
+      if (!state) return unverified;
+      const { solved, score, checks } = vsat.gradeScenario(definition, state);
+      return { status: solved ? "SOLVED" : "IN_PROGRESS", solved, score, blockers: [],
+        checks: checks.map(check => ({ ...check, detail: check.labelEn })) };
+    }
     if (moduleId === "vhf") {
       const definition = parseScenarioParameters("vhf", definitionValue);
-      const evidence = vhfReplayPayload(payload);
+      const evidence = journalReplayPayload(payload);
       if (!definition || !evidence) return unverified;
       const state = replayScenario(definition, evidence);
       if (!state) return unverified;

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { ScenarioParametersModuleId } from "@/lib/scenario-parameters";
-import { sanitizeScenarioExamPayload } from "@/lib/scenario-exams/results";
+import { isJournalModule, sanitizeScenarioExamPayload } from "@/lib/scenario-exams/results";
 import { useScenarioStore } from "@/stores/scenario-store";
 
 export interface PracticeSubmissionInput {
@@ -60,7 +60,7 @@ export function usePracticeSubmission({ moduleId, scenarioId, getPayload, attemp
     setState((value) => ({ ...value, pending: true, error: null }));
     try {
       if (!frozen.current) {
-        const key = moduleId === "vhf" && typeof attemptKey === "string" ? attemptKey : crypto.randomUUID();
+        const key = isJournalModule(moduleId) && typeof attemptKey === "string" ? attemptKey : crypto.randomUUID();
         frozen.current = { key, body: JSON.stringify({ moduleId, scenarioId, payload: sanitizeScenarioExamPayload(getPayload()), ...(libraryMembershipId ? { libraryMembershipId } : {}) }) };
       }
       const response = await fetch("/api/ai/practice-submissions", {

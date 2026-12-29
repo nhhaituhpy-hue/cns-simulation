@@ -26,7 +26,7 @@ export const MOPIENS_DME_TRAINING_ACCOUNTS = Object.freeze([
 export type TrainingLogin = { kind: "fixed-default"; userId: string; password: string; securityLevel: number; mutable: boolean }
  | { kind: "no-fixed-password" } | { kind: "unsupported-account" } | { kind: "wrong-device" };
 export function trainingLoginFor(moduleId: ScenarioParametersModuleId, question: string): TrainingLogin {
-  if (moduleId === "vhf") return { kind: "unsupported-account" };
+  if (moduleId === "vhf" || moduleId === "vsat") return { kind: "unsupported-account" };
   // Keep explicit model scope aligned with the native citation spellings.
   const scope = question.toLowerCase().replace(/[_-]+/g, " ");
   const models = [...scope.matchAll(/(?:^|[^a-z0-9])(dvor|dme|selex|model)\s*(?:model\s*)?(1150a|1150|1119a|220|320)(?![a-z0-9])/g)];

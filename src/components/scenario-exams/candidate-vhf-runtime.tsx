@@ -2,7 +2,7 @@
 
 import { useCallback, useRef, useState } from "react";
 import type { CandidateScenarioExamItem } from "@/lib/scenario-exams/types";
-import { vhfReplayPayload } from "@/lib/scenario-exams/results";
+import { journalReplayPayload } from "@/lib/scenario-exams/results";
 import { makePayload, parseVhfBrief, replayScenario, startScenario } from "@/modules/operations/vhf/scenario";
 import type { State } from "@/modules/operations/vhf/engine";
 import { VhfSimulator } from "@/modules/operations/vhf/VhfSimulator";
@@ -15,7 +15,7 @@ function restore(item: CandidateScenarioExamItem) {
   if (!draft) return startScenario(brief, item.id);
   if (draft.sessionItemId !== item.id || draft.moduleId !== "vhf" || draft.revision !== item.revision
     || draft.scenarioId !== brief.id) return null;
-  return replayScenario(brief, vhfReplayPayload(draft.payload), item.id);
+  return replayScenario(brief, journalReplayPayload(draft.payload), item.id);
 }
 
 /** Mounted under a session/item/revision key. Never register a fresh initial

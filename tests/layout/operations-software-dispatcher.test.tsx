@@ -52,15 +52,13 @@ describe("operations software route dispatcher", () => {
     expect(screen.getByRole("button", { name: "Rear panel" })).toBeVisible();
   });
 
-  it.each([
-    { module: VSAT_SOFTWARE_MODULE, name: "VSAT" },
-  ])("keeps the $name module on the placeholder fallback", ({ module }) => {
-    render(<OperationsSoftwareSimulator module={module} />);
-
-    expect(screen.getByRole("heading", { level: 1, name: module.name })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Ranh giới module đã sẵn sàng" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Quay về Simulator" })).toHaveAttribute("href", "/simulator");
-    expect(screen.getByText(module.id)).toBeInTheDocument();
-    expect(screen.queryByLabelText(/MOPIENS (220 DVOR|320 DME) PMDT/)).not.toBeInTheDocument();
+  it("opens VSAT with independent SCPC and TDMA paths", () => {
+    render(<OperationsSoftwareSimulator module={VSAT_SOFTWARE_MODULE} />);
+    expect(screen.getByLabelText("VSAT TST")).toBeVisible();
+    fireEvent.click(screen.getByRole("button",{name:"Sơ đồ khối"}));
+    expect(screen.getByLabelText("Sơ đồ khối VSAT")).toHaveTextContent("MP4100");
+    fireEvent.click(screen.getByRole("button",{name:"TDM/TDMA"}));
+    expect(screen.getByLabelText("Sơ đồ khối VSAT")).toHaveTextContent("CEL-230");
+    expect(screen.getByLabelText("Sơ đồ khối VSAT")).not.toHaveTextContent("MP4100");
   });
 });

@@ -18,6 +18,7 @@ it("lets equipment and actions explain the showcase without secondary labels or 
   expect(within(panel).getByRole("link", { name: "Sơ đồ khối" })).toHaveAttribute("href", "/simulator/dvor-1150a/block-diagram");
   fireEvent.keyDown(screen.getByRole("button", { name: "Chọn mô phỏng DVOR 1150A" }), { key: "End" });
   expect(screen.getByRole("button", { name: "Chọn mô phỏng VSAT" })).toHaveAttribute("aria-pressed", "true");
-  expect(within(screen.getByRole("region", { name: "Chọn mô phỏng VSAT" })).queryByRole("link")).not.toBeInTheDocument();
-  expect(within(screen.getByRole("region", { name: "Chọn mô phỏng VSAT" })).getByText("Nội dung đang hoàn thiện")).toBeVisible();
+  const vsat = within(screen.getByRole("region", { name: "Chọn mô phỏng VSAT" }));
+  expect(vsat.getByRole("link", {name:"Mở simulator"})).toHaveAttribute("href", "/simulator/software/vsat");
+  expect(vsat.getByRole("link", {name:"Sơ đồ khối"})).toHaveAttribute("href", "/simulator/software/vsat/block-diagram");
 });

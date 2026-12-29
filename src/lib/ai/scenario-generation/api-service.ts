@@ -92,7 +92,7 @@ export async function createGenerationResponse(request: Request) {
 export async function listGenerationResponse(request: Request) {
   const auth = await authorizeGenerationRequest(); if (auth.response) return auth.response;
   const params = new URL(request.url).searchParams; const moduleId = params.get("moduleId"); const status = params.get("status"); const limit = params.get("limit");
-  if ((moduleId !== null && !isScenarioParametersModuleId(moduleId)) || (status !== null && !GENERATION_STATUSES.includes(status as GenerationStatus))
+  if ((moduleId !== null && (!isScenarioParametersModuleId(moduleId) || moduleId === "vsat")) || (status !== null && !GENERATION_STATUSES.includes(status as GenerationStatus))
     || (limit !== null && (!/^\d+$/.test(limit) || Number(limit)<1 || Number(limit)>50))) return generationJson({ error: "Bộ lọc không hợp lệ." },400);
   try {
     const jobs = await listGenerationJobs(getDatabasePool(),auth.profile!.id,{ ...(moduleId ? {moduleId: moduleId as GenerationJob["moduleId"]} : {}), ...(status ? {status:status as GenerationStatus} : {}), ...(limit ? {limit:Number(limit)} : {}) });

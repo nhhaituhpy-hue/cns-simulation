@@ -4,10 +4,13 @@ import { isRecord, parseCandidateScenarioExamResult } from "./results";
 
 /** Compare only the already accepted prefix. JSONB changes object key order;
  * equality of serialized strings cannot establish continuity. */
-export function isVhfDraftContinuation(saved: unknown, payload: Record<string, unknown>, answerBase?: unknown) {
+export function isJournalDraftContinuation(
+  saved: unknown, payload: Record<string, unknown>, answerBase: unknown,
+  moduleId: "vhf" | "vsat", revision: number,
+) {
   if (saved == null) return true;
   const prior = parseCandidateScenarioExamResult(saved);
-  if (!prior || prior.moduleId !== "vhf" || prior.sessionItemId !== payload.runId || prior.scenarioId !== payload.scenarioId) return false;
+  if (!prior || prior.moduleId !== moduleId || prior.revision !== revision || prior.sessionItemId !== payload.runId || prior.scenarioId !== payload.scenarioId) return false;
   // Simulator time and commands do not order text edits across tabs. Allow
   // retries, but compare changed text against the last answer this tab saw.
   const savedAnswer = prior.payload.answer ?? {};
