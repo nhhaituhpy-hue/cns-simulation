@@ -4,8 +4,8 @@ import { DME_1119A_BLOCKS, dme1119aHardwareOccurrenceKey } from "@/modules/devic
 import type { Dvor1150aScenarioDefinition } from "@/lib/dvor1150a/scenario";
 import type { Dvor1150ScenarioDefinition } from "@/lib/dvor1150/scenario";
 import type { Dme1119aScenarioDefinition } from "@/lib/dme1119a/scenario";
-import type { ScenarioParametersDefinition, ScenarioParametersModuleId } from "@/lib/scenario-parameters";
-import type { ScenarioExamReviewSubject } from "./types";
+import type { ScenarioParametersModuleId } from "@/lib/scenario-parameters";
+import type { CandidateScenarioExamItem, ScenarioExamReviewSubject } from "./types";
 
 export interface ExamHardwareItem { key: string; label: string; position: string; known: boolean; matchesReference?: boolean }
 export interface ExamHardwareEvidence {
@@ -50,7 +50,7 @@ function strings(value: unknown): string[] { return Array.isArray(value) ? [...n
 
 /** A replacement may leave operational alarms active. Exact configuration
  * targets, PMDT evidence and the selected occurrence remain mandatory. */
-export function selexReferenceCriterionIds(moduleId: ScenarioParametersModuleId, definition?: ScenarioParametersDefinition | null): string[] {
+export function selexReferenceCriterionIds(moduleId: ScenarioParametersModuleId, definition?: CandidateScenarioExamItem["definition"] | null): string[] {
   if (!definition || !("diagnosis" in definition) || definition.diagnosis?.disposition !== "replace-module") return [];
   if (moduleId === "dme-1119a" && Array.isArray(definition.successCriteria)) {
     return definition.successCriteria.filter(criterion => criterion.kind !== "configuration-values").map(criterion => criterion.id);

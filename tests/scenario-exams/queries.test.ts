@@ -1,3 +1,4 @@
+import { samples, scenarioBrief } from "@/modules/operations/vhf/scenario";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -152,6 +153,16 @@ describe("getScenarioExamSubmissionReview", () => {
     expect(sqlAt(1)).toContain("item.result_summary_json");
   });
 
+  it("uses the frozen VHF verdict rather than recomputing closed work or replacing the examiner mark", async () => {
+    const def = samples[2];
+    const frozen = { status: "SOLVED", solved: true, score: 100, checks: [{ id: "1", label: "SQ", passed: true, detail: "Đạt" }], blockers: [] };
+    const saved = { ...result, moduleId: "vhf", scenarioId: def.id, payload: { scenarioId: def.id, runId: itemId, now: 0, events: [] } };
+    mocks.queryDatabase.mockResolvedValueOnce({ rows: [code()] }).mockResolvedValueOnce({ rows: [subject({
+      module_id: "vhf", scenario_id: def.id, definition_snapshot_json: def, result_json: saved, result_summary_json: frozen,
+    })] });
+    expect((await getScenarioExamSubmissionReview(examId, codeId))?.subjects[0]).toMatchObject({ technicalSummary: frozen, examinerScore: 0 });
+  });
+
   it("returns null for an unknown code or code outside the exam", async () => {
     expect(await getScenarioExamSubmissionReview(examId, codeId)).toBeNull();
     expect(mocks.queryDatabase).toHaveBeenCalledOnce();
@@ -201,6 +212,19 @@ describe("getCandidateScenarioExamItem", () => {
     expect(item).not.toHaveProperty("code_hash");
     expect(item).not.toHaveProperty("result_json");
     expect(JSON.stringify(item)).not.toContain(token);
+  });
+
+  it("projects the VHF brief without steps and only returns this exact item and revision's server draft", async () => {
+    const def = samples[2];
+    const saved = { version: 1, sessionItemId: itemId, moduleId: "vhf", scenarioId: def.id, revision: 7, capturedAt: timestamp,
+      payload: { scenarioId: def.id, runId: itemId, events: [], now: 0, answer: { reasoning: "Saved" } } };
+    const row = itemRow({ module_id: "vhf", scenario_id: def.id, definition_snapshot_json: def, result_json: saved });
+    mocks.queryDatabase.mockResolvedValueOnce({ rows: [row] }).mockResolvedValueOnce({ rows: [{ ...row, result_json: { ...saved, revision: 6 } }] });
+    const item = await getCandidateScenarioExamItem(itemId);
+    expect(item?.definition).toEqual(scenarioBrief(def));
+    expect(item).toHaveProperty("vhfDraft", saved);
+    expect(await getCandidateScenarioExamItem(itemId)).toBeNull();
+    expect(sqlAt(0)).toContain("item.result_json");
   });
 
   it("does not query without a cookie", async () => {
@@ -326,12 +350,13 @@ describe("Scenario Exam list queries", () => {
     },
   );
 
-  it("returns all six modules and a zero count for empty active exam pools", async () => {
+  it("returns all seven modules and a zero count for empty active exam pools", async () => {
     mocks.queryDatabase.mockResolvedValueOnce({ rows: [{ module_id: "dvor-1150a", count: 2 }] });
 
     const pools = await listScenarioExamPoolCounts();
 
-    expect(pools).toHaveLength(6);
+    expect(pools).toHaveLength(7);
+    expect(pools).toContainEqual({ moduleId: "vhf", count: 0 });
     expect(pools.find((pool) => pool.moduleId === "dvor-1150a")).toEqual({ moduleId: "dvor-1150a", count: 2 });
     expect(pools.find((pool) => pool.moduleId === "ads-b")).toEqual({ moduleId: "ads-b", count: 0 });
     expect(sqlAt(0)).toContain("library_kind = 'exam' and archived_at is null");

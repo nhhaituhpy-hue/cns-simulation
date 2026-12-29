@@ -5,10 +5,10 @@ import type { PoolClient } from "pg";
 import { getCurrentProfile } from "@/lib/auth/profile";
 import { withDatabaseTransaction } from "@/lib/db";
 import { getScenarioExamSessionToken, hashScenarioExamSessionToken } from "./session";
+import { isVhfDraftContinuation } from "./vhf-draft";
 import { parseCandidateScenarioExamResult } from "./results";
 import { ScenarioExamValidationError, validateScenarioExamUuid } from "./validation";
 import { evaluateScenarioExamResult } from "./evaluation";
-import type { ScenarioParametersModuleId } from "@/lib/scenario-parameters";
 import { finalizeExpiredScenarioExamSession, lockOwnedScenarioExamSession, type LockedScenarioExamSession } from "./expiration";
 
 type LockedSession = LockedScenarioExamSession;
@@ -64,7 +64,7 @@ async function recordItemSubmission(client: PoolClient, session: LockedSession, 
   );
 }
 
-export async function saveCandidateScenarioExamItem(itemIdValue: unknown, input: unknown, submit: boolean) {
+export async function saveCandidateScenarioExamItem(itemIdValue: unknown, input: unknown, submit: boolean, vhfAnswerBase?: unknown) {
   const identity = await candidateIdentity();
   const itemId = validateScenarioExamUuid(itemIdValue, "Mã bài thi");
   const saved = await withDatabaseTransaction(async (client) => {
@@ -86,7 +86,13 @@ export async function saveCandidateScenarioExamItem(itemIdValue: unknown, input:
     requireActiveSession(session);
     if (item.status !== "in_progress" || item.subject_status !== "in_progress") throw new ScenarioExamValidationError("Môn thi đã kết thúc, không thể sửa bài làm.");
     const result = validItemResult(item, input);
-    const technicalSummary = evaluateScenarioExamResult(item.module_id as ScenarioParametersModuleId, item.definition_snapshot_json, result.payload);
+    if (result.moduleId === "vhf" && !isVhfDraftContinuation(item.result_json, result.payload, vhfAnswerBase)) {
+      throw new ScenarioExamValidationError("Bài VHF đã thay đổi, hãy tải lại. / VHF draft changed. Reload to continue.");
+    }
+    const technicalSummary = evaluateScenarioExamResult(result.moduleId, item.definition_snapshot_json, result.payload);
+    if (result.moduleId === "vhf" && technicalSummary.status === "UNVERIFIED") {
+      throw new ScenarioExamValidationError("Minh chứng VHF không hợp lệ. / Invalid VHF evidence.");
+    }
     await client.query(
       `update public.scenario_exam_session_items
           set result_json = $2, result_summary_json = $3, updated_at = now()

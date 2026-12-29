@@ -10,7 +10,8 @@ import { evaluateDme320Scenario } from "@/modules/operations/dme-320/domain/scen
 import type { Dme320SimulationState } from "@/modules/operations/dme-320/domain/types";
 import { gradeActions, gradeHardwareSelection } from "@/lib/grading";
 import type { RecordedAction } from "@/lib/types";
-import { isRecord } from "./results";
+import { isRecord, vhfReplayPayload } from "./results";
+import { gradeScenario, replayScenario } from "@/modules/operations/vhf/scenario";
 import type { ScenarioExamTechnicalSummary } from "./types";
 import type { Dvor1150aScenarioEvidence } from "@/lib/dvor1150a/scenario";
 
@@ -44,6 +45,16 @@ export function evaluateScenarioExamResult(moduleId: ScenarioParametersModuleId,
   const unverified: ScenarioExamTechnicalSummary = { status: "UNVERIFIED", solved: null, checks: [], blockers: ["Chưa đủ dữ liệu hợp lệ để đánh giá trạng thái kỹ thuật."] };
   if (!payload) return unverified;
   try {
+    if (moduleId === "vhf") {
+      const definition = parseScenarioParameters("vhf", definitionValue);
+      const evidence = vhfReplayPayload(payload);
+      if (!definition || !evidence) return unverified;
+      const state = replayScenario(definition, evidence);
+      if (!state) return unverified;
+      const { solved, score, checks } = gradeScenario(definition, state);
+      return { status: solved ? "SOLVED" : "IN_PROGRESS", solved, score, blockers: [],
+        checks: checks.map(check => ({ ...check, detail: check.labelEn })) };
+    }
     const checkpoint = isRecord(payload.checkpoint) ? payload.checkpoint : {};
     const observed = evidence(moduleId, payload);
     if (moduleId === "dvor-1150a") {
@@ -86,6 +97,7 @@ export function evaluateScenarioExamResult(moduleId: ScenarioParametersModuleId,
       const state = { ...payload.simulation, scenario: { active: true, definition } } as unknown as Dme320SimulationState;
       return summary(evaluateDme320Scenario(state));
     }
+    if (moduleId !== "ads-b") return unverified;
     const definition = parseScenarioParameters("ads-b", definitionValue);
     if (!definition || !Array.isArray(payload.selectedActions)) return unverified;
     const actions = payload.selectedActions.filter((entry): entry is RecordedAction => isRecord(entry) && typeof entry.kind === "string" && typeof entry.menuId === "string" && typeof entry.input === "string");

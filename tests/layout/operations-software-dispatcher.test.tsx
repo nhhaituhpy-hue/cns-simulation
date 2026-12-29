@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { DME_320_SOFTWARE_MODULE } from "@/modules/operations/dme-320";
@@ -41,8 +41,18 @@ describe("operations software route dispatcher", () => {
     expect(screen.queryByRole("heading", { name: "Ranh giới module đã sẵn sàng" })).not.toBeInTheDocument();
   });
 
+  it("opens TR7750 and carries physical changes to the diagram", () => {
+    render(<OperationsSoftwareSimulator module={VHF_SOFTWARE_MODULE} />);
+    expect(screen.getByLabelText("Jotron TR7750")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Mặt sau" }));
+    fireEvent.click(screen.getByRole("button", { name: "PSU AC INPUT" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sơ đồ khối" }));
+    expect(screen.getByRole("button", { name: /PSU-7006.*DC/ })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "EN" }));
+    expect(screen.getByRole("button", { name: "Rear panel" })).toBeVisible();
+  });
+
   it.each([
-    { module: VHF_SOFTWARE_MODULE, name: "VHF" },
     { module: VSAT_SOFTWARE_MODULE, name: "VSAT" },
   ])("keeps the $name module on the placeholder fallback", ({ module }) => {
     render(<OperationsSoftwareSimulator module={module} />);

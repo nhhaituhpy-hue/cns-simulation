@@ -10,7 +10,7 @@ import { parseScenarioParameters, type ScenarioParametersDefinition, type Scenar
 import { AiScenarioError, type ScenarioCapability } from "./types";
 
 type Template = { id: string; label: string; create: () => unknown };
-const templates: Record<ScenarioParametersModuleId, readonly Template[]> = {
+const templates: Record<Exclude<ScenarioParametersModuleId, "vhf">, readonly Template[]> = {
   "dvor-1150": DVOR1150_BUILT_IN_SCENARIOS,
   "dvor-1150a": DVOR1150A_BUILT_IN_SCENARIOS,
   "dme-1119a": DME1119A_BUILT_IN_SCENARIOS,
@@ -21,6 +21,7 @@ const templates: Record<ScenarioParametersModuleId, readonly Template[]> = {
     .map((item) => ({ id: item.id, label: item.title, create: () => structuredClone(item) })),
 };
 export function createTemplateDefinition(moduleId: ScenarioParametersModuleId, templateId: string): ScenarioParametersDefinition {
+  if (moduleId === "vhf") throw new AiScenarioError("INVALID_MODULE", "Unsupported simulator module.");
   const template = templates[moduleId]?.find((item) => item.id !== "default" && item.id === templateId);
   if (!template) throw new AiScenarioError("UNSUPPORTED_TEMPLATE", "The requested fault template is not supported by this simulator.");
   const parsed = parseScenarioParameters(moduleId, template.create());
@@ -28,6 +29,7 @@ export function createTemplateDefinition(moduleId: ScenarioParametersModuleId, t
   return structuredClone(parsed);
 }
 export function getScenarioCapabilities(moduleId: ScenarioParametersModuleId): ScenarioCapability[] {
+  if (moduleId === "vhf") throw new AiScenarioError("INVALID_MODULE", "Unsupported simulator module.");
   if (!templates[moduleId]) throw new AiScenarioError("INVALID_MODULE", "Unsupported simulator module.");
   return templates[moduleId].filter((item) => item.id !== "default").map((item) => ({
     templateId: item.id, label: item.label, description: createTemplateDefinition(moduleId, item.id).description,
@@ -35,6 +37,7 @@ export function getScenarioCapabilities(moduleId: ScenarioParametersModuleId): S
 }
 /** Execute only existing detached simulator engines, never model-supplied code. */
 export function previewNativeDefinition(moduleId: ScenarioParametersModuleId, definition: ScenarioParametersDefinition): void {
+  if (moduleId === "vhf") throw new AiScenarioError("INVALID_MODULE", "Unsupported simulator module.");
   switch (moduleId) {
     case "dvor-1150": previewDvor1150Scenario(parseScenarioParameters(moduleId, definition)!); break;
     case "dvor-1150a": previewDvor1150aScenario(parseScenarioParameters(moduleId, definition)!); break;

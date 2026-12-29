@@ -125,16 +125,16 @@ const showcaseVisuals: Record<SimulatorModuleId, ShowcaseVisual> = {
   vhf: {
     categoryLabel: "Thông tin hàng không",
     summary:
-      "Khung thực hành VHF cho thao tác, kiểm tra và mở rộng kịch bản thông tin hàng không.",
+      "Thực hành khai thác và bảo dưỡng bộ thu phát VHF Jotron TR7750.",
     keyFacts: [
-      "Chuẩn bị nội dung theo phương pháp CBTA.",
-      "Sẵn sàng bổ sung kịch bản khai thác.",
-      "Định hướng học viên trước khi mở simulator.",
+      "Điều khiển máy thu RA-7203 và máy phát TA-7650.",
+      "Kiểm tra nguồn, đường anten và tín hiệu thoại.",
+      "Đối chiếu BITE với cảnh báo trên RCMS.",
     ],
     cardImage: getSimulatorCatalogueImage("vhf"),
     cardImageFit: "contain",
     image: getSimulatorCatalogueImage("vhf"),
-    imageAlt: "Biểu tượng mô phỏng hệ thống VHF",
+    imageAlt: "Mô phỏng Jotron TR7750 với RA-7203, TA-7650 và PSU-7006",
     imageFit: "contain",
   },
   vsat: {

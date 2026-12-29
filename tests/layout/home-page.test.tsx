@@ -28,8 +28,8 @@ describe("Home page layout", () => {
     expect(heading).toBeInTheDocument();
 
     const simulatorLinks = screen.getAllByRole("link", { name: /^Mở simulator .+/ });
-    expect(simulatorLinks).toHaveLength(6);
-    expect(screen.getAllByText("Đang hoàn thiện")).toHaveLength(2);
+    expect(simulatorLinks).toHaveLength(7);
+    expect(screen.getAllByText("Đang hoàn thiện")).toHaveLength(1);
   });
 
   it("keeps each available home simulator card linked to its module route", () => {
@@ -42,6 +42,7 @@ describe("Home page layout", () => {
       ["Mở simulator DVOR 220", "/simulator/software/dvor-220"],
       ["Mở simulator DME 320", "/simulator/software/dme-320"],
       ["Mở simulator ADS-B", "/simulator/ads-b"],
+      ["Mở simulator VHF", "/simulator/software/vhf"],
     ] as const;
 
     for (const [name, href] of expectedRoutes) {

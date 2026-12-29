@@ -46,7 +46,7 @@ function EvidenceData({ value, depth = 0 }: { value: unknown; depth?: number }) 
 function SubmittedEvidence({ subject }: { subject: ScenarioExamReviewSubject }) {
   if (!subject.result) return <p role={subject.resultInvalid ? "alert" : "status"} className="text-sm text-[var(--text-secondary)]">{subject.resultInvalid ? "Dữ liệu bài làm không hợp lệ hoặc không khớp với Scenario đã cấp." : "Môn này chưa có dữ liệu bài làm được lưu."}</p>;
   const payload = subject.result.payload;
-  const pmdt = presentPmdtResult({ ...payload, events: payload.attemptEvents ?? payload.events });
+  const pmdt = subject.moduleId === "vhf" ? null : presentPmdtResult({ ...payload, events: payload.attemptEvents ?? payload.events });
   const hardware = presentExamHardwareEvidence(subject);
   return <div className="grid gap-5">
     <section><h4 className="mb-3 text-sm font-bold text-[var(--text-primary)]">Câu trả lời của thí sinh</h4><EvidenceData value={isRecord(payload.answer) ? payload.answer : { scenarioHardwareReasoning: payload.scenarioHardwareReasoning ?? "" }} /></section>
@@ -59,7 +59,9 @@ function SubmittedEvidence({ subject }: { subject: ScenarioExamReviewSubject }) 
 function ScenarioReference({ subject }: { subject: ScenarioExamReviewSubject }) {
   if (!subject.definition) return null;
   const definition = subject.definition as unknown as Record<string, unknown>;
-  const reference = Object.fromEntries(["diagnosis", "successCriteria", "expectedActions", "faultInjections"].filter((key) => definition[key] !== undefined).map((key) => [key, definition[key]]));
+  const fields = subject.moduleId === "vhf" ? ["values", "connections", "faults", "allowed", "steps", "reference"]
+    : ["diagnosis", "successCriteria", "expectedActions", "faultInjections"];
+  const reference = Object.fromEntries(fields.filter((key) => definition[key] !== undefined).map((key) => [key, definition[key]]));
   return <details className="rounded border border-[var(--border)] p-3"><summary className="cursor-pointer rounded text-sm font-semibold text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]">Scenario và đáp án tham chiếu đã cấp · revision {subject.revision ?? "—"}</summary>
     <p className="mt-3 whitespace-pre-wrap text-sm text-[var(--text-secondary)]">{subject.definition.description}</p><div className="mt-3"><EvidenceData value={sanitizeScenarioExamPayload(reference)} /></div>
   </details>;

@@ -1,3 +1,4 @@
+import { VhfSimulator } from "./vhf/VhfSimulator";
 import { ArrowLeft } from "@phosphor-icons/react/dist/ssr/ArrowLeft";
 import { DesktopTower } from "@phosphor-icons/react/dist/ssr/DesktopTower";
 import Link from "next/link";
@@ -9,6 +10,8 @@ type OperationsModule = SimulatorModuleDefinition<OperationsSoftwareModuleId>;
 
 export function OperationsSoftwareSimulator({ module }: { module: OperationsModule }) {
   switch (module.id) {
+    case "vhf":
+      return <VhfSimulator />;
     case "dvor-220":
       return <Dvor220Simulator />;
     case "dme-320":

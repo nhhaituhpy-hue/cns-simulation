@@ -387,18 +387,18 @@ export async function startScenarioExamSubjectAction(
   }
 }
 
-export async function saveScenarioExamItemAction(itemId: unknown, input: unknown): Promise<ScenarioExamActionResult<{ id: string }>> {
+export async function saveScenarioExamItemAction(itemId: unknown, input: unknown, vhfAnswerBase?: unknown): Promise<ScenarioExamActionResult<{ id: string }>> {
   try {
-    const data = await saveCandidateScenarioExamItem(itemId, input, false);
+    const data = await saveCandidateScenarioExamItem(itemId, input, false, vhfAnswerBase);
     return { ok: true, message: "Đã lưu bài làm.", data: { id: data.id } };
   } catch (error) {
     return { ok: false, message: errorMessage(error, "save_item") };
   }
 }
 
-export async function submitScenarioExamItemAction(itemId: unknown, input: unknown): Promise<ScenarioExamActionResult<{ id: string }>> {
+export async function submitScenarioExamItemAction(itemId: unknown, input: unknown, vhfAnswerBase?: unknown): Promise<ScenarioExamActionResult<{ id: string }>> {
   try {
-    const data = await saveCandidateScenarioExamItem(itemId, input, true);
+    const data = await saveCandidateScenarioExamItem(itemId, input, true, vhfAnswerBase);
     revalidatePath(`/admin/scenario-exams/${data.examId}`);
     revalidatePath("/student/scenario-exams/session");
     revalidatePath(`/student/scenario-exams/session/items/${data.id}`);

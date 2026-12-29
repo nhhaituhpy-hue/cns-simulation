@@ -4,7 +4,7 @@ import { isScenarioParametersModuleId, parseScenarioParameters, type ScenarioPar
 import { evaluateScenarioExamResult } from "@/lib/scenario-exams/evaluation";
 import { presentExamHardwareEvidence, selexReferenceCriterionIds } from "@/lib/scenario-exams/hardware-presentation";
 import { isRecord, sanitizeScenarioExamPayload } from "@/lib/scenario-exams/results";
-import type { ScenarioExamReviewSubject } from "@/lib/scenario-exams/types";
+import type { ScenarioExamReviewSubject, ScenarioExamTechnicalSummary } from "@/lib/scenario-exams/types";
 import type { RecordedAction } from "@/lib/types";
 import type { ManualCitation, ScenarioRubric } from "../scenario-blueprint/types";
 import { assessAttemptSteps, type AttemptStepAssessment } from "./step-assessment";
@@ -29,6 +29,8 @@ export interface AttemptFeedbackReport {
   nextSteps: string[];
   suggestedExaminerComment: string;
   references: AttemptFeedbackReference[];
+  score?: number;
+  checks?: ScenarioExamTechnicalSummary["checks"];
   stepAssessment?: AttemptStepAssessment;
   citations?: ManualCitation[];
   explanations?: AttemptFeedbackExplanation[];
@@ -61,6 +63,7 @@ export function analyzeAttemptEvidence(
   definitionValue: unknown,
   rawPayload: Record<string, unknown> | null,
   rubric?: ScenarioRubric | null,
+  frozenVhfSummary?: ScenarioExamTechnicalSummary,
 ): AttemptFeedbackReport {
   if (!isScenarioParametersModuleId(moduleId)) {
     throw new Error("INVALID_INPUT");
@@ -72,8 +75,9 @@ export function analyzeAttemptEvidence(
   const payload = rawPayload && isRecord(rawPayload)
     ? (sanitizeScenarioExamPayload(rawPayload) as Record<string, unknown>)
     : null;
-  const technical = evaluateScenarioExamResult(moduleId, definition, payload);
-  const stepAssessment = rubric ? assessAttemptSteps(moduleId, definition, payload, rubric) : undefined;
+  const technical = moduleId === "vhf" && frozenVhfSummary
+    ? frozenVhfSummary : evaluateScenarioExamResult(moduleId, definition, payload);
+  const stepAssessment = moduleId !== "vhf" && rubric ? assessAttemptSteps(moduleId, definition, payload, rubric) : undefined;
 
   const whatToAchieve: string[] = [];
   const correctActions: string[] = [];
@@ -252,6 +256,7 @@ export function analyzeAttemptEvidence(
     moduleId,
     scenarioId: definition.id,
     scenarioName: definition.name,
+    ...(moduleId === "vhf" ? { score: technical.score, checks: technical.checks } : {}),
     status: technical.status,
     solved: technical.solved,
     sourceMode: "deterministic-only",

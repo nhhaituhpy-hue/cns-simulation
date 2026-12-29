@@ -1,3 +1,4 @@
+import type { VhfBrief } from "@/modules/operations/vhf/scenario";
 import type { ScenarioParametersDefinition, ScenarioParametersModuleId } from "@/lib/scenario-parameters";
 
 export type ScenarioExamStatus = "draft" | "open" | "locked" | "closed" | "archived";
@@ -126,7 +127,8 @@ export interface CandidateScenarioExamItem {
   startedAt: string;
   deadlineAt: string;
   revision: number;
-  definition: ScenarioParametersDefinition;
+  definition: ScenarioParametersDefinition | VhfBrief;
+  vhfDraft?: CandidateScenarioExamResult;
 }
 
 export interface CandidateScenarioExamResult {
@@ -190,7 +192,9 @@ export interface ScenarioExamAnswer {
 export interface ScenarioExamTechnicalSummary {
   status: "SOLVED" | "IN_PROGRESS" | "UNVERIFIED";
   solved: boolean | null;
-  checks: Array<{ id: string; label: string; passed: boolean; detail: string }>;
+  checks: Array<{ id: string; label: string; labelEn?: string; passed: boolean; detail: string }>;
+  /** Training score; never replaces examinerScore. */
+  score?: number;
   blockers: string[];
   pmdtComplete?: boolean;
   hardwareComplete?: boolean;

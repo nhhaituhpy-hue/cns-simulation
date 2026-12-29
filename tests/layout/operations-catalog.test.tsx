@@ -54,6 +54,7 @@ describe("operations software availability", () => {
     ["DVOR 220", "/simulator/software/dvor-220"],
     ["DME 320", "/simulator/software/dme-320"],
     ["ADS-B", "/simulator/ads-b"],
+    ["VHF", "/simulator/software/vhf"],
   ])("opens the two distinct tools on the %s card", (name, route) => {
     push.mockClear();
     render(<SimulatorCatalog />);
@@ -63,7 +64,7 @@ describe("operations software availability", () => {
     expect(push).toHaveBeenCalledExactlyOnceWith(route);
   });
 
-  it.each(["VHF", "VSAT"])("does not offer unavailable tools on the %s card", (name) => {
+  it.each(["VSAT"])("does not offer unavailable tools on the %s card", (name) => {
     render(<SimulatorCatalog />);
     const card = cardForHeading(name);
     expect(card.getByText("Đang hoàn thiện")).toBeVisible();

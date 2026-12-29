@@ -24,6 +24,18 @@ export function sanitizeScenarioExamPayload(value: unknown): unknown {
     .map(([key, entry]) => [key, sanitizeScenarioExamPayload(entry)]));
 }
 
+/** Separate free-text exam answers from the exact replay envelope. The engine
+ * validates every command and recomputes its outcome before persistence. */
+export function vhfReplayPayload(payload: Record<string, unknown>) {
+  const { answer, ...evidence } = payload;
+  if (answer !== undefined && (!isRecord(answer) || Object.entries(answer).some(([key, text]) =>
+    !["suspectedFault", "reasoning", "remediation"].includes(key) || typeof text !== "string" || text.length > 4000))) return null;
+  if (Object.keys(evidence).some(key => !["scenarioId", "runId", "events", "now"].includes(key))
+    || !Array.isArray(evidence.events) || !Number.isSafeInteger(evidence.now)
+    || evidence.events.some(event => !isRecord(event) || !isRecord(event.command) || "pin" in event.command)) return null;
+  return evidence;
+}
+
 export function parseCandidateScenarioExamResult(value: unknown): CandidateScenarioExamResult | null {
   if (!isRecord(value) || value.version !== 1
     || typeof value.sessionItemId !== "string" || !value.sessionItemId
@@ -32,6 +44,8 @@ export function parseCandidateScenarioExamResult(value: unknown): CandidateScena
     || typeof value.revision !== "number" || !Number.isInteger(value.revision) || value.revision < 1
     || typeof value.capturedAt !== "string" || Number.isNaN(Date.parse(value.capturedAt))
     || !isRecord(value.payload) || !Object.keys(value.payload).length || !safeJson(value.payload)) return null;
+  if (value.moduleId === "vhf" && (value.payload.runId !== value.sessionItemId
+    || value.payload.scenarioId !== value.scenarioId || !vhfReplayPayload(value.payload))) return null;
   const serialized = JSON.stringify({ version: 1, sessionItemId: value.sessionItemId,
     moduleId: value.moduleId, scenarioId: value.scenarioId, revision: value.revision,
     capturedAt: value.capturedAt, payload: value.payload });

@@ -1,3 +1,4 @@
+import tr7750CatalogueImage from "../../../public/images/simulator-cataloge/TR7750.webp";
 import type { StaticImageData } from "next/image";
 import adsBCatalogueImage from "../../../public/images/simulator-cataloge/ads-b-catalogue.png";
 import dme1119aCatalogueImage from "../../../public/images/simulator-cataloge/DME1119A.png";
@@ -31,7 +32,7 @@ export const SIMULATOR_CATALOGUE_IMAGES: Record<
   "dvor-220": optimizedCatalogueImage(dvor220CatalogueImage),
   "dme-320": optimizedCatalogueImage(dme320CatalogueImage),
   "ads-b": optimizedCatalogueImage(adsBCatalogueImage),
-  vhf: optimizedCatalogueImage("/images/simulator-icons/vhf.png"),
+  vhf: optimizedCatalogueImage(tr7750CatalogueImage),
   vsat: optimizedCatalogueImage("/images/simulator-icons/vsat.png"),
 };
 

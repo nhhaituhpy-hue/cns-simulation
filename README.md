@@ -1,6 +1,13 @@
 # Hệ thống kiểm tra mô phỏng CNS (CNS Simulation Lab)
 
-Ứng dụng web phục vụ xây dựng kịch bản, thực hành chẩn đoán sự cố kỹ thuật và sát hạch/đánh giá kỹ thuật viên trên các nhóm thiết bị bảo đảm hoạt động bay (CNS): **VOR**, **DME** và **ADS-B**.
+Ứng dụng web phục vụ xây dựng kịch bản, thực hành chẩn đoán sự cố kỹ thuật và sát hạch/đánh giá kỹ thuật viên trên các nhóm thiết bị bảo đảm hoạt động bay (CNS): **VOR**, **DME**, **ADS-B** và **VHF**.
+
+## VHF Jotron TR7750 — TST
+
+- `/simulator/software/vhf` và `/simulator/software/vhf/block-diagram`: mặt trước, đấu nối, sơ đồ, RCMS/MDT và RRC/VCS dùng chung trạng thái trong một lượt. Đổi màn hình bằng các nút trong simulator để giữ lượt hiện tại. Giữ ON/OFF khoảng 2 giây; PTT hoạt động khi giữ. Mở **Điều kiện mô phỏng** để đặt lỗi trong chế độ tự do.
+- Dùng kênh mẫu CH 01–100, không kết nối hệ thống thật. Âm thanh mặc định tắt. Chỉ yêu cầu quyền micro khi nhấn **Bật micro**. Ghi tại máy là lựa chọn riêng, tối đa 30 giây, không tải âm thanh lên máy chủ. Khi không cấp quyền có thể dùng âm mẫu.
+- Kịch bản `/authoring/vhf` và Ôn tập `/review/vhf` dùng mã `vhf`. Cần migration `0021_vhf_scenario_parameters.sql` trước khi phân phối bài. Không sửa các migration đã áp dụng. Chạy `npx vitest run tests/vhf` và quy trình kiểm tra của dự án, luôn dùng CSDL thử nghiệm cô lập.
+- [Đối chiếu manual và giới hạn mô hình](docs/simulators/vhf-jotron-tr7750-fidelity-audit.md) · [Nguồn hình ảnh](docs/simulators/vhf-assets.md).
 
 ## Ngừng AI worker — Ôn tập và Kiểm tra
 
@@ -68,7 +75,7 @@
 - Header và footer dùng bảng màu tối của trang chủ trên mọi trang có khung chung. Phần nội dung vẫn theo giao diện của từng trang, không đổi màu màn hình mô phỏng, không thêm khung vào trang đăng nhập.
 
 - Các trang chọn thiết bị **Simulator**, **Kịch bản** và **Ôn tập** dùng chung nền lưới caro 5 rem với danh sách kịch bản. Lưới chỉ hiện ở khoảng trống quanh các thẻ thiết bị.
-- Thẻ thiết bị chuyển nhẹ từ xanh nhạt sang trắng. Ảnh và tên nằm bên trái, nút bên phải: hai nút xếp dọc trên Simulator, một nút căn giữa trên Kịch bản và Ôn tập. VHF, VSAT chỉ hiện trạng thái đang hoàn thiện.
+- Thẻ thiết bị chuyển nhẹ từ xanh nhạt sang trắng. Ảnh và tên nằm bên trái, nút bên phải: hai nút xếp dọc trên Simulator, một nút căn giữa trên Kịch bản và Ôn tập. VSAT chỉ hiện trạng thái đang hoàn thiện.
 
 ## Kịch bản — danh sách theo thiết bị
 
@@ -122,7 +129,7 @@
 
 ## Danh mục Simulator
 
-Mỗi model có một thẻ, dùng cùng tên thiết bị với menu điều hướng. Trên máy tính, cả sáu model đang hoạt động đều có hai lối vào trên cùng thẻ: **Phần mềm khai thác** và **Sơ đồ khối**. Danh mục và trang chủ dùng chung đường dẫn khai báo của từng thiết bị. Liên kết phần mềm DVOR 1150 cũ vẫn chuyển về PMDT và giữ tham số URL. **DVOR 1150A** là model riêng; VHF và VSAT vẫn đang hoàn thiện.
+Mỗi model có một thẻ, dùng cùng tên thiết bị với menu điều hướng. Trên máy tính, cả bảy model đang hoạt động đều có hai lối vào trên cùng thẻ: **Phần mềm khai thác** và **Sơ đồ khối**. Danh mục và trang chủ dùng chung đường dẫn khai báo của từng thiết bị. Liên kết phần mềm DVOR 1150 cũ vẫn chuyển về PMDT và giữ tham số URL. **DVOR 1150A** là model riêng; VSAT vẫn đang hoàn thiện.
 
 Trên desktop, nút **Phần mềm khai thác** hiện con trỏ bàn tay khi có thể bấm. Cả ba nút “Phần mềm khai thác”, “Mở kịch bản” và “Vào ôn tập” dùng chữ 16 px, nét thường (400).
 
@@ -279,7 +286,7 @@ Trên desktop, nút **Phần mềm khai thác** hiện con trỏ bàn tay khi c�
 
 ## Giao diện gọn
 
-- Áp dụng nguyên tắc **“Tránh các nhãn phụ và mô tả không cần thiết. Hãy để bố cục tự giải thích.”** ở trang chủ, catalog Simulator/Kịch bản/Ôn tập và trình tạo kịch bản. Bỏ nhãn `ready`, phân loại lặp, mô tả catalog và hướng dẫn hiển nhiên; dùng hành động **Mở simulator**, **Mở kịch bản**, **Vào ôn tập**. VHF/VSAT vẫn báo **Đang hoàn thiện**, không trở thành tính năng đã triển khai.
+- Áp dụng nguyên tắc **“Tránh các nhãn phụ và mô tả không cần thiết. Hãy để bố cục tự giải thích.”** ở trang chủ, catalog Simulator/Kịch bản/Ôn tập và trình tạo kịch bản. Bỏ nhãn `ready`, phân loại lặp, mô tả catalog và hướng dẫn hiển nhiên; dùng hành động **Mở simulator**, **Mở kịch bản**, **Vào ôn tập**. VSAT vẫn báo **Đang hoàn thiện**.
 - Giữ nhãn biểu mẫu, điều khiển/keyboard, cảnh báo/lỗi, quyền truy cập và ranh giới **chưa xuất bản**. Không thay engine, store, barem, snapshot, dữ liệu hay logic chấm thi.
 
 ## Màn hình Ôn tập ba cột

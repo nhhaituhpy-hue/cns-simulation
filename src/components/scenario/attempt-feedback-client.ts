@@ -59,7 +59,10 @@ export function usePracticeSubmission({ moduleId, scenarioId, getPayload, attemp
     flight.current = request;
     setState((value) => ({ ...value, pending: true, error: null }));
     try {
-      if (!frozen.current) frozen.current = { key: crypto.randomUUID(), body: JSON.stringify({ moduleId, scenarioId, payload: sanitizeScenarioExamPayload(getPayload()), ...(libraryMembershipId ? { libraryMembershipId } : {}) }) };
+      if (!frozen.current) {
+        const key = moduleId === "vhf" && typeof attemptKey === "string" ? attemptKey : crypto.randomUUID();
+        frozen.current = { key, body: JSON.stringify({ moduleId, scenarioId, payload: sanitizeScenarioExamPayload(getPayload()), ...(libraryMembershipId ? { libraryMembershipId } : {}) }) };
+      }
       const response = await fetch("/api/ai/practice-submissions", {
         method: "POST",
         headers: { "Content-Type": "application/json", "Idempotency-Key": frozen.current.key },

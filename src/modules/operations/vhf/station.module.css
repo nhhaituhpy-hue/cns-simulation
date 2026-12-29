@@ -1,0 +1,235 @@
+.station {
+  color: #e9eff7;
+  background: #111c29;
+  border: 1px solid #344455;
+  border-radius: 10px;
+  margin: clamp(4px, 1.2vw, 18px) auto;
+  width: min(100%, 1480px);
+  overflow-wrap: anywhere;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.45;
+  box-shadow: 0 14px 36px #0a112126;
+}
+.station > fieldset {
+  min-inline-size: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.station :focus-visible {
+  outline: 3px solid #319bea;
+  outline-offset: 2px;
+}
+.station button:enabled {
+  cursor: pointer;
+}
+.heading,
+.nav,
+.listen,
+.strip,
+.actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+.heading {
+  padding: 12px 16px;
+  gap: 6px 14px;
+  background: #0b1520;
+  border-radius: 9px 9px 0 0;
+}
+.heading h1 {
+  font-size: 18px;
+  letter-spacing: 0.03em;
+  font-weight: 650;
+  color: #fff;
+  margin: 0;
+}
+.brand {
+  font:
+    bold italic 16px/1 Arial,
+    sans-serif;
+  letter-spacing: -0.06em;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  padding: 4px 9px;
+  transform: skew(-9deg);
+  color: #fff;
+}
+.heading small {
+  color: #bfd1e2;
+  font-size: 12px;
+}
+.heading > button {
+  margin-left: auto;
+}
+.nav {
+  padding: 8px 12px;
+  border-block: 1px solid #425469;
+  background: #1e2f41;
+  gap: 4px;
+}
+.nav button,
+.listen button,
+.listen select,
+.heading button,
+.actions button,
+.trainer button,
+.trainer select,
+.trainer input {
+  min-height: 38px;
+  padding: 6px 12px;
+  border-radius: 5px;
+  border: 1px solid #526578;
+  color: #edf5fe;
+  background: #26394c;
+  font: inherit;
+  max-width: 100%;
+}
+.nav button {
+  background: transparent;
+  border-color: transparent;
+  font-weight: 550;
+}
+.nav button[aria-pressed="true"],
+.listen button[aria-pressed="true"],
+.trainer button[aria-pressed="true"] {
+  background: #e5f3ff;
+  color: #092745;
+  border-color: #96ccfb;
+}
+.nav button:hover,
+.listen button:hover,
+.heading button:hover,
+.actions button:hover,
+.trainer button:hover {
+  border-color: #a5d5ff;
+}
+.stage {
+  padding: clamp(6px, 1.2vw, 18px);
+  min-width: 0;
+}
+.strip {
+  gap: 6px 20px;
+  min-height: 38px;
+  color: #c8d7e6;
+  padding: 6px 16px;
+  font:
+    13px/1.5 ui-monospace,
+    monospace;
+  background: #0b1520;
+}
+.strip b {
+  color: #fff;
+}
+.strip [data-active="true"] {
+  color: #7ae4c3;
+}
+.strip [data-warn="true"],
+.error {
+  color: #ffbba9;
+}
+.error {
+  padding: 8px 16px;
+  background: #371d21;
+}
+.listen {
+  border-top: 1px solid #3a5064;
+  padding: 10px 14px;
+  font-size: 13px;
+}
+.listen label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.listen input {
+  max-width: 120px;
+  accent-color: #9ccffd;
+}
+.listen span {
+  color: #cad9e6;
+}
+.trainer {
+  padding: 8px 14px;
+  border-top: 1px solid #40566e;
+}
+.trainer summary {
+  padding: 7px 0;
+  cursor: pointer;
+  width: fit-content;
+  font-weight: 600;
+}
+.trainer > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  gap: 10px;
+  margin: 10px 0;
+}
+.trainer label {
+  display: grid;
+  align-content: end;
+  gap: 5px;
+}
+.trainer input,
+.trainer select {
+  width: 100%;
+  background: #fff;
+  color: #162d43;
+}
+.trainer button[aria-pressed="true"] {
+  color: #7f2616;
+  background: #ffe4dc;
+  border-color: #f79f8c;
+}
+@media (max-width: 620px) {
+  .heading,
+  .listen,
+  .nav,
+  .strip {
+    padding: 8px;
+  }
+  .heading {
+    gap: 6px;
+  }
+  .heading h1 {
+    font-size: 16px;
+  }
+  .nav {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .nav button,
+  .listen button,
+  .heading button,
+  .actions button {
+    padding: 6px;
+    min-height: 44px;
+  }
+  .nav button:last-child {
+    grid-column: span 2;
+  }
+  .strip {
+    gap: 3px 12px;
+    font-size: 12px;
+  }
+  .heading small {
+    order: 4;
+    width: 100%;
+  }
+  .listen label {
+    width: 100%;
+  }
+}
+
+@media (max-width: 620px) {
+  .strip {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 3px 8px;
+    font-size: 11px;
+  }
+}

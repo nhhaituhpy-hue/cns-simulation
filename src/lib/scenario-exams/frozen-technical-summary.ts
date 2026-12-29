@@ -16,9 +16,10 @@ export function readFrozenTechnicalSummary(value: unknown): ScenarioExamTechnica
     if (!isRecord(check)) return null;
     const { id, label, passed, detail } = check;
     if (typeof id !== "string" || typeof label !== "string" || typeof passed !== "boolean" || typeof detail !== "string") return null;
-    rows.push({ id, label, passed, detail });
+    rows.push({ id, label, passed, detail, ...(typeof check.labelEn === "string" ? { labelEn: check.labelEn } : {}) });
   }
   return { status, solved, checks: rows, blockers,
+    ...(typeof value.score === "number" && value.score >= 0 && value.score <= 100 ? { score: value.score } : {}),
     ...(typeof pmdtComplete === "boolean" ? { pmdtComplete } : {}),
     ...(typeof hardwareComplete === "boolean" ? { hardwareComplete } : {}) };
 }
@@ -29,7 +30,7 @@ export function readFrozenTechnicalSummary(value: unknown): ScenarioExamTechnica
 export async function freezeActivePmdtDrafts(client: PoolClient, sessionId: string) {
   const drafts = await client.query(`select id, module_id, scenario_id, library_revision_number, definition_snapshot_json, result_json
     from public.scenario_exam_session_items where session_id=$1 and status='in_progress'
-      and module_id in ('dme-1119a','dvor-220') and result_json is not null order by id for update`, [sessionId]);
+      and module_id in ('dme-1119a','dvor-220','vhf') and result_json is not null order by id for update`, [sessionId]);
   for (const row of drafts.rows) {
     const result = parseCandidateScenarioExamResult(row.result_json);
     if (!result || result.sessionItemId !== row.id || result.moduleId !== row.module_id

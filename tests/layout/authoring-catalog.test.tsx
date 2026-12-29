@@ -19,6 +19,7 @@ describe("AuthoringPage", () => {
       ["DVOR 220", "/authoring/dvor-220"],
       ["DME 320", "/authoring/dme-320"],
       ["ADS-B", "/authoring/ads-b"],
+      ["VHF", "/authoring/vhf"],
     ] as const;
 
     for (const [name, href] of availableModules) {
@@ -26,7 +27,7 @@ describe("AuthoringPage", () => {
       expect(card.getByRole("link", { name: "Mở kịch bản" })).toHaveAttribute("href", href);
     }
 
-    for (const name of ["VHF", "VSAT"]) {
+    for (const name of ["VSAT"]) {
       const card = cardForHeading(name);
       expect(card.getByText("Đang hoàn thiện")).toHaveAttribute("aria-disabled", "true");
     }

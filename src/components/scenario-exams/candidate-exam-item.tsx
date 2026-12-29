@@ -22,6 +22,7 @@ const Dvor1150a = dynamic(() => import("@/components/vor/pmdt-layout").then((mod
 const Dme1119a = dynamic(() => import("@/components/dme/pmdt-layout").then((module) => module.PmdtLayout), { loading, ssr: false });
 const Dvor220 = dynamic(() => import("@/modules/operations/dvor-220/dvor220-simulator").then((module) => module.Dvor220Simulator), { loading, ssr: false });
 const Dme320 = dynamic(() => import("@/modules/operations/dme-320/dme320-simulator").then((module) => module.Dme320Simulator), { loading, ssr: false });
+const Vhf = dynamic(() => import("./candidate-vhf-runtime").then((module) => module.CandidateVhfRuntime), { loading, ssr: false });
 const Adsb = dynamic(() => import("./candidate-adsb-runtime").then((module) => module.CandidateAdsbRuntime), { loading, ssr: false });
 
 function AssignedSimulator({ item }: { item: CandidateScenarioExamItem }) {
@@ -31,17 +32,25 @@ function AssignedSimulator({ item }: { item: CandidateScenarioExamItem }) {
     case "dme-1119a": return <Dme1119a mode="student" sessionUserId={item.sessionId} />;
     case "dvor-220": return <Dvor220 />;
     case "dme-320": return <Dme320 />;
+    case "vhf": return <Vhf item={item} />;
     case "ads-b": return <Adsb item={item} />;
   }
 }
 
 export function CandidateExamItem({ item }: { item: CandidateScenarioExamItem }) {
+  return <CandidateItemSession key={`${item.sessionId}:${item.id}:${item.revision}`} item={item} />;
+}
+
+function CandidateItemSession({ item }: { item: CandidateScenarioExamItem }) {
   const router = useRouter();
   const remaining = useScenarioExamRemainingTime(item.deadlineAt);
   const [pending, startTransition] = useTransition();
   const [submitted, setSubmitted] = useState(false);
   const [feedback, setFeedback] = useState<{ message: string; error: boolean } | null>(null);
-  const [answer, setAnswer] = useState(() => readCandidateAnswer(item.sessionId, item.id));
+  const serverAnswer = item.vhfDraft ? item.vhfDraft.payload.answer ?? {} : undefined;
+  const [answer, setAnswer] = useState(() => readCandidateAnswer(item.sessionId, item.id, serverAnswer));
+  // Keep the server baseline separate from live edits and shared browser storage.
+  const vhfAnswerBase = useRef(serverAnswer ?? {});
   const resultReader = useRef<ScenarioExamResultReader | null>(null);
   const inFlight = useRef<Promise<ScenarioExamActionResult<{ id: string }>> | null>(null);
   const active = remaining > 0 && !submitted;
@@ -60,11 +69,13 @@ export function CandidateExamItem({ item }: { item: CandidateScenarioExamItem })
     const result = buildCandidateScenarioExamResult(item, { ...payload, answer });
     // A blocked browser cache must not prevent saving evidence on the server.
     try { cacheCandidateScenarioExamResult(item.sessionId, result); } catch { /* Server ACK remains authoritative. */ }
-    const request = submit ? submitScenarioExamItemAction(item.id, result) : saveScenarioExamItemAction(item.id, result);
+    const action = submit ? submitScenarioExamItemAction : saveScenarioExamItemAction;
+    const request = item.moduleId === "vhf" ? action(item.id, result, vhfAnswerBase.current) : action(item.id, result);
     inFlight.current = request;
     try {
       const response = await request;
       if (!response.ok) throw new Error(response.message);
+      if (item.moduleId === "vhf") vhfAnswerBase.current = answer;
       setFeedback({ message: response.message, error: false });
       if (submit) setSubmitted(true);
       return response;
@@ -109,6 +120,9 @@ export function CandidateExamItem({ item }: { item: CandidateScenarioExamItem })
             <p className="mt-3 text-xs text-[var(--text-secondary)]">{item.examName} · {item.candidateName} · {item.candidateUnit}</p>
             <h1 className="mt-1 text-xl font-bold text-[var(--text-primary)]">{moduleLabel} · {item.scenarioName}</h1>
             {item.definition.description ? <p className="mt-2 max-w-4xl text-sm text-[var(--text-secondary)]">{item.definition.description}</p> : null}
+            {item.moduleId === "vhf" && "descriptionEn" in item.definition ? (
+              <p lang="en" className="mt-1 max-w-4xl text-sm text-[var(--text-secondary)]">{item.definition.descriptionEn}</p>
+            ) : null}
             {task ? <p className="mt-2 text-sm font-semibold text-[var(--text-primary)]">{task}</p> : null}
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -118,7 +132,7 @@ export function CandidateExamItem({ item }: { item: CandidateScenarioExamItem })
           </div>
         </header>
         {feedback ? <p role={feedback.error ? "alert" : "status"} className={`mt-3 text-sm ${feedback.error ? "text-[var(--color-danger)]" : "text-[var(--text-secondary)]"}`}>{feedback.message}</p> : null}
-        {active ? <div className="mt-3"><ScenarioExamLiveStatus item={item} reader={resultReader} /></div> : null}
+        {active && item.moduleId !== "vhf" ? <div className="mt-3"><ScenarioExamLiveStatus item={item} reader={resultReader} /></div> : null}
       </ExamPageFrame>
       {submitted ? <div className="mx-4 grid gap-3"><p role="status" className="text-sm text-[var(--color-success)]">Đã nộp môn thi. Bạn có thể quay lại phiên thi để nộp toàn bộ bài.</p><p className="text-sm text-[var(--text-secondary)]">Nhận xét chỉ được tải sau khi kết thúc toàn bộ phiên thi.</p></div> : remaining === 0 ? (
         <p role="alert" className="mx-4 rounded border border-[#fecaca] bg-[#fef2f2] px-4 py-3 text-sm text-[#991b1b]">Phiên thi đã hết thời gian. Hãy quay lại phiên thi để xem trạng thái các môn.</p>

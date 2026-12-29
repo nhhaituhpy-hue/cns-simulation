@@ -1,3 +1,4 @@
+import { VhfReview } from "@/modules/operations/vhf/Training";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getCurrentProfile } from "@/lib/auth/profile";
@@ -29,6 +30,7 @@ export default async function ReviewModulePage({ params }: ReviewModulePageProps
   if (!simulatorModule) notFound();
   const profile = await getCurrentProfile();
   if (!profile) notFound();
+  if (moduleId === "vhf") return <VhfReview />;
   return (
     <div className="cns-grid-canvas">
       <OperationsReviewDashboard moduleId={moduleId} />

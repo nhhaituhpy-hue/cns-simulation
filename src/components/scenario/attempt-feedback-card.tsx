@@ -33,7 +33,16 @@ export function AttemptFeedbackCard({
         ) : null}
       </div>
 
-      {report.stepAssessment ? <section aria-label="Đối chiếu quy trình" className="rounded-lg border border-[var(--border)] p-3.5">
+      {report.moduleId === "vhf" && report.score !== undefined && report.checks ? (
+        <section className="rounded-lg border border-[var(--border)] p-3.5">
+          <h4 className="font-bold">Điểm kỹ thuật / Technical score: {report.score}/100</h4>
+          <ol className="mt-2 grid gap-2">{report.checks.map(check => (
+            <li key={check.id} className="[overflow-wrap:anywhere]">
+              <strong>{check.passed ? "Đạt / Passed" : "Chưa đạt / Not met"}</strong> · {check.label} / {check.labelEn}
+            </li>
+          ))}</ol>
+        </section>
+      ) : report.stepAssessment ? <section aria-label="Đối chiếu quy trình" className="rounded-lg border border-[var(--border)] p-3.5">
         <h4 className="font-bold">{report.stepAssessment.correct}/{report.stepAssessment.totalRequiredSteps} bước đúng</h4>
         <p className="mt-1 text-xs text-[var(--text-secondary)]">Rubric v{report.stepAssessment.rubricVersion}. Kết quả quy trình tách biệt với trạng thái kỹ thuật SOLVED.</p>
         <ol className="mt-3 grid gap-3">

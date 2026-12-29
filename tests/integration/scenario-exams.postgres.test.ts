@@ -937,4 +937,100 @@ describe.skipIf(!testUrl)("Scenario Exam actions against real PostgreSQL", () =>
     await queryDatabase("update public.scenario_exam_sessions set status = 'submitted', submitted_at = now(), terminal_reason = 'submitted' where id = $1", [session.id]);
     expect(await getCandidateScenarioExamItem(itemId)).toBeNull();
   });
+
+  it("VHF: publishes independently, pins practice runs and freezes validated exam evidence through the real actions", async () => {
+    const { POST: save } = await import("@/app/api/scenario-parameters/route");
+    const { PATCH: publish } = await import("@/app/api/scenario-libraries/route");
+    const { GET: list } = await import("@/app/api/review-scenarios/route");
+    const { POST: submit } = await import("@/app/api/ai/practice-submissions/route");
+    const { GET: report } = await import("@/app/api/ai/attempt-feedback/route");
+    const { transition } = await import("@/modules/operations/vhf/engine");
+    const { samples, startScenario, makePayload, scenarioBrief } = await import("@/modules/operations/vhf/scenario");
+    const def = samples[2];
+    const origin = process.env.CNS_PUBLIC_ORIGIN || "http://localhost";
+    const request = (path: string, body: unknown, key = "", method = "POST") => new Request(`${origin}/api/${path}`, {
+      method, headers: { "Content-Type": "application/json", origin, "Idempotency-Key": key }, body: JSON.stringify(body),
+    });
+    const feedback = async (target: string) => (await report(new Request(`${origin}/api/ai/attempt-feedback?${target}`))).json();
+    const solved = (runId: string) => makePayload(transition(startScenario(def, runId), {
+      type: "set", key: "rssiThreshold", source: "front", value: 10,
+    }));
+    const source = { moduleId: "vhf", definition: def };
+    vi.mocked(getCurrentProfile).mockResolvedValue(student);
+    expect((await save(request("scenario-parameters", source))).status).toBe(403);
+    vi.mocked(getCurrentProfile).mockResolvedValue(admin);
+    const created = await save(request("scenario-parameters", source));
+    expect(created.status).toBe(200);
+    const { scenario } = await created.json();
+    expect(scenario.definition).toEqual(def);
+    const delta = (libraryKind: string, expectedRevision = 0, selected = true) => publish(request("scenario-libraries", {
+      moduleId: "vhf", libraryKind, expectedRevision, selected, scenarioIds: [scenario.id],
+    }, "", "PATCH"));
+    const poolSize = async () => (await listScenarioExamPoolCounts()).find(row => row.moduleId === "vhf")?.count;
+    expect((await delta("practice")).status).toBe(200);
+    expect((await delta("practice")).status).toBe(409);
+    expect(await poolSize()).toBe(0);
+    expect((await delta("exam")).status).toBe(200);
+    expect(await poolSize()).toBe(1);
+    const examId = await openExam();
+    const code = await issueCode(examId, ["vhf"]);
+    const expiryCode = await issueCode(examId, ["vhf"]);
+    vi.mocked(getCurrentProfile).mockResolvedValue(student);
+    const assigned = await (await list(new Request(`${origin}/api/review-scenarios?moduleId=vhf`))).json();
+    expect(assigned.assigned).toMatchObject([{ definition: def }]);
+    expect(assigned).not.toHaveProperty("available");
+    const runId = randomUUID();
+    const input = { moduleId: "vhf", scenarioId: def.id, libraryMembershipId: assigned.assigned[0].membershipId, payload: solved(runId) };
+    const post = (data: unknown) => submit(request("ai/practice-submissions", data, runId));
+    expect((await post({ ...input, libraryMembershipId: randomUUID() })).status).toBe(409);
+    expect((await post({ ...input, payload: { ...input.payload, score: 100 } })).status).toBe(400);
+    const accepted = await post(input);
+    expect(accepted.status).toBe(202);
+    const receipt = await accepted.json();
+    const target = `practiceSubmissionId=${receipt.submissionId}`;
+    expect(await feedback(target)).toMatchObject({ status: "completed", feedback: { status: "SOLVED", score: 100 } });
+    // A timed-out attempt must keep the last accepted draft, not the late solution.
+    expect((await redeemScenarioExamCodeAction(examId, expiryCode.code)).ok).toBe(true);
+    const expiredSession = await getCandidateScenarioExamSession();
+    const expiredStart = await startScenarioExamSubjectAction(expiredSession!.subjects[0].id);
+    const expired = (await getCandidateScenarioExamItem(expiredStart.data!.id))!;
+    const unfinished = buildCandidateScenarioExamResult(expired, makePayload(startScenario(def, expired.id)));
+    expect((await saveScenarioExamItemAction(expired.id, unfinished)).ok).toBe(true);
+    await queryDatabase("update public.scenario_exam_sessions set started_at=now()-interval '2 hours',deadline_at=now()-interval '1 hour' where id=$1", [expiredSession!.id]);
+    expect((await submitScenarioExamItemAction(expired.id, buildCandidateScenarioExamResult(expired, solved(expired.id)))).ok).toBe(false);
+    expect(await feedback(`examItemId=${expired.id}`)).toMatchObject({ status: "completed", feedback: { status: "IN_PROGRESS", score: 0 } });
+    expect((await redeemScenarioExamCodeAction(examId, code.code)).ok).toBe(true);
+    const session = await getCandidateScenarioExamSession();
+    const started = await startScenarioExamSubjectAction(session!.subjects[0].id);
+    expect(started.ok).toBe(true);
+    const item = (await getCandidateScenarioExamItem(started.data!.id))!;
+    expect(item.definition).toEqual(scenarioBrief(def));
+    const result = buildCandidateScenarioExamResult(item, { ...solved(item.id), answer: { reasoning: "RSSI" } });
+    expect((await saveScenarioExamItemAction(item.id, { ...result, payload: input.payload })).ok).toBe(false);
+    const forged = { ...result, payload: { ...result.payload, events: [{ ...solved(item.id).events[0], after: 42 }] } };
+    expect((await saveScenarioExamItemAction(item.id, forged)).ok).toBe(false);
+    expect((await saveScenarioExamItemAction(item.id, result)).ok).toBe(true);
+    const stale = buildCandidateScenarioExamResult(item, makePayload(startScenario(def, item.id)));
+    expect((await saveScenarioExamItemAction(item.id, stale)).ok).toBe(false);
+    expect((await getCandidateScenarioExamItem(item.id))?.vhfDraft).toEqual(result);
+    vi.mocked(getCurrentProfile).mockResolvedValue(admin);
+    expect((await delta("practice", 1, false)).status).toBe(200);
+    expect((await delta("exam", 1, false)).status).toBe(200);
+    expect((await save(request("scenario-parameters", { ...source, expectedRevision: scenario.revision,
+      definition: { ...samples[1], id: def.id } }))).status).toBe(200);
+    expect((await feedback(target)).code).toBe("NOT_FOUND");
+    vi.mocked(getCurrentProfile).mockResolvedValue(student);
+    expect(await (await post(input)).json()).toEqual(receipt);
+    expect((await post({ ...input, payload: { ...input.payload, events: [] } })).status).toBe(409);
+    expect((await feedback(target)).feedback.score).toBe(100);
+    expect((await submitScenarioExamItemAction(item.id, result)).ok).toBe(true);
+    expect((await submitScenarioExamItemAction(item.id, forged)).ok).toBe(true);
+    expect(await feedback(`examItemId=${item.id}`)).toEqual({ status: "withheld" });
+    expect((await submitScenarioExamSessionAction()).ok).toBe(true);
+    expect(await feedback(`examItemId=${item.id}`)).toMatchObject({ status: "completed", feedback: { status: "SOLVED", score: 100 } });
+    vi.mocked(getCurrentProfile).mockResolvedValue(admin);
+    expect((await getScenarioExamSubmissionReview(examId, code.id))?.subjects[0]).toMatchObject({
+      definition: def, examinerScore: null, result, technicalSummary: { status: "SOLVED", score: 100 },
+    });
+  });
 });

@@ -1,5 +1,6 @@
 import {
   isScenarioParametersModuleId,
+  SCENARIO_PARAMETERS_MODULES,
   type ScenarioParametersModuleId,
 } from "@/lib/scenario-parameters";
 import type { IssueScenarioExamCodeInput, ScenarioExamInput, ScenarioExamReviewInput } from "./types";
@@ -87,8 +88,8 @@ export function validateIssueScenarioExamCodeInput(
   const examId = uuid(input.examId, "Mã kỳ thi");
   const candidateName = text(input.candidateName, "Tên thí sinh", 2, 160);
   const candidateUnit = text(input.candidateUnit, "Đơn vị", 2, 200);
-  if (!Array.isArray(input.moduleIds) || input.moduleIds.length < 1 || input.moduleIds.length > 6) {
-    throw new ScenarioExamValidationError("Phải chọn từ 1 đến 6 môn thi.");
+  if (!Array.isArray(input.moduleIds) || input.moduleIds.length < 1 || input.moduleIds.length > SCENARIO_PARAMETERS_MODULES.length) {
+    throw new ScenarioExamValidationError(`Phải chọn từ 1 đến ${SCENARIO_PARAMETERS_MODULES.length} môn thi.`);
   }
   const moduleIds = input.moduleIds.map((value): ScenarioParametersModuleId => {
     if (typeof value !== "string" || !isScenarioParametersModuleId(value)) {

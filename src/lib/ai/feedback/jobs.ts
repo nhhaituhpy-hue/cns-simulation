@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
+import { replayScenario, parseVhfScenarioDefinition } from "@/modules/operations/vhf/scenario";
 import { isScenarioParametersModuleId, type ScenarioParametersModuleId } from "@/lib/scenario-parameters";
+import { readFrozenTechnicalSummary } from "@/lib/scenario-exams/frozen-technical-summary";
 import { isRecord, sanitizeScenarioExamPayload } from "@/lib/scenario-exams/results";
 import { assertSafeJson } from "../scenario-authoring/forms/helpers";
 import type { ScenarioRubric } from "../scenario-blueprint/types";
@@ -8,6 +10,8 @@ import { analyzeAttemptEvidence, analyzeLegacyPmdtEvidence, type AttemptFeedback
 
 interface FrozenEvidence {
   module_id: string;
+  result_summary_json?: unknown;
+  run_id?: string;
   definition_json: unknown;
   assessment_rubric_json: ScenarioRubric | null;
   payload_json: Record<string, unknown> | null;
@@ -22,13 +26,13 @@ export async function readAttemptFeedback(pool: Pool, actorId: string, target: F
     let column: "practice_submission_id" | "exam_item_id" | "legacy_attempt_item_id";
     let snapshot: FrozenEvidence;
     if ("practiceSubmissionId" in target) {
-      const submission = (await client.query(`select actor_id,module_id,definition_json,assessment_rubric_json,payload_json
+      const submission = (await client.query(`select actor_id,module_id,definition_json,assessment_rubric_json,payload_json,idempotency_key run_id
         from public.practice_submissions where id=$1 for share`, [target.practiceSubmissionId])).rows[0];
       if (!submission || submission.actor_id !== actor.id) throw new FeedbackError("NOT_FOUND");
       snapshot = submission;
       column = "practice_submission_id";
     } else if ("examItemId" in target) {
-      const row = (await client.query(`select i.module_id,i.definition_snapshot_json definition_json,
+      const row = (await client.query(`select i.module_id,i.definition_snapshot_json definition_json,i.result_summary_json,i.id run_id,
         i.assessment_rubric_snapshot_json assessment_rubric_json,i.result_json->'payload' payload_json,
         i.status item_status,s.status session_status,c.status code_status,s.candidate_user_id,c.redeem_user_id,c.revoked_at,
         u.role owner_role,u.is_active,u.must_change_password
@@ -69,6 +73,12 @@ export async function readAttemptFeedback(pool: Pool, actorId: string, target: F
         return { status: "completed", feedback: analyzeLegacyPmdtEvidence(module_id, definition_json, payload_json) };
       }
       if (!isScenarioParametersModuleId(module_id)) return { status: "failed" };
+      if (module_id === "vhf" && payload_json && (!snapshot.run_id || payload_json.runId !== snapshot.run_id)) return { status: "failed" };
+      if (module_id === "vhf" && column === "exam_item_id" && payload_json) {
+        const frozen = readFrozenTechnicalSummary(snapshot.result_summary_json);
+        if (!frozen) return { status: "failed" };
+        return { status: "completed", feedback: analyzeAttemptEvidence(module_id, definition_json, payload_json, null, frozen) };
+      }
       return { status: "completed", feedback: analyzeAttemptEvidence(module_id, definition_json, payload_json, assessment_rubric_json) };
     } catch {
       // Missing or incompatible snapshots must not fall back to a live source.
@@ -102,6 +112,8 @@ export async function createPracticeSubmission(pool: Pool, actorId: string, idem
   if (!isFeedbackId(actorId) || !/^[A-Za-z0-9._:-]{1,128}$/.test(idempotencyKey) || !isScenarioParametersModuleId(input.moduleId)
     || !input.scenarioId || input.scenarioId.length > 200 || (input.payload !== null && !isRecord(input.payload))
     || (input.libraryMembershipId !== undefined && (typeof input.libraryMembershipId !== "string" || !isFeedbackId(input.libraryMembershipId)))) throw new FeedbackError("INVALID_INPUT");
+  if (input.moduleId === "vhf" && (!input.libraryMembershipId || !isFeedbackId(idempotencyKey)
+    || input.payload?.runId !== idempotencyKey || input.payload.scenarioId !== input.scenarioId)) throw new FeedbackError("INVALID_INPUT");
   try { assertSafeJson(input); } catch { throw new FeedbackError("INVALID_INPUT"); }
   const payload = sanitizeScenarioExamPayload(input.payload);
   const serialized = JSON.stringify(canonical({ ...input, payload }));
@@ -124,6 +136,14 @@ export async function createPracticeSubmission(pool: Pool, actorId: string, idem
       order by published_at desc,id limit 1 for share`, [input.moduleId, input.scenarioId])).rows[0];
     if (!membership) throw new FeedbackError("NOT_FOUND");
     if (input.libraryMembershipId && membership.id !== input.libraryMembershipId) throw new FeedbackError("PUBLICATION_CHANGED");
+    // Validate new VHF runs against the locked publication, never the source.
+    // A retry of a committed submission has already returned above.
+    if (input.moduleId === "vhf") {
+      const definition = parseVhfScenarioDefinition(membership.definition_json);
+      if (!definition || definition.id !== membership.scenario_id || !replayScenario(definition, payload, idempotencyKey)) {
+        throw new FeedbackError("INVALID_INPUT");
+      }
+    }
     const submission = (await client.query(`insert into public.practice_submissions(actor_id,module_id,scenario_id,library_membership_id,library_revision_number,definition_json,assessment_rubric_json,payload_json,input_hash,idempotency_key)
       values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) returning id`, [actorId, input.moduleId, membership.scenario_id, membership.id, membership.revision_number, membership.definition_json, membership.assessment_rubric_json, payload, hash, idempotencyKey])).rows[0];
     return { submissionId: submission.id as string };

@@ -1,4 +1,4 @@
-import { parseCandidateScenarioExamResult, sanitizeScenarioExamPayload } from "./results";
+import { isRecord, parseCandidateScenarioExamResult, sanitizeScenarioExamPayload } from "./results";
 import type { CandidateScenarioExamItem, CandidateScenarioExamResult, CandidateScenarioExamSession, CandidateSessionSubject, ScenarioExamAnswer } from "./types";
 
 export function candidateResultStorageKey(sessionId: string, itemId: string): string {
@@ -6,14 +6,17 @@ export function candidateResultStorageKey(sessionId: string, itemId: string): st
 }
 
 function answerKey(sessionId: string, itemId: string) { return `cns-scenario-exam:answer:v1:${encodeURIComponent(sessionId)}:${encodeURIComponent(itemId)}`; }
-export function readCandidateAnswer(sessionId: string, itemId: string): ScenarioExamAnswer {
+export function readCandidateAnswer(sessionId: string, itemId: string, serverAnswer?: unknown): ScenarioExamAnswer {
   const empty = { suspectedFault: "", reasoning: "", remediation: "" };
+  const fallback = (key: string) => isRecord(serverAnswer) && typeof serverAnswer[key] === "string" ? serverAnswer[key].slice(0, 4000) : "";
+  const saved = { suspectedFault: fallback("suspectedFault"), reasoning: fallback("reasoning"), remediation: fallback("remediation") };
+  if (isRecord(serverAnswer)) return saved;
   try {
     const stored = window.localStorage.getItem(answerKey(sessionId, itemId));
     const rawResult = window.localStorage.getItem(candidateResultStorageKey(sessionId, itemId));
     const value = stored ? JSON.parse(stored) : rawResult ? JSON.parse(rawResult)?.payload?.answer : null;
     return Object.fromEntries(Object.keys(empty).map((key) => [key, value && typeof value[key] === "string" ? value[key].slice(0, 4000) : ""])) as unknown as ScenarioExamAnswer;
-  } catch { return empty; }
+  } catch { return saved; }
 }
 export function cacheCandidateAnswer(sessionId: string, itemId: string, answer: ScenarioExamAnswer) {
   window.localStorage.setItem(answerKey(sessionId, itemId), JSON.stringify(answer));
@@ -35,6 +38,9 @@ export function cacheCandidateScenarioExamResult(sessionId: string, result: Cand
 
 /** Recover the existing Selex evidence cache so already-completed work can be submitted. */
 export function readCandidateScenarioExamResult(session: CandidateScenarioExamSession, subject: CandidateSessionSubject): CandidateScenarioExamResult | null {
+  // Session submission has no per-tab edit baseline. Use the acknowledged
+  // VHF result rather than splicing another tab's text into its journal.
+  if (subject.moduleId === "vhf" && subject.hasSavedResult) return null;
   const result = readStoredResult(session, subject);
   if (!result || !subject.sessionItemId) return result;
   try {

@@ -1,3 +1,4 @@
+import { VhfAuthoring } from "@/modules/operations/vhf/Training";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ScenarioManagementWorkspace } from "@/components/scenario/scenario-management-workspace";
@@ -35,5 +36,6 @@ export default async function AuthoringModulePage({
   const { moduleId } = await params;
   if (!isScenarioParametersModuleId(moduleId)) notFound();
 
+  if (moduleId === "vhf") return <VhfAuthoring />;
   return <ScenarioManagementWorkspace moduleId={moduleId} />;
 }

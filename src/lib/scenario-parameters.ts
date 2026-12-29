@@ -21,7 +21,9 @@ import type { Dvor220ScenarioDefinition } from "@/modules/operations/dvor-220/do
 import { parseDme320ScenarioDefinition } from "@/modules/operations/dme-320/domain/scenario";
 import type { Dme320ScenarioDefinition } from "@/modules/operations/dme-320/domain/types";
 
-/** Simulator modules whose PMDT exposes the versioned Scenario Parameters file. */
+import { parseVhfScenarioDefinition, type VhfScenarioDefinition } from "@/modules/operations/vhf/scenario";
+
+/** Simulator modules with a versioned Scenario Parameters adapter. */
 export const SCENARIO_PARAMETERS_MODULES = [
   {
     moduleId: "dvor-1150",
@@ -59,6 +61,12 @@ export const SCENARIO_PARAMETERS_MODULES = [
     category: "QCMS / Terminal",
     schemaVersion: 1,
   },
+  {
+    moduleId: "vhf",
+    label: "VHF Jotron TR7750",
+    category: "VHF / RCMS",
+    schemaVersion: 1,
+  },
 ] as const;
 
 export type ScenarioParametersModuleId =
@@ -70,7 +78,8 @@ export type ScenarioParametersDefinition =
   | Dme1119aScenarioDefinition
   | Dvor220ScenarioDefinition
   | Dme320ScenarioDefinition
-  | AdsbScenarioDefinition;
+  | AdsbScenarioDefinition
+  | VhfScenarioDefinition;
 
 export type ScenarioParametersDefinitionFor<
   TModuleId extends ScenarioParametersModuleId,
@@ -84,7 +93,9 @@ export type ScenarioParametersDefinitionFor<
         ? Dvor220ScenarioDefinition
         : TModuleId extends "dme-320"
           ? Dme320ScenarioDefinition
-          : AdsbScenarioDefinition;
+          : TModuleId extends "ads-b"
+            ? AdsbScenarioDefinition
+            : TModuleId extends "vhf" ? VhfScenarioDefinition : never;
 
 type ScenarioParametersParser<TDefinition extends ScenarioParametersDefinition> =
   (value: unknown) => TDefinition | null;
@@ -123,6 +134,7 @@ const adapters: {
     moduleId: "dme-320",
     parse: parseDme320ScenarioDefinition,
   },
+  vhf: { moduleId: "vhf", parse: parseVhfScenarioDefinition },
   "ads-b": {
     moduleId: "ads-b",
     parse: parseAdsbScenarioDefinition,

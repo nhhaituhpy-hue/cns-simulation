@@ -7,5 +7,6 @@ import { adsbParameterAdapter } from "./parameter-adsb";
 export function parameterAdapterFor(moduleId: ScenarioParametersModuleId): ScenarioParameterAdapter {
   if (moduleId === "ads-b") return adsbParameterAdapter;
   if (moduleId === "dvor-220" || moduleId === "dme-320") return mopiensParameterAdapter;
-  return selexParameterAdapter;
+  if (moduleId === "dvor-1150" || moduleId === "dvor-1150a" || moduleId === "dme-1119a") return selexParameterAdapter;
+  throw new Error("Unsupported parameter adapter.");
 }

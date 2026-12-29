@@ -44,5 +44,5 @@ it("keeps one pressed selector and stable valid detail relationships after keybo
   expectSelection("Chọn mô phỏng DVOR 1150");
   fireEvent.wheel(container.querySelector(".cns-showcase__orbit")!, { deltaY: 50 });
   expectSelection("Chọn mô phỏng DVOR 1150A");
-  expect(within(group).getAllByRole("link", { name: /^Mở simulator / })).toHaveLength(6);
+  expect(within(group).getAllByRole("link", { name: /^Mở simulator / })).toHaveLength(7);
 });

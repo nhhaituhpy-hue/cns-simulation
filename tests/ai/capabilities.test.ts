@@ -5,8 +5,10 @@ import * as validationModule from "@/lib/ai/scenario-generation/validation";
 import { buildScenarioPrompt } from "@/lib/ai/scenario-generation/prompt";
 import { SCENARIO_PARAMETERS_MODULES, parseScenarioParameters } from "@/lib/scenario-parameters";
 
+const legacyModules = SCENARIO_PARAMETERS_MODULES.filter(({ moduleId }) => moduleId !== "vhf");
+
 describe("native AI capability boundary", () => {
-  it.each(SCENARIO_PARAMETERS_MODULES)("materializes a native supported fault for $moduleId", ({ moduleId }) => {
+  it.each(legacyModules)("materializes a native supported fault for $moduleId", ({ moduleId }) => {
     expect(capabilitiesModule?.getScenarioCapabilities).toBeTypeOf("function");
     expect(validationModule?.validateSelection).toBeTypeOf("function");
     const { getScenarioCapabilities, createTemplateDefinition } = capabilitiesModule!;
@@ -61,7 +63,7 @@ describe("untrusted selection validation", () => {
 });
 
 it("every advertised native fault passes schema and detached semantic preview", () => {
-  for (const { moduleId } of SCENARIO_PARAMETERS_MODULES) {
+  for (const { moduleId } of legacyModules) {
     for (const template of capabilitiesModule!.getScenarioCapabilities(moduleId)) {
       const input = { moduleId, name: template.label, description: template.description, difficulty: "intermediate" as const };
       const result = validationModule!.validateSelection(input, [], { status: "supported", moduleId, templateId: template.templateId, explanation: "The native built-in fault behavior exactly matches this request.", citations: [{ documentId: "request", segmentLabel: "request", quote: input.description }] });

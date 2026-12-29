@@ -1,12 +1,12 @@
 "use client";
 
 import { createContext, useContext, useEffect, type ReactNode } from "react";
-import type { ScenarioParametersDefinition, ScenarioParametersModuleId } from "@/lib/scenario-parameters";
-import type { ScenarioExamAnswer } from "@/lib/scenario-exams/types";
+import type { ScenarioParametersModuleId } from "@/lib/scenario-parameters";
+import type { CandidateScenarioExamItem, ScenarioExamAnswer } from "@/lib/scenario-exams/types";
 
 interface ScenarioExamSnapshot {
   moduleId: ScenarioParametersModuleId;
-  definition: ScenarioParametersDefinition;
+  definition: CandidateScenarioExamItem["definition"];
   sessionKey: string;
   revisionKey: string;
 }

@@ -1,0 +1,266 @@
+.workspace {
+  width: min(100%, 78rem);
+  margin: auto;
+  padding: clamp(0.75rem, 3vw, 2.25rem);
+  color: #16334b;
+  overflow-wrap: anywhere;
+  min-height: 60vh;
+}
+.heading,
+.line,
+.tools {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.heading {
+  justify-content: space-between;
+  margin-bottom: 1.3rem;
+}
+.heading h1 {
+  font-size: clamp(1.15rem, 3vw, 1.65rem);
+  font-weight: 750;
+  letter-spacing: -0.025em;
+  line-height: 1.3;
+}
+.heading small,
+.sheet small {
+  display: block;
+  font-size: 0.82rem;
+  color: #455f77;
+  line-height: 1.55;
+}
+.sheet {
+  background: var(--cns-list-paper, #fff);
+  border: 1px solid #c6d6e5;
+  border-radius: 0.8rem;
+  margin-block: 1rem;
+  min-width: 0;
+  max-width: 100%;
+  overflow: auto;
+  box-shadow: 0 3px 12px #1546670a;
+}
+.body {
+  padding: clamp(0.85rem, 2vw, 1.5rem);
+  display: grid;
+  gap: 1.05rem;
+  grid-template-columns: minmax(0, 1fr);
+  min-inline-size: 0;
+}
+.body h2,
+.body h3 {
+  font-weight: 700;
+  font-size: 1.15rem;
+}
+.body label,
+.table label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  min-width: 0;
+}
+.body label:has(input[type="checkbox"]),
+.table label {
+  flex-direction: row;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+}
+.line {
+  align-items: end;
+}
+.line > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.line > label:not(:has(input[type="checkbox"])),
+.line > div {
+  flex: 1 1 14rem;
+}
+.grid {
+  display: grid;
+  gap: 0.65rem 1.25rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+}
+.body fieldset {
+  padding: 1rem;
+  border-radius: 0.6rem;
+  border: 1px solid #c6d6e5;
+  min-width: 0;
+}
+.body legend {
+  padding: 0 0.5rem;
+  font-weight: 700;
+}
+.body fieldset .line {
+  margin-block: 0.5rem;
+}
+.workspace :is(.heading, .line, .body, .table, .error) button,
+.body :is(input:not([type="checkbox"]), select, textarea) {
+  padding: 0.55rem 0.85rem;
+  border: 1px solid #9db2c6;
+  border-radius: 0.45rem;
+  background: #fff;
+  color: #143956;
+  font: inherit;
+  min-height: 44px;
+  max-width: 100%;
+  min-width: 0;
+}
+.workspace .body textarea {
+  min-height: 7rem;
+  field-sizing: content;
+  max-height: 22rem;
+  resize: vertical;
+}
+.body [aria-invalid="true"] {
+  outline: 2px solid #b42318;
+}
+.body input[type="checkbox"],
+.table input[type="checkbox"] {
+  width: 1.15rem;
+  height: 1.15rem;
+  accent-color: #075b9c;
+  flex: none;
+}
+.workspace :is(.heading, .line, .body, .table, .error) button {
+  cursor: pointer;
+  font-weight: 650;
+  font-size: 0.92rem;
+}
+.workspace :is(.heading, .line, .body, .table, .error) button:hover:not(:disabled) {
+  background: #eaf4ff;
+  border-color: #2174ac;
+  color: #044276;
+}
+.workspace :is(.heading, .line, .body, .table, .error) button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.workspace :is(.heading, .line, .body, .table, .error) :focus-visible {
+  outline: 3px solid #0876bf;
+  outline-offset: 2px;
+}
+.workspace .line button.primary,
+.workspace .body button[aria-pressed="true"] {
+  color: #fff;
+  background: #075b9c;
+  border-color: #075b9c;
+}
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+.table th {
+  font-weight: 700;
+  font-size: 0.87rem;
+  color: #284969;
+  background: #e7f0f8;
+  white-space: nowrap;
+}
+.table :is(th, td) {
+  padding: 0.6rem 1rem;
+  border-bottom: 1px solid #dce6ef;
+}
+.table :is(th, td):not(:first-child) {
+  width: 1%;
+  text-align: center;
+}
+.table td:first-child {
+  min-width: 12rem;
+}
+.table tbody tr:nth-child(even) {
+  background: var(--cns-list-alt, #f2f7fc);
+}
+.table tbody tr:hover {
+  background: var(--cns-list-hover, #eaf2fb);
+}
+.table label,
+.tools {
+  justify-content: center;
+}
+.tools {
+  flex-wrap: nowrap;
+  gap: 0.35rem;
+}
+.tools svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  width: 1.15rem;
+  height: 1.15rem;
+}
+.workspace .table button.title {
+  background: none;
+  border: none;
+  padding: 0.3rem 0;
+  text-align: left;
+  color: #075b9c;
+  text-decoration: underline;
+  text-underline-offset: 0.2rem;
+}
+.list {
+  list-style: decimal;
+  margin-left: 1.5rem;
+}
+.list li {
+  padding: 0.4rem 0.25rem;
+}
+.list .line {
+  align-items: center;
+}
+.steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  background: #f1f6fa;
+  color: #4a627a;
+  font-size: 0.92rem;
+  font-weight: 650;
+}
+.steps li {
+  padding: 0.95rem 1rem;
+  border-bottom: 3px solid #dbe6ee;
+}
+.steps li[aria-current="step"] {
+  background: #deefff;
+  color: #064979;
+  border-color: #0872b9;
+}
+.error,
+.guide {
+  background: #eaf5ff;
+  border-left: 4px solid #0872b9;
+  padding: 0.95rem;
+  color: #06395b;
+}
+.error {
+  background: #fff5f3;
+  border-color: #ae2415;
+  color: #8f231b;
+}
+@media (max-width: 42rem) {
+  .steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .steps li {
+    padding: 0.7rem 0.55rem;
+  }
+  .heading > div {
+    flex: 1 1 10rem;
+  }
+  .body fieldset {
+    padding: 0.65rem;
+  }
+  .table :is(th, td) {
+    padding: 0.5rem;
+  }
+  .body input,
+  .body select,
+  .body textarea {
+    font-size: 1rem;
+  }
+}

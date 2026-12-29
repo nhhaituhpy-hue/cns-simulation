@@ -1,5 +1,6 @@
 import "server-only";
 
+import { scenarioBrief } from "@/modules/operations/vhf/scenario";
 import { getCurrentProfile } from "@/lib/auth/profile";
 import { queryDatabase, withDatabaseTransaction } from "@/lib/db";
 import { finalizeExpiredScenarioExamSession, lockOwnedScenarioExamSession } from "./expiration";
@@ -205,7 +206,7 @@ export async function getScenarioExamSubmissionReview(examIdValue: string, codeI
     const parsed = parseCandidateScenarioExamResult(row.result_json);
     const result = parsed && parsed.sessionItemId === row.item_id && parsed.moduleId === moduleId
       && parsed.scenarioId === row.scenario_id && parsed.revision === number(row.library_revision_number) ? parsed : null;
-    const frozen = result && (moduleId === "dme-1119a" || moduleId === "dvor-220")
+    const frozen = result && (moduleId === "dme-1119a" || moduleId === "dvor-220" || moduleId === "vhf")
       && row.submitted_at && (row.status === "submitted" || row.status === "timed_out")
       ? readFrozenTechnicalSummary(row.result_summary_json) : null;
     return { subjectId: string(row.subject_id), moduleId, status: string(row.status) as ScenarioExamReviewSubject["status"],
@@ -342,7 +343,7 @@ export async function getCandidateScenarioExamItem(itemIdValue: string): Promise
   const result = await queryDatabase(
     `select item.id, item.session_id, item.code_subject_id, item.module_id,
             item.scenario_id, item.scenario_name, item.library_revision_number,
-            item.definition_snapshot_json, item.started_at, s.deadline_at,
+            item.definition_snapshot_json, item.result_json, item.started_at, s.deadline_at,
             e.name as exam_name, c.candidate_name, c.candidate_unit
        from public.scenario_exam_session_items item
        join public.scenario_exam_sessions s on s.id = item.session_id
@@ -360,8 +361,12 @@ export async function getCandidateScenarioExamItem(itemIdValue: string): Promise
   if (!row) return null;
   const moduleId = string(row.module_id);
   if (!isScenarioParametersModuleId(moduleId)) return null;
-  const definition = parseScenarioParameters(moduleId, row.definition_snapshot_json);
+  const vhf = moduleId === "vhf" ? parseScenarioParameters("vhf", row.definition_snapshot_json) : null;
+  const definition = moduleId === "vhf" ? (vhf && scenarioBrief(vhf)) : parseScenarioParameters(moduleId, row.definition_snapshot_json);
   if (!definition || definition.id !== string(row.scenario_id)) return null;
+  const vhfDraft = vhf && row.result_json != null ? parseCandidateScenarioExamResult(row.result_json) : null;
+  if (vhf && row.result_json != null && (!vhfDraft || vhfDraft.moduleId !== moduleId || vhfDraft.sessionItemId !== itemId
+    || vhfDraft.scenarioId !== definition.id || vhfDraft.revision !== number(row.library_revision_number))) return null;
   return {
     id: string(row.id),
     sessionId: string(row.session_id),
@@ -375,5 +380,6 @@ export async function getCandidateScenarioExamItem(itemIdValue: string): Promise
     deadlineAt: string(row.deadline_at),
     revision: number(row.library_revision_number),
     definition,
+    ...(vhfDraft ? { vhfDraft } : {}),
   };
 }
