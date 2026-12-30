@@ -10,10 +10,13 @@ function StatusMark({ active, color = "green" }: { active: boolean; color?: "gre
 export function MonitorStatus({ monitorNumber }: { monitorNumber: 1 | 2 }) {
   const data = useVorPmdtStore((state) => state.data);
   const derived = useVorPmdtStore((state) => state.derived);
-  const monitor = derived.monitors[monitorNumber === 1 ? "mon1" : "mon2"];
-  const preAlarm = Object.values(monitor.parameters).some((parameter) => parameter.status === "warning");
-  const primaryAlarm = !derived.voting.primaryHealthy;
-  const secondaryAlarm = !derived.voting.secondaryHealthy;
+  const id = monitorNumber === 1 ? "mon1" : "mon2";
+  const monitor = derived.monitors[id];
+  // Fig. 3-38 describes the selected CCA, never the other monitor's health.
+  const { primaryAlarm, secondaryAlarm } = monitor;
+  const flag = (name: string) => data.monitorAgenAlerts.some(row => row.label === name && row[id]);
+  const preAlarm = flag("Pre-Alarm");
+  const rfLoss = monitor.enabled && monitor.parameters.rfLevel.value === "LOW";
 
   return (
     <section className="pmdt-monitor-status" aria-label={`Monitor ${monitorNumber} status`}>
@@ -23,9 +26,9 @@ export function MonitorStatus({ monitorNumber }: { monitorNumber: 1 | 2 }) {
           <fieldset>
             <legend>Alarm / Alerts</legend>
             <div className="pmdt-monitor-status-row"><StatusMark active={primaryAlarm} color="red" /><span>Primary Alarm</span></div>
-            <div className="pmdt-monitor-status-row"><StatusMark active={secondaryAlarm} color="red" /><span>Secondary Alarm</span></div>
+            <div className="pmdt-monitor-status-row"><StatusMark active={secondaryAlarm} color="yellow" /><span>Secondary Alarm</span></div>
             <div className="pmdt-monitor-status-row"><StatusMark active={preAlarm} color="yellow" /><span>Pre-Alarm</span></div>
-            <div className="pmdt-monitor-status-row"><StatusMark active={false} /><span>Maintenance Alert</span></div>
+            <div className="pmdt-monitor-status-row"><StatusMark active={flag("Maintenance Alert")} color="yellow" /><span>Maintenance Alert</span></div>
           </fieldset>
           <fieldset>
             <legend>Status</legend>
@@ -45,10 +48,10 @@ export function MonitorStatus({ monitorNumber }: { monitorNumber: 1 | 2 }) {
             "IF DSP Boot Fault",
             "IF DSP Heartbeat Fault",
             "Commutator Sync Fault",
-            `Antenna #${monitorNumber} Az Fault - RF Level`,
-            `Antenna #${monitorNumber} Az Fault - Mod %`,
+            "Antenna #1 Az Fault - RF Level",
+            "Antenna #1 Az Fault - Mod %",
           ].map((label) => (
-            <div key={label} className="pmdt-monitor-status-row pmdt-monitor-status-row--maintenance"><span>{label}</span><StatusMark active={false} /></div>
+            <div key={label} className="pmdt-monitor-status-row pmdt-monitor-status-row--maintenance"><span>{label}</span><StatusMark active={rfLoss && label === "Antenna #1 Az Fault - RF Level"} color="yellow" /></div>
           ))}
         </fieldset>
       </div>

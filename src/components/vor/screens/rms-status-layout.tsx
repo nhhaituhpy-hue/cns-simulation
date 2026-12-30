@@ -121,7 +121,7 @@ function MonitorTransmitterStatus() {
                         fieldId={`rmsMonitorTransmitterStatus.monitors.${index}.${column.key}`}
                         label={`${row.name} ${column.label}`}
                         value={row[column.key]}
-                        activeColor={column.key === "secondaryAlarm" ? "yellow" : "red"}
+                        activeColor={column.key === "secondaryAlarm" || column.key === "bypass" ? "yellow" : "red"}
                       />
                     </td>
                   ))}

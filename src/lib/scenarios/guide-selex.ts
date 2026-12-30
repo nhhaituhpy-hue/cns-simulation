@@ -5,7 +5,7 @@ import { getDmeParameterValue } from "@/lib/dme1119a/config";
 import { dme1119aConfigurationTargetFields, dme1119aScenarioAllowedFieldIds, dmeAcceptedActionControlIds, evaluateDme1119aScenario } from "@/lib/dme1119a/scenario";
 import { defaultDvor1150aConfig } from "@/lib/dvor1150a/defaults";
 import { getDvorConfigValue } from "@/lib/dvor1150a/config-utils";
-import { dvor1150aConfigurationTargetFields, dvor1150aConfigurationViewId, dvor1150aScenarioAllowedFieldIds, evaluateDvor1150aScenario } from "@/lib/dvor1150a/scenario";
+import { csbRepairBlock, dvor1150aConfigurationTargetFields, dvor1150aConfigurationViewId, dvor1150aScenarioAllowedFieldIds, evaluateDvor1150aScenario } from "@/lib/dvor1150a/scenario";
 import { DVOR_1150_BLOCKS } from "@/modules/devices/dvor-1150/block-diagram-data";
 import { DVOR_BLOCKS } from "@/modules/devices/dvor-1150a/block-diagram-data";
 import { DME_1119A_BLOCKS } from "@/modules/devices/dme-1119a/block-diagram-data";
@@ -168,6 +168,16 @@ export function guideDvor1150a(s: VorPmdtStore, scope: VorPmdtStore["scenario"])
       (e.scope.runId === scope.runId && e.scope.scenarioId === d.id && e.scope.startedAt === scope.startedAt)) ? [e.controlId] : []),
     selectedHardwareOccurrenceKeys: s.scenarioHardwareSelection,
   });
+  if (d.practiceRepair && !d.startPolicy.startMonitorBypassed && s.securityLevel >= 3 && !result.solved) {
+    if (s.config.simulation.csbTx1 === "failed") {
+      if (s.derived.voting.transferRequested) return { id: "repair:transfer", text: "Chờ TX2 tiếp quản, rồi kiểm tra Monitor 1 → Fault History." };
+      const block = csbRepairBlock(s.config, s.actionHistory);
+      if (block) return { id: `repair:${block}`, text: block };
+    } else if (s.config.simulation.local && s.derived.voting.activeTransmitter !== "tx1") {
+      return !s.config.simulation.integralMonitorBypass ? {id:"repair:bypass",text:"Bật Integral Monitor Bypass."}
+        : { id: "repair:antenna", text: "Chọn Transmitters → Commands → Transmitter 1 → Antenna, rồi kiểm tra Carrier TX1." };
+    }
+  }
   if (d.practiceRepair && !result.hardwareComplete && !missing(result, "pmdt-read-cs") && s.securityLevel >= 3 && s.config.simulation.local) {
     return s.scenarioStage === "hardware"
       ? { id: "repair:pick", text: "Tích CARRIER AMP TX1 (1A5A3), rồi nhấn Thay." }

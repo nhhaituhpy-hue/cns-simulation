@@ -99,7 +99,7 @@ export interface VorTransmitterSidebarState {
 }
 
 export interface VorSidebarParameter {
-  value: number;
+  value: number | string;
   status: VorParameterStatus;
 }
 

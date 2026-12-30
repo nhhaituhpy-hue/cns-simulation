@@ -49,9 +49,9 @@ import {
   type DvorTransmitterId,
 } from "@/lib/dvor1150a";
 import {
-  configurationForDvor1150aScenario,
+  dvor1150aScenarioEntry,
   createDefaultDvor1150aScenarioDefinition,
-  csbTx1Key, practiceCards,
+  csbTx1Key, practiceCards, csbRepairBlock,
   isDvor1150aScenarioStudentEditable,
   getDvor1150aScenarioProtectedFieldChanges,
   type Dvor1150aScenarioDefinition,
@@ -420,6 +420,7 @@ export interface VorPmdtStoreActions {
       configDirty: boolean;
       needBackup: boolean;
       scenarioStage: DvorScenarioStage;
+      mainTransmitter?: "tx1" | "tx2";
       diagnosticState: VorDiagnosticState;
       scenarioId?: string;
       scenarioRunId?: string;
@@ -574,6 +575,9 @@ function vorEvidenceSnapshot(state: VorPmdtStoreState): ScenarioEvidenceSnapshot
     primaryMonitorAlarm: state.data.monitorIntegral.priAlarm,
     secondaryMonitorAlarm: state.data.monitorIntegral.secAlarm,
     activeTransmitter: state.derived.voting.activeTransmitter,
+    ...(state.scenario.definition?.practiceRepair ? {
+      tx1Load: state.derived.effectiveTransmitters.tx1.load, tx1Carrier: state.data.txPower[0].tx1,
+    } : {}),
     sidebandVswrAlarm: Object.values(state.derived.monitors).some(
       (monitor) => monitor.enabled && monitor.parameters.sidebandVswr.status === "alarm",
     ),
@@ -781,20 +785,22 @@ export function createVorPmdtStore(
           hasConfigurationBackup, parameterChangeLogs, data, derived, faultHistory, lcu,
           protectionState, monitorElapsed, monitorTests, deferredProfileReset };
       }
-      const config = configurationForDvor1150aScenario(definition, state.config);
-      const derived = buildDvor1150aSnapshot(config);
-      nativeEvidenceScope = { moduleId: "dvor-1150a", scenarioId: definition.id, runId: defaultId(), startedAt: startedAt ?? now().toISOString() };
+      const { config, snapshot: derived, state: protectionState, faults } = dvor1150aScenarioEntry(definition, state.config);
+      const timestamp = now().toISOString();
+      let history = initialDvorFaultHistory();
+      for (const fault of faults) history = appendDvorFault(history, fault.config, fault.snapshot, timestamp);
+      nativeEvidenceScope = { moduleId: "dvor-1150a", scenarioId: definition.id, runId: defaultId(), startedAt: startedAt ?? timestamp };
       set({
-        faultHistory: sampleDvorFaultHistory(initialDvorFaultHistory(), config, derived, now().toISOString()),
+        faultHistory: sampleDvorFaultHistory(history, config, derived, timestamp),
         config,
         configDraft: cloneDvor1150aConfig(config),
         configurationBackup: cloneDvor1150aConfig(config),
         hasConfigurationBackup: false,
         configDirty: false,
         needBackup: false,
-        monitorElapsed: 0,
-        monitorTests: initialDvorMonitorTests(config, now().toISOString()),
-        protectionState: initialDvorProtectionState(),
+        monitorElapsed: protectionState.alarmElapsed,
+        monitorTests: initialDvorMonitorTests(config, timestamp),
+        protectionState,
         lcu: { ...state.lcu, initialization: null },
         deferredProfileReset: null,
         keyerObservations: undefined,
@@ -1142,6 +1148,7 @@ export function createVorPmdtStore(
         const state = get();
         if (state.mode !== "student" || !state.scenario.active || state.scenario.definition?.practiceRepair !== "csb-tx1-v1"
           || state.scenarioStage !== "hardware" || state.config.simulation.csbTx1 !== "failed"
+          || (!state.scenario.definition.startPolicy.startMonitorBypassed && csbRepairBlock(state.config, state.actionHistory))
           || !state.attemptEvents.some(e => e.viewId === "tx-data-main") || !practiceCards.some(c => c.key === key)
           || state.securityLevel < 3 || !state.config.simulation.local || state.configDirty) return false;
         const before = vorEvidenceSnapshot(state);
@@ -2263,8 +2270,13 @@ export function createVorPmdtStore(
           ? { moduleId: "dvor-1150a", scenarioId: checkpoint.scenarioId, runId: checkpoint.scenarioRunId, startedAt: checkpoint.scenarioStartedAt } : undefined;
         if (checkpoint?.scenarioId !== undefined && checkpoint.scenarioId !== state.scenario.scenarioId) return;
         nativeEvidenceScope = savedScope;
-        const checkpointSnapshot = evidence.checkpoint
-          ? buildDvor1150aSnapshot(evidence.checkpoint.config)
+        const definition = state.scenario.definition;
+        const savedMain = checkpoint?.mainTransmitter;
+        const mainTransmitter = definition?.practiceRepair === "csb-tx1-v1" && !definition.startPolicy.startMonitorBypassed
+          ? (savedMain === "tx1" || savedMain === "tx2" ? savedMain : definition.startPolicy.mainTransmitterId)
+          : undefined;
+        const checkpointSnapshot = checkpoint
+          ? buildDvor1150aSnapshot(checkpoint.config, undefined, mainTransmitter)
           : null;
         set({
           scenario: { ...state.scenario, scenarioId: state.scenario.scenarioId, runId: savedScope?.runId, startedAt: savedScope?.startedAt ?? null },

@@ -159,7 +159,10 @@ export function projectDvorMonitorTests(snapshot: Dvor1150aSnapshot, tests: Dvor
   const monitorAgenAlerts = snapshot.data.monitorAgenAlerts.map(row => {
     let mon1 = row.mon1, mon2 = row.mon2;
     if (row.label === "Integrity Test Failed" || row.label === "Maintenance Alert") {
-      mon1 = tests.excluded.includes("mon1"); mon2 = tests.excluded.includes("mon2");
+      const rfLoss = (id: DvorMonitorId) => row.label === "Maintenance Alert" && snapshot.monitors[id].enabled
+        && snapshot.monitors[id].parameters.rfLevel.value === "LOW";
+      mon1 = tests.excluded.includes("mon1") || rfLoss("mon1");
+      mon2 = tests.excluded.includes("mon2") || rfLoss("mon2");
     } else if (row.label === "RMS Comm Link Failed") {
       mon1 = snapshot.monitors.mon1.enabled && !tests.responding.mon1;
       mon2 = snapshot.monitors.mon2.enabled && !tests.responding.mon2;

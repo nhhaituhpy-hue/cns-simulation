@@ -32,5 +32,7 @@ it("RMS renders a Secondary limit violation yellow rather than Primary red", () 
   store.setState({ activeScreen: "rms-status", activeView: "rms-status-monitor-tx", activeMenuPath: ["RMS", "Status"] });
   render(<RmsStatusLayout />);
   fireEvent.click(screen.getByRole("tab", { name: "Monitor/Transmitter Status" }));
-  expect(document.querySelector('[data-vor-field-id="rmsMonitorTransmitterStatus.monitors.1.secondaryAlarm"]')).toHaveAttribute("class", expect.stringContaining("--yellow"));
+  expect(document.querySelector('[data-vor-field-id="rmsMonitorTransmitterStatus.monitors.0.secondaryAlarm"]')).toHaveAttribute("class", expect.stringContaining("--yellow"));
+  expect(document.querySelector('[data-vor-field-id="rmsMonitorTransmitterStatus.monitors.1.secondaryAlarm"]')).not.toHaveTextContent("Y");
+  expect(document.querySelector('[data-vor-field-id="rmsMonitorTransmitterStatus.monitors.0.bypass"]')).toHaveAttribute("class", expect.stringContaining("--yellow"));
 });

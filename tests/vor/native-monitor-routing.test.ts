@@ -11,17 +11,20 @@ it.each(["mon1", "mon2"] as const)("classifies secondary alarm on %s rather than
   expect(result.voting.transferRequested).toBe(false);
 });
 
-it("projects primary and secondary severity to the correct sidebar and each RMS monitor row", () => {
+it("projects primary and secondary severity to the Integral summary, keeping MON2 distinct from Standby", () => {
   const config = createDefaultDvor1150aConfig();
   config.monitor.rawMeasurements.mon2.rfLevel = 12;
   let snapshot = buildDvor1150aSnapshot(config);
   expect(snapshot.data.monitorIntegral).toMatchObject({ priAlarm: true, secAlarm: false });
-  expect(snapshot.data.rmsMonitorTransmitterStatus.monitors[0]).toMatchObject({ primaryAlarm: false, secondaryAlarm: false });
-  expect(snapshot.data.rmsMonitorTransmitterStatus.monitors[1]).toMatchObject({ primaryAlarm: true, secondaryAlarm: false });
+  expect(snapshot.data.rmsMonitorTransmitterStatus.monitors[0]).toMatchObject({ name: "Integral", primaryAlarm: true, secondaryAlarm: false });
+  expect(snapshot.data.rmsMonitorTransmitterStatus.monitors[1]).toMatchObject({ name: "Standby", primaryAlarm: false, secondaryAlarm: false });
+  expect(snapshot.data.monitorAgenAlerts.find(row => row.label === "Primary Alarm")).toMatchObject({ mon1: false, mon2: true });
   config.monitor.routing.rfLevel = { primary: false, secondary: true };
   snapshot = buildDvor1150aSnapshot(config);
   expect(snapshot.data.monitorIntegral).toMatchObject({ priAlarm: false, secAlarm: true });
-  expect(snapshot.data.rmsMonitorTransmitterStatus.monitors[1]).toMatchObject({ primaryAlarm: false, secondaryAlarm: true });
+  expect(snapshot.data.rmsMonitorTransmitterStatus.monitors[0]).toMatchObject({ name: "Integral", primaryAlarm: false, secondaryAlarm: true });
+  expect(snapshot.data.rmsMonitorTransmitterStatus.monitors[1]).toMatchObject({ name: "Standby", primaryAlarm: false, secondaryAlarm: false });
+  expect(snapshot.data.monitorAgenAlerts.find(row => row.label === "Secondary Alarm")).toMatchObject({ mon1: false, mon2: true });
 });
 
 it("requires the same secondary source under AND on Any Alarm", () => {

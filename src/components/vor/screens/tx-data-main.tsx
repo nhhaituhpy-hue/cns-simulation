@@ -102,6 +102,8 @@ export function TxDataMain() {
             <th scope="row" className="px-3 py-2 font-medium text-[#cbd5e1]">{row.parameter}</th>
             {(["value1", "value2"] as const).map((key, valueIndex) => {
               const fieldId = `txVswr.${index}.${key}`;
+              const missingRatio = index === 0 && data.txPower[0]?.[key === "value1" ? "tx1" : "tx2"] === 0
+                && data.txFrequency[0]?.[key] != null;
               const value = resolveVorField(row[key], fieldId, overrides);
               const status = resolveVorStatus("green", fieldId, overrides);
               return (
@@ -113,7 +115,7 @@ export function TxDataMain() {
                     data-vor-field-label={`${row.parameter} VSWR Tx ${valueIndex + 1}`}
                     className={`px-3 py-2 text-right font-mono tabular-nums ${statusClasses[status]}`}
                   >
-                    {value === null ? null : <Readout>{Number(value).toFixed(2)}</Readout>}
+                    {value !== null ? <Readout>{Number(value).toFixed(2)}</Readout> : missingRatio ? <Readout>—</Readout> : null}
                   </td>
                   {valueIndex === 0 ? <td className="pmdt-tx-spacer-cell" /> : null}
                 </Fragment>

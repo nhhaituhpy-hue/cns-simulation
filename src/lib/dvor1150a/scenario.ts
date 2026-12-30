@@ -1,5 +1,6 @@
 import { cloneDvor1150aConfig, createDefaultDvor1150aConfig, defaultDvorKeyerConfiguration } from "./defaults";
 import { buildDvor1150aSnapshot } from "./engine";
+import { advanceDvorProtection, initialDvorProtectionState } from "./protection";
 import { applyDvorConfigPatches } from "./config-service";
 import {
   dvorConfigFieldCatalog,
@@ -264,7 +265,37 @@ export const csbPower = "transmitters.tx1.offsets.outputPowerScale";
 export const csbPhase = "transmitters.tx1.offsets.carrierSidebandPhaseOffsetFine";
 
 /** Dedicated training fixture, not a new station default or historical preset. */
-export function createCsbPractice(): Dvor1150aScenarioDefinition {
+// An OFF indication alone cannot distinguish a failed amplifier from a healthy
+// unpowered transmitter. Require a fresh zero reading under load, then OFF.
+export function csbLoadInspection(history: readonly ScenarioActionEvent[]): "load" | "inspect" | "off" | "ready" {
+  let phase: "load" | "inspect" | "off" | "ready" = "load";
+  for (const a of history) {
+    if (!a.accepted) continue;
+    const x = a.after;
+    if (x?.activeTransmitter !== "tx2" || !x.local || !x.monitorBypass) { phase = "load"; continue; }
+    if (a.actor !== "student") continue;
+    if (a.kind === "control" && a.controlId === "transmitter-tx1-load" && x.tx1Load) phase = "inspect";
+    if (phase === "inspect" && a.kind === "view" && a.controlId === "tx-data-main" && x.view === "tx-data-main"
+      && x.tx1Load && x.tx1Carrier === 0) phase = "off";
+    if (a.kind === "control" && a.controlId === "transmitter-tx1-off" && !x.tx1Load) {
+      if (phase === "off") phase = "ready";
+      else if (phase === "inspect") phase = "load";
+    }
+  }
+  return phase;
+}
+
+export function csbRepairBlock(config: Dvor1150aConfig, history: readonly ScenarioActionEvent[]): string | undefined {
+  if (!config.simulation.local) return "Bật Local trên PMDT.";
+  if (!config.simulation.integralMonitorBypass) return "Bật Integral Monitor Bypass.";
+  if (!config.transmitters.tx2.onAir) return "Kiểm tra TX2 và chọn Transmitters → Commands → Transmitter 2 → Antenna.";
+  const phase = csbLoadInspection(history);
+  if (phase === "load") return "Chọn Transmitters → Commands → Transmitter 1 → Load.";
+  if (phase === "inspect") return "Mở lại Transmitters → Data → Transmitter Data. Kiểm tra Carrier TX1 khi chạy tải giả.";
+  if (phase === "off" || config.transmitters.tx1.load) return "Chọn Transmitters → Commands → Transmitter 1 → Off.";
+}
+
+export function createCsbPractice(mode: "automatic" | "maintenance" = "automatic"): Dvor1150aScenarioDefinition {
   const d = createPresetDvor1150aScenarioDefinition();
   d.practiceRepair = "csb-tx1-v1";
   d.id = "tst-tx1-rf-recovery-v1";
@@ -278,6 +309,15 @@ export function createCsbPractice(): Dvor1150aScenarioDefinition {
   transmitters.tx1.offsets.carrierSidebandPhaseOffsetFine = -40;
   monitor.calibration.mon1.txPowerScale = monitor.calibration.mon2.txPowerScale = 100;
   Object.assign(monitor.alarmLimits.txPower, { alarmLow: 85, preAlarmLow: 95, nominal: 100, preAlarmHigh: 105, alarmHigh: 115 });
+  if (mode === "automatic") {
+    d.id = "tst-tx1-rf-transfer-v2";
+    d.name = "TX1 · Mất công suất và chuyển máy dự phòng";
+    d.description = "Đài TST vừa báo lỗi TX1. Kiểm tra máy đang phát, Fault History và công suất từng máy. Xác định khối hỏng, khôi phục TX1 về 100 W, chỉnh pha CSB–SB và kiểm tra hai Monitor sau khi bỏ Bypass.";
+    d.startPolicy.startLocal = false;
+    d.startPolicy.startMonitorBypassed = false;
+    d.configuration.station.standbyMode = "Hot Standby";
+    transmitters.tx2.offsets.outputPowerScale = 100;
+  }
   d.studentEditableFieldIds = [csbPower, csbPhase];
   d.successCriteria.configurationValues = [{ fieldId: csbPower, value: 100 }, { fieldId: csbPhase, value: 33 }];
   d.taskTargets = d.studentEditableFieldIds.map(fieldId => ({ fieldId, requirement: "change-applied" }));
@@ -646,15 +686,23 @@ export function configurationForDvor1150aScenario(
   return next;
 }
 
+// The automatic exercise begins just after the trip. Resolve the incident
+// before publishing any state, retaining the original TX1 alarm for history.
+export function dvor1150aScenarioEntry(definition: Dvor1150aScenarioDefinition, current: Dvor1150aConfig) {
+  const config = configurationForDvor1150aScenario(definition, current);
+  const state = initialDvorProtectionState();
+  if (definition.practiceRepair === "csb-tx1-v1" && !definition.startPolicy.startMonitorBypassed) {
+    return advanceDvorProtection(config, state, config.monitor.timers.shutdown, definition.startPolicy.mainTransmitterId);
+  }
+  return { config, snapshot: buildDvor1150aSnapshot(config), state, faults: [] };
+}
+
 export function previewDvor1150aScenario(definition: Dvor1150aScenarioDefinition): {
   config: Dvor1150aConfig;
   snapshot: Dvor1150aSnapshot;
 } {
-  const config = configurationForDvor1150aScenario(
-    definition,
-    createDefaultDvor1150aConfig(),
-  );
-  return { config, snapshot: buildDvor1150aSnapshot(config) };
+  const { config, snapshot } = dvor1150aScenarioEntry(definition, createDefaultDvor1150aConfig());
+  return { config, snapshot };
 }
 
 function isLiveScenarioField(fieldId: string): boolean {
@@ -917,7 +965,9 @@ export function evaluateDvor1150aScenario(
   const repair = definition.practiceRepair === "csb-tx1-v1";
   const replacement = repair ? evidence.actionHistory?.find(a => a.accepted && a.actor === "student" && a.kind === "control"
     && a.controlId === "practice-replace-card" && a.input === csbTx1Key && a.before?.scenarioStage === "hardware"
-    && a.after?.scenarioStage === "pmdt" && a.before?.local === true) : undefined;
+    && a.after?.scenarioStage === "pmdt" && a.before?.local === true
+    && (definition.startPolicy.startMonitorBypassed || (a.before?.monitorBypass === true && a.before.activeTransmitter === "tx2"
+      && a.before.tx1Load === false && csbLoadInspection(evidence.actionHistory?.slice(0, a.sequence - 1) ?? []) === "ready"))) : undefined;
   const installed = Boolean(replacement && currentConfiguration?.simulation.csbTx1 === "installed"
     && evidence.actionHistory?.some(a => a.sequence < replacement.sequence && a.actor === "student" && a.kind === "view"
       && a.accepted && a.controlId === "tx-data-main" && a.after?.view === "tx-data-main"));
@@ -1095,7 +1145,9 @@ export function validateDvor1150aScenarioDefinition(
   }
   if (definition.practiceRepair !== undefined) {
     // The v1 fixture has one fixed physical model and rubric. JSONB can reorder keys.
-    const template = createCsbPractice();
+    // Preserve the published maintenance snapshot byte-for-byte. A cold, bypassed
+    // initial state must not be mixed with the new automatic transfer baseline.
+    const template = createCsbPractice(definition.startPolicy.startMonitorBypassed ? "maintenance" : "automatic");
     const matches = (a: unknown, b: unknown): boolean => {
       if (Object.is(a, b)) return true;
       if (!a || !b || typeof a !== "object" || typeof b !== "object" || Array.isArray(a) !== Array.isArray(b)) return false;

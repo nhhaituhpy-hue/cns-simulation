@@ -94,9 +94,14 @@ export function RmsMaintenanceAlerts() {
                 <tr key={row.label} className="border-t border-[#273449] text-[#cbd5e1]">
                   <th scope="row" className="px-3 py-2 font-medium">{row.label}</th>
                   {alertColumns.map((column) => {
+                    // Figure 3-10 has no integrity or monitor alarm bits on AGen.
+                    if (column.key.startsWith("agen") && ["Integrity Test Failed", "Pre-Alarm", "Primary Alarm", "Secondary Alarm"].includes(row.label)) {
+                      return <td key={column.key} />;
+                    }
                     const fieldId = `monitorAgenAlerts.${rowIndex}.${column.key}`;
                     const checked = resolveVorField(row[column.key], fieldId, overrides);
-                    const status = resolveVorStatus(checked ? "red" : "gray", fieldId, overrides);
+                    const caution = ["Maintenance Alert", "Pre-Alarm", "Secondary Alarm"].includes(row.label);
+                    const status = resolveVorStatus(checked ? (caution ? "yellow" : "red") : "gray", fieldId, overrides);
                     return (
                       <td
                         key={column.key}

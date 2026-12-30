@@ -196,14 +196,17 @@ function effectiveTransmitter(
   const load = tx.load && !onAir && enabled;
   // TST: 100 W calibrated carrier. A failed CSB stage leaves the SB paths powered.
   const csb = transmitterId === "tx1" ? config.simulation.csbTx1 : undefined;
+  // Both TX in this TST exercise share a calibrated 100 W reference. Do not
+  // feed the unrelated 70 W factory preset into the standby path on transfer.
+  const calibratedPractice = csb !== undefined || (config.simulation.csbTx1 !== undefined && config.station.standbyMode === "Hot Standby");
   const effectiveOutputPower = enabled && csb !== "failed" ? nominal.outputPower * offsets.outputPowerScale / 100 : 0;
   const effectiveVoiceModulation = enabled ? nominal.voiceModulation * offsets.voiceModulationScale / 100 : 0;
   const effectiveIdentModulation = enabled ? nominal.identModulation * offsets.identModulationScale / 100 : 0;
   const effectiveReferenceModulation = enabled ? nominal.referenceModulation * offsets.referenceModulationScale / 100 : 0;
   const effectiveSboRfLevel = enabled
     ? nominal.sboRfLevel
-      * (csb ? 1 : nominal.outputPower / reference.nominalPower)
-      * (csb ? 1 : offsets.outputPowerScale / reference.outputPowerScale)
+      * (calibratedPractice ? 1 : nominal.outputPower / reference.nominalPower)
+      * (calibratedPractice ? 1 : offsets.outputPowerScale / reference.outputPowerScale)
       * offsets.txSidebandRfLevelScale / 100
     : 0;
   const sidebandScale = [
@@ -239,7 +242,7 @@ function effectiveTransmitter(
     load,
     effectiveAzimuthIndex: nominal.azimuthIndex + offsets.azimuthAngleOffset,
     effectiveOutputPower,
-    ...(csb ? { carrierWatts: effectiveOutputPower } : {}),
+    ...(calibratedPractice ? { carrierWatts: effectiveOutputPower } : {}),
     effectiveVoiceModulation,
     effectiveIdentModulation,
     effectiveReferenceModulation,
@@ -462,7 +465,7 @@ function monitorResult(
     status: identCodeState,
     indicator: dvorAlarmToIndicator(identCodeState),
   };
-  const notchAlarmState = transmitter ? statusForNotchMonitor(config, monitorId, notchBaselineRows) : "normal";
+  const notchAlarmState = transmitter && transmitter.carrierWatts !== 0 ? statusForNotchMonitor(config, monitorId, notchBaselineRows) : "normal";
   const notchRoute = config.monitor.routing.notchMonitor;
   const notchState: DvorAlarmState = notchAlarmState === "alarm"
     ? notchRoute.primary
@@ -484,6 +487,16 @@ function monitorResult(
     indicator: dvorAlarmToIndicator(sidebandState),
   };
 
+  // SELEX 571150A-0002 Rev E, 2-56, 2-58: the frequency divider and SB
+  // couplers remain independent of the demodulated field. Zero CSB is not
+  // a relay change. LOW and — are training readouts, not firmware literals.
+  if (transmitter?.carrierWatts === 0) {
+    for (const key of ["azimuth", "hz30Modulation", "hz9960Modulation", "deviation", "identModulation", "identCode", "notchMonitor"] as const) {
+      statuses[key] = { ...statuses[key], value: "—", status: "normal", indicator: "gray" };
+    }
+    statuses.rfLevel = { ...statuses.rfLevel, value: "LOW", status: "alarm", indicator: "red" };
+    statuses.identStatus = { ...statuses.identStatus, value: "No Ident", status: "alarm", indicator: "red" };
+  }
   if (!transmitter) {
     // No on-air source: do not present stored field profiles as measurements.
     for (const parameter of DVOR_MONITOR_PARAMETERS) {
@@ -710,8 +723,8 @@ function buildTxVswr(transmitters: Record<DvorTransmitterId, DvorEffectiveTransm
   return [
     {
       parameter: "Carrier",
-      value1: tx1 ? tx1.load ? tx1.carrierVswr : indicatedCarrierVswr(tx1.carrierVswr, config.hardwareCalibration) : null,
-      value2: tx2 ? tx2.load ? tx2.carrierVswr : indicatedCarrierVswr(tx2.carrierVswr, config.hardwareCalibration) : null,
+      value1: tx1 && tx1.carrierWatts !== 0 ? tx1.load ? tx1.carrierVswr : indicatedCarrierVswr(tx1.carrierVswr, config.hardwareCalibration) : null,
+      value2: tx2 && tx2.carrierWatts !== 0 ? tx2.load ? tx2.carrierVswr : indicatedCarrierVswr(tx2.carrierVswr, config.hardwareCalibration) : null,
     },
     ...[0, 1, 2, 3].map((index) => ({
       parameter: `Sideband #${index + 1}`,
@@ -801,7 +814,8 @@ function applyActiveTransmitterAlerts(
   data.txCarrierPaAlerts = data.txCarrierPaAlerts.map((alert) => ({
     ...alert,
     indicator:
-      (alert.label === "Carrier Reflected Power" && tx.faults.carrierVswr)
+      (alert.label === "Carrier Power" && activeId === "tx1" && config.simulation.csbTx1 === "failed")
+      || (alert.label === "Carrier Reflected Power" && tx.faults.carrierVswr)
       || (alert.label === "Carrier Frequency" && tx.faults.frequencyError)
       || (alert.label === "PA Thermal Shutdown" && tx.faults.overtemperature)
       || (alert.label === "Carrier Forward Power" && txPowerFault)
@@ -1000,7 +1014,7 @@ export function buildDvor1150aSnapshot(
     .filter((monitor) => monitor.enabled)
     .flatMap((monitor) => Object.values(monitor.parameters));
   const monitorAnnunciation = {
-    preAlarm: monitoredParameters.some((parameter) => parameter.status === "warning"),
+    preAlarm: monitoredParameters.some(parameter => parameter.status === "warning" && !parameter.executiveAlarm),
     alarm: monitoredParameters.some((parameter) => parameter.status === "alarm"),
   };
   const monitorOffsets = {
@@ -1045,7 +1059,16 @@ export function buildDvor1150aSnapshot(
   const transferRequested = !config.simulation.integralMonitorBypass && alarmRequestsTransfer;
 
   data.connected = config.simulation.connected;
-  data.alert = config.simulation.alert || monitorAnnunciation.preAlarm;
+  const generatorAlert = (id: DvorTransmitterId) => {
+    if (id === "tx1" && config.simulation.csbTx1 === "failed") return true;
+    const tx = effectiveTransmitters[id];
+    const status = transmitterStatus[id];
+    return (tx.onAir || tx.load) && [status.txCarrierPaAlerts, status.txSynthesizerAlerts, status.txSidebandPaAlerts]
+      .some(group => group.some(item => item.indicator === "red" || item.indicator === "yellow"));
+  };
+  const agen1 = generatorAlert("tx1"), agen2 = generatorAlert("tx2");
+  const standbyOnAir = activeId !== null && activeId !== mainId;
+  data.alert = config.simulation.alert || monitorAnnunciation.preAlarm || agen1 || agen2 || standbyOnAir;
   data.local = config.simulation.local;
   data.timestamp = config.simulation.timestamp;
   data.integralData = buildIntegralData(monitors, active);
@@ -1066,7 +1089,7 @@ export function buildDvor1150aSnapshot(
     };
   });
   data.monitorOffsets = monitorOffsets.mon1;
-  data.notchData = active ? data.notchData.map((row) => ({
+  data.notchData = active && active.carrierWatts !== 0 ? data.notchData.map((row) => ({
     ...row,
     // Raw notch is a normalized detector level (100% is the reference
     // detector gain); calibration is then applied per monitor CCA.
@@ -1086,8 +1109,26 @@ export function buildDvor1150aSnapshot(
     ...(parameter === "notchMonitor" || parameter === "sidebandVswr" ? { isCheckbox: true, checked: routing.primary || routing.secondary } : {}),
     }));
   data.systemPowerStatus = buildSystemPowerRows(data.systemPowerStatus, config, effectiveTransmitters);
-  data.monitorAgenAlerts = data.monitorAgenAlerts.map(row => row.label === "RMS Comm Link Failed" || row.label === "Integrity Test Failed"
-    ? { ...row, mon1: false, mon2: false } : row);
+  // Fig. 3-10: individual monitor indications, not the LCU transfer vote.
+  // Never copy unrelated File System / Backplane faults from the sample screen.
+  // projectDvorMonitorTests overlays real integrity/communication events later.
+  data.generalAlerts = data.generalAlerts.map(row => {
+    if (row.id === "local-mode") return { ...row, checked: data.local };
+    if (row.id === "standby-tx") return { ...row, checked: standbyOnAir };
+    return row;
+  });
+  const monitorFlag = (monitor: DvorMonitorResult, label: string) => {
+    if (!monitor.enabled) return false;
+    if (label === "Maintenance Alert") return monitor.parameters.rfLevel.value === "LOW";
+    if (label === "Primary Alarm") return monitor.primaryAlarm;
+    if (label === "Secondary Alarm") return monitor.secondaryAlarm;
+    return label === "Pre-Alarm" && Object.values(monitor.parameters)
+      .some(result => result.status === "warning" && !result.executiveAlarm);
+  };
+  data.monitorAgenAlerts = data.monitorAgenAlerts.map(({ label }) => ({
+    label, mon1: monitorFlag(monitors.mon1, label), mon2: monitorFlag(monitors.mon2, label),
+    agen1: label === "Maintenance Alert" && agen1, agen2: label === "Maintenance Alert" && agen2,
+  }));
   data.txAlerts = buildTransmitterAlertRows(data.txAlerts, config, effectiveTransmitters);
   applyActiveTransmitterAlerts(data, config, effectiveTransmitters, groundChecks);
   data.txPower = buildTxPower(effectiveTransmitters, config);
@@ -1117,7 +1158,9 @@ export function buildDvor1150aSnapshot(
   data.rmsStatus = {
     ...data.rmsStatus,
     localControlMode: config.simulation.local,
-    maintenanceAlert: config.simulation.alert || !systemHealthy,
+    // The LCU maintenance lamp is not a copy of every sidebar pre-alarm
+    // or manual antenna selection (notably during an LCU reset).
+    maintenanceAlert: config.simulation.alert || agen1 || agen2 || !systemHealthy,
     remoteControlEnabled: config.simulation.connected,
     rcsuConnectionEnabled: config.simulation.connected,
     rcsuCommunicationError: !config.simulation.connected,
@@ -1130,10 +1173,12 @@ export function buildDvor1150aSnapshot(
       monitor1: monitors.mon1.enabled && !excludedMonitors.includes("mon1"),
       monitor2: monitors.mon2.enabled && !excludedMonitors.includes("mon2"),
     },
-    monitors: data.rmsMonitorTransmitterStatus.monitors.map((row, index) => ({
+    // Fig. 3-7 groups by signal source (Integral / Standby), not CCA.
+    monitors: data.rmsMonitorTransmitterStatus.monitors.map(row => ({
       ...row,
-      primaryAlarm: monitors[index === 0 ? "mon1" : "mon2"].primaryAlarm,
-      secondaryAlarm: monitors[index === 0 ? "mon1" : "mon2"].secondaryAlarm,
+      bypass: row.name === "Integral" && config.simulation.integralMonitorBypass,
+      primaryAlarm: row.name === "Integral" && votingMonitors.some(m => m.primaryAlarm),
+      secondaryAlarm: row.name === "Integral" && votingMonitors.some(m => m.secondaryAlarm),
     })),
     antennaSelect: activeId === "tx2" ? 2 : 1,
     mainSelect: mainId === "tx2" ? 2 : 1,
@@ -1143,15 +1188,12 @@ export function buildDvor1150aSnapshot(
     },
   };
 
-  for (const monitorId of DVOR_MONITOR_IDS) {
-    const result = monitors[monitorId];
-    for (const parameter of DVOR_MONITOR_PARAMETERS) {
-      const row = result.parameters[parameter];
-      const key = parameterToSidebarKey(parameter);
-      if (key && typeof row.value === "number" && monitorId === "mon1") {
-        data.sidebarParams[key] = { value: row.value, status: toParameterStatus(row.indicator) };
-      }
-    }
+  // Fig. 3-1 follows the on-air transmitter, not the Main preference.
+  const sidebarMonitor = activeId === "tx2" && hasSecondaryMonitor ? monitors.mon2 : monitors.mon1;
+  for (const parameter of DVOR_MONITOR_PARAMETERS) {
+    const row = sidebarMonitor.parameters[parameter];
+    const key = parameterToSidebarKey(parameter);
+    if (key) data.sidebarParams[key] = { value: row.value, status: toParameterStatus(row.indicator) };
   }
 
   data.monitorIntegral = {

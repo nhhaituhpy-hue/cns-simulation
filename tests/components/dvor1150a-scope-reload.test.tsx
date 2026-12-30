@@ -4,7 +4,8 @@ import { VorScenarioSessionPersistence, storageKey } from "@/components/scenario
 import { Dvor1150aTrainingHud } from "@/components/vor/dvor1150a-training-hud";
 import { MonitorAlarmLimits } from "@/components/vor/screens/monitor-alarm-limits";
 import { TxConfigNominal } from "@/components/vor/screens/tx-config-nominal";
-import { createDefaultDvor1150aScenarioDefinition, evaluateDvor1150aScenario } from "@/lib/dvor1150a/scenario";
+import { buildDvor1150aSnapshot } from "@/lib/dvor1150a/engine";
+import { createCsbPractice, createDefaultDvor1150aScenarioDefinition, evaluateDvor1150aScenario } from "@/lib/dvor1150a/scenario";
 import { useVorPmdtStore as store } from "@/stores/vor-pmdt-store";
 
 const context = { userId: "scope-user", sessionKey: "scope-session", revisionKey: "scope-revision" };
@@ -49,4 +50,31 @@ it.each(["nominal", "antenna"])("actual shared %s input stays locked when only t
   expect(input).toBeDisabled();
   if (kind === "antenna") fireEvent.click(input);
   expect(store.getState().configDirty).toBe(false);
+});
+
+it.each(['tx1', 'tx2'] as const)('restores the selected Main %s without confusing it with the TX2 antenna', selected => {
+  const d = createCsbPractice();
+  expect(store.getState().startReviewScenario(d, context)).toBe(true);
+  const view = render(<VorScenarioSessionPersistence />);
+  if (selected === 'tx2') {
+    act(() => {
+      // Isolate persistence from command authorization; both cases share the same RF route.
+      const config = store.getState().config;
+      const derived = buildDvor1150aSnapshot(config, undefined, 'tx2');
+      store.setState({ derived, data: derived.data });
+    });
+  }
+  const original = store.getState();
+  const key = storageKey('vor', context.userId, context.sessionKey, d.id, context.revisionKey);
+  expect(JSON.parse(localStorage.getItem(key)!).checkpoint.mainTransmitter).toBe(selected);
+  view.unmount();
+  store.getState().reset();
+  expect(store.getState().startReviewScenario(d, context)).toBe(true);
+  render(<VorScenarioSessionPersistence />);
+  const restored = store.getState();
+  expect(restored.scenario.runId).toBe(original.scenario.runId);
+  expect(restored.derived.mainTransmitter).toBe(selected);
+  expect(restored.derived.voting.activeTransmitter).toBe('tx2');
+  expect(restored.data.transmitters).toEqual(original.data.transmitters);
+  expect(restored.faultHistory.events).toHaveLength(1);
 });

@@ -11,7 +11,7 @@ afterAll(()=>{ if(!old) Reflect.deleteProperty(proto,'showModal'); });
 
 it('separates selection, cancellation and actual card replacement',()=>{
   const state=useVorPmdtStore.getState;
-  expect(state().startReviewScenario(createCsbPractice())).toBe(true);
+  expect(state().startReviewScenario(createCsbPractice("maintenance"))).toBe(true);
   state().login('SEC3','THREE');
   state().openView('tx-data','tx-data-main',['Transmitters','Data'],'Transmitter Data');
   state().setScenarioStage('hardware');

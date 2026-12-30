@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
 import { RmsDataLayout } from "@/components/vor/screens/rms-data-layout";
@@ -15,7 +15,11 @@ describe("RMS screens", () => {
 
     expect(screen.getByText("General Alerts and Alarms")).toBeInTheDocument();
     expect(screen.getByText("Monitor/Audio Generator Alerts and Alarms")).toBeInTheDocument();
+    // A captured file-system fault is not a live input (Fig 3-10).
+    expect(screen.getByLabelText("File System Fault, Mon 2")).not.toBeChecked();
+    act(() => { useVorPmdtStore.getState().setOverride("monitorAgenAlerts.2.mon2", true); });
     expect(screen.getByLabelText("File System Fault, Mon 2")).toBeChecked();
+    expect(screen.getByLabelText("File System Fault, Mon 1")).not.toBeChecked();
 
     const powerTab = screen.getByRole("tab", { name: "Power Supply Data" });
     expect(powerTab).not.toHaveAttribute("aria-disabled", "true");

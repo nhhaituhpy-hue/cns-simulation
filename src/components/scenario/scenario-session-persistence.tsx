@@ -105,6 +105,12 @@ export function VorScenarioSessionPersistence() {
   const scenarioHardwareReasoning = useVorPmdtStore((state) => state.scenarioHardwareReasoning);
   const scenarioHardwareDispositionConfirmed = useVorPmdtStore((state) => state.scenarioHardwareDispositionConfirmed);
   const config = useVorPmdtStore((state) => state.config);
+  const mainTransmitter = useVorPmdtStore((state) => {
+    const definition = state.scenario.definition;
+    return definition?.practiceRepair === "csb-tx1-v1" && !definition.startPolicy.startMonitorBypassed
+      ? state.derived.mainTransmitter
+      : undefined;
+  });
   const configDraft = useVorPmdtStore((state) => state.configDraft);
   const configurationBackup = useVorPmdtStore((state) => state.configurationBackup);
   const configDirty = useVorPmdtStore((state) => state.configDirty);
@@ -131,6 +137,7 @@ export function VorScenarioSessionPersistence() {
       configDirty: boolean;
       needBackup: boolean;
       scenarioStage: DvorScenarioStage;
+      mainTransmitter?: "tx1" | "tx2";
       diagnosticState: VorDiagnosticState;
       scenarioId?: string;
       scenarioRunId?: string;
@@ -160,6 +167,7 @@ export function VorScenarioSessionPersistence() {
       configDirty: boolean;
       needBackup: boolean;
       scenarioStage: DvorScenarioStage;
+      mainTransmitter?: "tx1" | "tx2";
       diagnosticState: VorDiagnosticState;
       scenarioId?: string;
       scenarioRunId?: string;
@@ -180,6 +188,7 @@ export function VorScenarioSessionPersistence() {
       scenarioHardwareDispositionConfirmed,
       checkpoint: {
         config: structuredClone(config),
+        ...(mainTransmitter ? { mainTransmitter } : {}),
         configDraft: structuredClone(configDraft),
         configurationBackup: structuredClone(configurationBackup),
         configDirty,
@@ -198,7 +207,7 @@ export function VorScenarioSessionPersistence() {
     } catch {
       setStorageError("Không thể lưu phiên làm bài: bộ nhớ trình duyệt đã đầy hoặc bị chặn. Bài vẫn chạy nhưng reload có thể mất tiến độ.");
     }
-  }, [actionHistory, answer, config, configDirty, configDraft, configurationBackup, diagnosticState, evidenceStats, key, needBackup, revisionKey, scenarioHardwareDispositionConfirmed, scenarioHardwareInspected, scenarioHardwareReasoning, scenarioHardwareSelection, scenarioId, scenarioRunId, scenarioStartedAt, scenarioStage, sessionKey, userId, attemptEvents]);
+  }, [actionHistory, answer, config, configDirty, configDraft, configurationBackup, diagnosticState, evidenceStats, key, mainTransmitter, needBackup, revisionKey, scenarioHardwareDispositionConfirmed, scenarioHardwareInspected, scenarioHardwareReasoning, scenarioHardwareSelection, scenarioId, scenarioRunId, scenarioStartedAt, scenarioStage, sessionKey, userId, attemptEvents]);
 
   return <SessionStorageStatus message={storageError} />;
 }

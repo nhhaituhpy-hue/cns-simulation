@@ -92,6 +92,7 @@ const parameterRows = [
 ] as const;
 
 export function PmdtSidebar() {
+  const monitorNumber = useVorPmdtStore(state => state.derived.voting.activeTransmitter === "tx2" && state.config.station.monitorConfig === "Dual Monitors" ? 2 : 1);
   const fieldSignalAvailable = useVorPmdtStore((state) => state.derived.voting.activeTransmitter !== null);
   const data = useVorPmdtStore((state) => state.data);
   const mode = useVorPmdtStore((state) => state.mode);
@@ -325,7 +326,7 @@ export function PmdtSidebar() {
       </section>
 
       <section aria-labelledby="parameters-heading" className="pmdt-sidebar-section">
-        <h2 id="parameters-heading" className="pmdt-sidebar-heading">Monitor 1 - Antenna 1</h2>
+        <h2 id="parameters-heading" className="pmdt-sidebar-heading">Monitor {monitorNumber} - Antenna 1</h2>
         <dl className="grid gap-1.5">
           {parameterRows.map((row) => {
             const fieldId = `sidebarParams.${row.key}.value`;
