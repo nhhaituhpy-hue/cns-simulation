@@ -51,6 +51,7 @@ import {
 import {
   configurationForDvor1150aScenario,
   createDefaultDvor1150aScenarioDefinition,
+  csbTx1Key, practiceCards,
   isDvor1150aScenarioStudentEditable,
   getDvor1150aScenarioProtectedFieldChanges,
   type Dvor1150aScenarioDefinition,
@@ -339,6 +340,7 @@ export interface VorPmdtStoreActions {
   applyScenario: () => boolean;
   startReviewScenario: (definition: Dvor1150aScenarioDefinition, context?: VorReviewSessionContext) => boolean;
   setScenarioStage: (stage: DvorScenarioStage) => void;
+  replacePracticeCard: (key: string) => boolean;
   toggleScenarioHardware: (occurrenceKey: string) => void;
   inspectScenarioHardware: (occurrenceKey: string) => void;
   setScenarioHardwareReasoning: (reasoning: string) => void;
@@ -1136,6 +1138,22 @@ export function createVorPmdtStore(
         });
       },
 
+      replacePracticeCard: (key) => {
+        const state = get();
+        if (state.mode !== "student" || !state.scenario.active || state.scenario.definition?.practiceRepair !== "csb-tx1-v1"
+          || state.scenarioStage !== "hardware" || state.config.simulation.csbTx1 !== "failed"
+          || !state.attemptEvents.some(e => e.viewId === "tx-data-main") || !practiceCards.some(c => c.key === key)
+          || state.securityLevel < 3 || !state.config.simulation.local || state.configDirty) return false;
+        const before = vorEvidenceSnapshot(state);
+        const config = cloneDvor1150aConfig(state.config);
+        if (key === csbTx1Key) config.simulation.csbTx1 = "installed";
+        const derived = buildDvor1150aSnapshot(config, undefined, state.derived.mainTransmitter ?? undefined);
+        set({ config, configDraft: cloneDvor1150aConfig(config), data: derived.data, derived,
+          scenarioStage: "pmdt", scenarioHardwareSelection: [key] });
+        recordAction({ kind: "control", controlId: "practice-replace-card", label: "Thay khối/card", input: key, accepted: true, before });
+        return true;
+      },
+
       toggleScenarioHardware: (occurrenceKey) => {
         const state = get();
         if (!state.scenario.active || !state.scenario.definition?.diagnosis) return;
@@ -1405,6 +1423,7 @@ export function createVorPmdtStore(
           local: false,
           integralMonitorBypass: false,
         };
+        delete config.simulation.csbTx1;
         const derived = buildDvor1150aSnapshot(config);
         set({
           faultHistory: sampleDvorFaultHistory(initialDvorFaultHistory(), config, derived, now().toISOString()),
@@ -1569,6 +1588,10 @@ export function createVorPmdtStore(
           return;
         }
 
+        if (state.scenario.definition?.practiceRepair && state.config.simulation.csbTx1 === "failed" && !isLocalModeField && !isBypassField) {
+          recordAction({ kind: "configuration", controlId: fieldId, label: `Set ${fieldId}`, accepted: false, reason: "Thay khối lỗi trước khi hiệu chỉnh.", before });
+          return;
+        }
         if (isLocalModeField || isBypassField) {
           if (isBypassField && value === true && !state.config.simulation.local) {
             recordAction({ kind: "control", controlId: fieldId, label: `Set ${fieldId}`, input: { fieldId, value: String(value) }, accepted: false, reason: "Local mode is required before enabling Monitor Bypass.", before });

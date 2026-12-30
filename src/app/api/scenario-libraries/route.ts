@@ -17,6 +17,11 @@ import {
 } from "@/lib/scenario-libraries";
 import { mapRowToStoredScenarioParameters } from "@/lib/scenario-parameters-storage";
 
+function practiceOnly(source: { definition_json: unknown }) {
+  const value = source.definition_json;
+  return !!value && typeof value === "object" && "practiceRepair" in value && value.practiceRepair === "csb-tx1-v1";
+}
+
 const MAX_LIBRARY_ITEMS = 100;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -264,6 +269,7 @@ export async function PATCH(request: Request) {
           where sp.id=any($1::uuid[]) and sp.module_id=$2 and ${ownership.sql} for share`,
       [ids, moduleId, ...ownership.values]);
       if (sources.rows.length !== ids.length) throw new Error(profile.role === "admin" ? "INVALID_SOURCE" : "SCENARIO_PERMISSION_DENIED");
+      if (selected && kind === "exam" && moduleId === "dvor-1150a" && sources.rows.some(practiceOnly)) throw new Error("PRACTICE_ONLY");
       const active = await client.query<{ scenario_parameters_id: string }>(
         "select scenario_parameters_id from public.simulator_scenario_library_memberships where module_id=$1 and library_kind=$2 and archived_at is null for update", [moduleId, kind]);
       const activeIds = new Set(active.rows.map(row => row.scenario_parameters_id));
@@ -297,6 +303,7 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ success: true, libraryRevision: revision + 1 });
   } catch (error) {
     const code = errorMessage(error);
+    if (code === "PRACTICE_ONLY") return NextResponse.json({ error: "Bài thay khối này chỉ dùng cho Ôn tập." }, { status: 400 });
     if (code === "LIBRARY_REVISION_CONFLICT") return NextResponse.json({ error: "Thư viện đã thay đổi ở phiên khác." }, { status: 409 });
     if (code === "SCENARIO_PERMISSION_DENIED") return NextResponse.json({ error: "Không có quyền công bố một hoặc nhiều kịch bản." }, { status: 403 });
     if (code === "INVALID_SOURCE") return NextResponse.json({ error: "Kịch bản không thuộc thiết bị hoặc đã được lưu trữ." }, { status: 400 });
@@ -398,6 +405,7 @@ export async function PUT(request: Request) {
         throw new Error(profile.role === "admin" ? "Một hoặc nhiều kịch bản không thuộc thiết bị đã chọn." : "SCENARIO_PERMISSION_DENIED");
       }
 
+      if (libraryKind === "exam" && moduleId === "dvor-1150a" && selected.some(practiceOnly)) throw new Error("PRACTICE_ONLY");
       const archiveMembershipsSql = profile.role === "teacher"
         ? `update public.simulator_scenario_library_memberships as m
            set archived_at = now()
@@ -511,6 +519,7 @@ export async function PUT(request: Request) {
   } catch (error) {
     const message = errorMessage(error);
     console.error("Scenario library write failed:", error);
+    if (message === "PRACTICE_ONLY") return NextResponse.json({ error: "Bài thay khối này chỉ dùng cho Ôn tập." }, { status: 400 });
     if (message === "LIBRARY_REVISION_CONFLICT") return NextResponse.json({ error: "Thư viện đã thay đổi ở phiên khác." }, { status: 409 });
     if (message === "SCENARIO_PERMISSION_DENIED") return NextResponse.json({ error: "Không có quyền công bố một hoặc nhiều kịch bản." }, { status: 403 });
     if (message === "LIBRARY_REVISION_NOT_INITIALIZED") return NextResponse.json({ error: "Thư viện chưa được khởi tạo revision." }, { status: 409 });

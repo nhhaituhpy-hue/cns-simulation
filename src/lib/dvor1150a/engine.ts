@@ -194,14 +194,16 @@ function effectiveTransmitter(
     && !(config.station.transmitterConfig === "Single Transmitter" && transmitterId === "tx2");
   const onAir = tx.onAir && enabled;
   const load = tx.load && !onAir && enabled;
-  const effectiveOutputPower = enabled ? nominal.outputPower * offsets.outputPowerScale / 100 : 0;
+  // TST: 100 W calibrated carrier. A failed CSB stage leaves the SB paths powered.
+  const csb = transmitterId === "tx1" ? config.simulation.csbTx1 : undefined;
+  const effectiveOutputPower = enabled && csb !== "failed" ? nominal.outputPower * offsets.outputPowerScale / 100 : 0;
   const effectiveVoiceModulation = enabled ? nominal.voiceModulation * offsets.voiceModulationScale / 100 : 0;
   const effectiveIdentModulation = enabled ? nominal.identModulation * offsets.identModulationScale / 100 : 0;
   const effectiveReferenceModulation = enabled ? nominal.referenceModulation * offsets.referenceModulationScale / 100 : 0;
   const effectiveSboRfLevel = enabled
     ? nominal.sboRfLevel
-      * (nominal.outputPower / reference.nominalPower)
-      * (offsets.outputPowerScale / reference.outputPowerScale)
+      * (csb ? 1 : nominal.outputPower / reference.nominalPower)
+      * (csb ? 1 : offsets.outputPowerScale / reference.outputPowerScale)
       * offsets.txSidebandRfLevelScale / 100
     : 0;
   const sidebandScale = [
@@ -221,7 +223,7 @@ function effectiveTransmitter(
       })
     : [0, 0, 0, 0];
   const carrierFrequencyMHz = config.station.frequencyMHz * (1 + tx.frequencyErrorPpm / 1_000_000);
-  const txHasFault = tx.faults.carrierVswr || tx.faults.overtemperature || tx.faults.frequencyError;
+  const txHasFault = csb === "failed" || tx.faults.carrierVswr || tx.faults.overtemperature || tx.faults.frequencyError;
   const status: VorIndicatorColor = !enabled || txHasFault ? "red" : onAir || load ? "green" : "gray";
   const sidebandVswrOffsets = [
     offsets.sideband1VswrOffset,
@@ -237,6 +239,7 @@ function effectiveTransmitter(
     load,
     effectiveAzimuthIndex: nominal.azimuthIndex + offsets.azimuthAngleOffset,
     effectiveOutputPower,
+    ...(csb ? { carrierWatts: effectiveOutputPower } : {}),
     effectiveVoiceModulation,
     effectiveIdentModulation,
     effectiveReferenceModulation,
@@ -325,7 +328,8 @@ export function buildDvorMonitorCalibrationInput(
   const inputAttenuationDelta = 14 - antenna.inputAttenuation;
   const primaryAzimuth = raw.azimuth + txAzimuthDelta;
   const carrierReference = transmitter ? referenceCarrierSettings[transmitter.id] : null;
-  const carrierPowerRatio = transmitter && carrierReference
+  const carrierPowerRatio = transmitter?.carrierWatts !== undefined ? transmitter.carrierWatts / 100
+    : transmitter && carrierReference
     ? transmitter.effectiveOutputPower
       / (carrierReference.nominalPower * carrierReference.outputPowerScale / 100)
     : 0;
@@ -366,8 +370,8 @@ export function buildDvorMonitorCalibrationInput(
     identModulation: raw.identModulation + identDelta * 0.9,
     identStatus: transmitter?.id && config.transmitters[transmitter.id].faults.frequencyError ? "No Ident" : raw.identStatus,
     identCode: transmitter?.identCode ?? raw.identCode,
-    txPower: transmitter
-      ? monitorReferencePower * transmitter.effectiveOutputPower / effectiveDefaultOutputPower
+    txPower: transmitter?.carrierWatts !== undefined ? transmitter.carrierWatts
+      : transmitter ? monitorReferencePower * transmitter.effectiveOutputPower / effectiveDefaultOutputPower
       : 0,
     txFrequencyError: transmitter?.id ? config.transmitters[transmitter.id].frequencyErrorPpm : raw.txFrequencyError,
     notchMonitor: raw.notchMonitor,
@@ -660,7 +664,7 @@ export function readDvorTransmitterRfPower(transmitter: DvorEffectiveTransmitter
   return {
     // Retain the Audio Generator/RF Monitor reference calibration, distinct
     // from Integral and Standby monitor CCA scale factors.
-    carrier: power(70.8 * transmitter.effectiveOutputPower / (70 * 84 / 100), transmitter.carrierVswr),
+    carrier: power(transmitter.carrierWatts ?? 70.8 * transmitter.effectiveOutputPower / (70 * 84 / 100), transmitter.carrierVswr),
     sidebands: transmitter.sidebandPower.map((forward, index) => power(forward, transmitter.sidebandVswr[index])),
   };
 }
@@ -755,7 +759,7 @@ function buildSystemPowerRows(
   const powerIndicator = (rowName: string, transmitterId: DvorTransmitterId): VorIndicatorColor => {
     const tx = config.transmitters[transmitterId];
     if (rowName === "Carrier PA") {
-      return tx.faults.carrierVswr || tx.faults.overtemperature ? "red" : "green";
+      return tx.faults.carrierVswr || tx.faults.overtemperature || transmitters[transmitterId].carrierWatts === 0 ? "red" : "green";
     }
     return transmitterAlertIndicator("SB1 PLL", transmitterId, config, transmitters[transmitterId]);
   };
@@ -783,7 +787,10 @@ function applyActiveTransmitterAlerts(
   const groundCheck = groundChecks[activeId];
   const sidebandAlarm = config.monitor.sidebandVswr.alarm;
   const phaseFault = groundCheck.errorSpread > 0.5;
-  const txPowerFault = transmitter.effectiveOutputPower > config.monitor.alarmLimits.txPower.alarmHigh;
+  const unaligned = transmitter.carrierWatts !== undefined && transmitter.carrierWatts > 0
+    && tx.offsets.carrierSidebandPhaseOffsetFine !== referenceSidebandSettings[activeId].phaseFine;
+  const txPowerFault = transmitter.effectiveOutputPower > config.monitor.alarmLimits.txPower.alarmHigh
+    || (transmitter.carrierWatts !== undefined && transmitter.carrierWatts < config.monitor.alarmLimits.txPower.alarmLow);
 
   data.txSystemAlerts = data.txSystemAlerts.map((alert) => ({
     ...alert,
@@ -798,7 +805,7 @@ function applyActiveTransmitterAlerts(
       || (alert.label === "Carrier Frequency" && tx.faults.frequencyError)
       || (alert.label === "PA Thermal Shutdown" && tx.faults.overtemperature)
       || (alert.label === "Carrier Forward Power" && txPowerFault)
-      || (alert.label === "CSB to SBO Phase Control" && phaseFault)
+      || (alert.label === "CSB to SBO Phase Control" && (phaseFault || unaligned))
         ? "red"
         : alert.indicator,
   }));

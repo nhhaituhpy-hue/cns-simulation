@@ -52,6 +52,7 @@ function strings(value: unknown): string[] { return Array.isArray(value) ? [...n
  * targets, PMDT evidence and the selected occurrence remain mandatory. */
 export function selexReferenceCriterionIds(moduleId: ScenarioParametersModuleId, definition?: CandidateScenarioExamItem["definition"] | null): string[] {
   if (!definition || !("diagnosis" in definition) || definition.diagnosis?.disposition !== "replace-module") return [];
+  if (moduleId === "dvor-1150a" && "practiceRepair" in definition && definition.practiceRepair === "csb-tx1-v1") return [];
   if (moduleId === "dme-1119a" && Array.isArray(definition.successCriteria)) {
     return definition.successCriteria.filter(criterion => criterion.kind !== "configuration-values").map(criterion => criterion.id);
   }

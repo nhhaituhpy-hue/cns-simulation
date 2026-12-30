@@ -76,6 +76,8 @@ export function evaluateScenarioExamResult(moduleId: ScenarioParametersModuleId,
         || typeof checkpoint.scenarioStartedAt !== "string" || !Number.isFinite(Date.parse(checkpoint.scenarioStartedAt)))) return { ...unverified, solved: false };
       const config = checkpoint.config as unknown as Dvor1150aConfig;
       if (validateDvorConfig(config).length) return unverified;
+      if (definition.practiceRepair ? !["failed", "installed"].includes(config.simulation.csbTx1 ?? "")
+        : config.simulation.csbTx1 !== undefined) return unverified;
       const nativeEvidence: Dvor1150aScenarioEvidence = { ...observed,
         runId: typeof checkpoint.scenarioRunId === "string" ? checkpoint.scenarioRunId : undefined,
         actionHistory: payload.actionHistory as Dvor1150aScenarioEvidence["actionHistory"],

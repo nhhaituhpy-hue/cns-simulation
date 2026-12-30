@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { GET, PUT } from "@/app/api/scenario-libraries/route";
+import { GET, PATCH, PUT } from "@/app/api/scenario-libraries/route";
 import { getCurrentProfile, type AuthProfile } from "@/lib/auth/profile";
 import { queryDatabase, withDatabaseTransaction } from "@/lib/db";
 import { createLowPowerDme320Scenario } from "@/modules/operations/dme-320/domain/scenario";
@@ -58,6 +58,20 @@ describe("scenario library resource authorization and concurrency", () => {
 
   afterEach(() => {
     vi.unstubAllEnvs();
+  });
+
+  it.each(["PATCH", "PUT"])("keeps the CSB practice fixture out of exams via %s", async method => {
+    vi.mocked(getCurrentProfile).mockResolvedValue(admin);
+    const query = vi.fn().mockResolvedValueOnce({ rows: [{ revision: 0 }] }).mockResolvedValueOnce({ rows: [{
+      id: scenarioId, module_id: "dvor-1150a", definition_json: { practiceRepair: "csb-tx1-v1" },
+    }] });
+    vi.mocked(withDatabaseTransaction).mockImplementation(async work => work({ query } as never));
+    const response = await (method === "PATCH" ? PATCH : PUT)(new Request("http://localhost/api/scenario-libraries", {
+      method, headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ moduleId: "dvor-1150a", scenarioIds: [scenarioId], libraryKind: "exam", selected: true, expectedRevision: 0 }),
+    }));
+    expect(response.status).toBe(400);
+    expect(query).toHaveBeenCalledTimes(2);
   });
 
   it("rejects teacher A when the selected source belongs to teacher B", async () => {

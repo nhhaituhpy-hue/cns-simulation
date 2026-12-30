@@ -168,6 +168,11 @@ export function guideDvor1150a(s: VorPmdtStore, scope: VorPmdtStore["scenario"])
       (e.scope.runId === scope.runId && e.scope.scenarioId === d.id && e.scope.startedAt === scope.startedAt)) ? [e.controlId] : []),
     selectedHardwareOccurrenceKeys: s.scenarioHardwareSelection,
   });
+  if (d.practiceRepair && !result.hardwareComplete && !missing(result, "pmdt-read-cs") && s.securityLevel >= 3 && s.config.simulation.local) {
+    return s.scenarioStage === "hardware"
+      ? { id: "repair:pick", text: "Tích CARRIER AMP TX1 (1A5A3), rồi nhấn Thay." }
+      : { id: "repair:open", text: "Nhấn Thay khối/card để chọn khối cần thay." };
+  }
   const first = start(s, result, d.diagnosis, s.config.simulation.local, "1150A", s.diagnosticState.status === "running");
   if (first) return first;
   if (s.protectionState.remaining > 0) return { id: "wait:transfer", text: "Chờ PMDT hoàn tất chuyển máy hoặc khởi động lại." };
@@ -197,6 +202,11 @@ export function guideDvor1150a(s: VorPmdtStore, scope: VorPmdtStore["scenario"])
       if (s.configDirty && !Object.is(getDvorConfigValue(s.configDraft, id), getDvorConfigValue(s.config, id))) return apply(s, screen, field.section);
       return { id: `change:${id}`, text: `${views[screen] ?? field.section}: chỉnh ${label} sang một giá trị hợp lệ khác để ghi nhận thay đổi.` };
     }
+  }
+  if (d.practiceRepair && missing(result, "repair-order")) {
+    if (!s.config.simulation.integralMonitorBypass) return { id: "repair:bypass", text: "Bật lại Integral Monitor Bypass trước khi hoàn tất hiệu chỉnh." };
+    if (missing(result, "phase-after-power")) return s.configDirty ? apply(s, "tx-config-offsets", "Offsets and Scale Factors")
+      : { id: "repair:phase", text: "Công suất đã đổi sau lần chỉnh pha. Chỉnh lại pha Fine TX1 một bước rồi Apply, sau đó đưa về 33°." };
   }
   if (missing(result, "active-transmitter") || (s.derived.voting.activeTransmitter && s.config.transmitters[s.derived.voting.activeTransmitter].faults.carrierVswr)) return transfer();
   if (missing(result, "monitor-bypass")) return bypass("integral");

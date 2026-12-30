@@ -15,6 +15,7 @@ import type {
   DvorTransmitterId,
 } from "./config-types";
 import {
+  DVOR_BLOCKS,
   dvorHardwareOccurrenceKey,
   resolveDvorHardwareOccurrence,
   type DvorBlockId,
@@ -84,6 +85,7 @@ export interface Dvor1150aScenarioEvidence {
  * training workstation and discard after the exercise.
  */
 export interface Dvor1150aScenarioDefinition {
+  practiceRepair?: "csb-tx1-v1";
   schemaVersion: 1;
   id: string;
   name: string;
@@ -249,6 +251,44 @@ function createPresetDvor1150aScenarioDefinition(): Dvor1150aScenarioDefinition 
   // newly authored scenario receives the open default.
   delete scenario.editPolicy;
   return scenario;
+}
+
+export const practiceCards = DVOR_BLOCKS.flatMap(block => block.cabinetHotspots.map(slot => {
+  const position = resolveDvorHardwareOccurrence(block.id, slot.id)!;
+  const label = block.diagramHotspots.find(h => h.id === position.diagramHotspotId)?.label ?? block.name;
+  return { key: dvorHardwareOccurrenceKey(position), label, slot: slot.label };
+}));
+const csbTx1 = createHardwareTarget("carrier-amplifier", "diagram-carrier-1", "1A5A3");
+export const csbTx1Key = dvorHardwareOccurrenceKey(csbTx1);
+export const csbPower = "transmitters.tx1.offsets.outputPowerScale";
+export const csbPhase = "transmitters.tx1.offsets.carrierSidebandPhaseOffsetFine";
+
+/** Dedicated training fixture, not a new station default or historical preset. */
+export function createCsbPractice(): Dvor1150aScenarioDefinition {
+  const d = createPresetDvor1150aScenarioDefinition();
+  d.practiceRepair = "csb-tx1-v1";
+  d.id = "tst-tx1-rf-recovery-v1";
+  d.name = "TX1 · Mất công suất sóng mang";
+  d.description = "TX1 đang nối anten. Kiểm tra công suất trên PMDT, thay khối lỗi và hiệu chỉnh lại công suất, pha CSB–SB. Khôi phục 100 W, bỏ Monitor Bypass và kiểm tra cả hai Monitor.";
+  d.startPolicy.startLocal = true;
+  d.startPolicy.startMonitorBypassed = true;
+  const { transmitters, monitor } = d.configuration;
+  transmitters.tx1.nominal.outputPower = transmitters.tx2.nominal.outputPower = 100;
+  transmitters.tx1.offsets.outputPowerScale = 80;
+  transmitters.tx1.offsets.carrierSidebandPhaseOffsetFine = -40;
+  monitor.calibration.mon1.txPowerScale = monitor.calibration.mon2.txPowerScale = 100;
+  Object.assign(monitor.alarmLimits.txPower, { alarmLow: 85, preAlarmLow: 95, nominal: 100, preAlarmHigh: 105, alarmHigh: 115 });
+  d.studentEditableFieldIds = [csbPower, csbPhase];
+  d.successCriteria.configurationValues = [{ fieldId: csbPower, value: 100 }, { fieldId: csbPhase, value: 33 }];
+  d.taskTargets = d.studentEditableFieldIds.map(fieldId => ({ fieldId, requirement: "change-applied" }));
+  d.diagnosis = {
+    disposition: "replace-module", diagnosticRun: "not-required", diagnosticSubsystem: "Carrier PA",
+    diagnosticResult: "CSB TX1 · 1A5A3", faultSummary: "Mất sóng mang ở đầu ra bộ khuếch đại TX1.",
+    manualReferences: ["§6.4.23, 1A5A3/1A5A4 CSB AMP Replacement"],
+    pmdtCheckpoints: [{ id: "read-cs", label: "Transmitters > Data > Transmitter Data", viewId: "tx-data-main" }],
+    requiredActionControlIds: [], expectedHardware: [structuredClone(csbTx1)],
+  };
+  return d;
 }
 
 export function createLowCarrierAnd9960Scenario(): Dvor1150aScenarioDefinition {
@@ -593,6 +633,8 @@ export function configurationForDvor1150aScenario(
     integralMonitorBypass: definition.startPolicy.startMonitorBypassed,
   };
 
+  delete next.simulation.csbTx1;
+  if (definition.practiceRepair === "csb-tx1-v1") next.simulation.csbTx1 = "failed";
   const mainId = definition.startPolicy.mainTransmitterId;
   const standbyId: DvorTransmitterId = mainId === "tx1" ? "tx2" : "tx1";
   next.transmitters[mainId].enabled = true;
@@ -686,7 +728,11 @@ export function dvor1150aNativeFieldEvidence(definition: Dvor1150aScenarioDefini
     const key = fieldId === "simulation.local" ? "local" : "monitorBypass";
     for (const action of history.filter(action => action.controlId === fieldId && action.accepted)) {
       if (action.actor !== "student" || action.kind !== "control" || !Object.is(action.before?.[key], previous)
-        || typeof action.after?.[key] !== "boolean" || Object.is(action.before?.[key], action.after[key])) return [];
+        || typeof action.after?.[key] !== "boolean") return [];
+      if (Object.is(previous, action.after[key])) {
+        if (definition.practiceRepair === "csb-tx1-v1" && fieldId === "simulation.integralMonitorBypass") continue;
+        return [];
+      }
       previous = action.after[key];
       applied.push(action);
     }
@@ -868,10 +914,33 @@ export function evaluateDvor1150aScenario(
     extraKeys,
   };
   const requiresHardware = diagnosis?.disposition === "replace-module";
-  const hardwareComplete = !requiresHardware || (expectedKeys.length > 0 && hardware.exactMatch);
+  const repair = definition.practiceRepair === "csb-tx1-v1";
+  const replacement = repair ? evidence.actionHistory?.find(a => a.accepted && a.actor === "student" && a.kind === "control"
+    && a.controlId === "practice-replace-card" && a.input === csbTx1Key && a.before?.scenarioStage === "hardware"
+    && a.after?.scenarioStage === "pmdt" && a.before?.local === true) : undefined;
+  const installed = Boolean(replacement && currentConfiguration?.simulation.csbTx1 === "installed"
+    && evidence.actionHistory?.some(a => a.sequence < replacement.sequence && a.actor === "student" && a.kind === "view"
+      && a.accepted && a.controlId === "tx-data-main" && a.after?.view === "tx-data-main"));
+  const hardwareComplete = !requiresHardware || (expectedKeys.length > 0 && hardware.exactMatch && (!repair || installed));
+  if (repair) {
+    const power = snapshot.data.txPower[0]?.tx1;
+    const green = [snapshot.monitors.mon1, snapshot.monitors.mon2].every(m => m.enabled && m.healthy
+      && Object.values(m.parameters).every(p => p.indicator === "green"));
+    const applied = (field: string) => dvor1150aNativeFieldEvidence(definition, field, currentConfiguration, evidence,
+      runtime.startedAt, runtime.runId, runtime.scenarioId).at(-1)?.sequence ?? 0;
+    const watts = applied(csbPower), phase = applied(csbPhase), release = applied("simulation.integralMonitorBypass");
+    const aligned = installed && !!replacement && watts > replacement.sequence && phase >= watts;
+    const ordered = aligned && release > phase;
+    baselineChecks.push(
+      { id: "carrier-tx1", label: "CS TX1 · 100 W", passed: snapshot.voting.activeTransmitter === "tx1" && power === 100, detail: `${power} W` },
+      { id: "both-monitors", label: "MON 1 và MON 2", passed: green, detail: green ? "Bình thường" : "Chưa xanh toàn bộ" },
+      { id: "phase-after-power", label: "Chỉnh pha CSB–SB sau công suất", passed: aligned, detail: aligned ? "Đã hiệu chỉnh" : "Chưa xác nhận pha sau khi chỉnh công suất" },
+      { id: "repair-order", label: "Thay khối → công suất → pha → bỏ Bypass", passed: ordered, detail: ordered ? "Đúng trình tự" : "Chưa đủ thao tác theo trình tự" },
+    );
+  }
   const baselineComplete = (baselineChecks.length > 0 || configurationChecks.length > 0)
     && baselineChecks.every(check => check.passed);
-  const pmdtComplete = (requiresHardware || baselineComplete) && configurationComplete && taskComplete
+  const pmdtComplete = ((requiresHardware && !repair) || baselineComplete) && configurationComplete && taskComplete
     && pmdtChecks.every(check => check.passed) && actionChecks.every(check => check.passed);
   const checks = [
     ...baselineChecks,
@@ -1023,6 +1092,20 @@ export function validateDvor1150aScenarioDefinition(
   }
   if (definition.configuration.transmitters[definition.startPolicy.mainTransmitterId].faults.disabled) {
     issues.push("Starting main transmitter must not be forced disabled.");
+  }
+  if (definition.practiceRepair !== undefined) {
+    // The v1 fixture has one fixed physical model and rubric. JSONB can reorder keys.
+    const template = createCsbPractice();
+    const matches = (a: unknown, b: unknown): boolean => {
+      if (Object.is(a, b)) return true;
+      if (!a || !b || typeof a !== "object" || typeof b !== "object" || Array.isArray(a) !== Array.isArray(b)) return false;
+      return Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([key, v]) =>
+        Object.hasOwn(b, key) && matches(v, (b as Record<string, unknown>)[key]));
+    };
+    if (!["practiceRepair", "configuration", "startPolicy", "diagnosis", "studentEditableFieldIds", "taskTargets", "successCriteria", "editPolicy"]
+      .every(key => matches(definition[key as keyof Dvor1150aScenarioDefinition], template[key as keyof Dvor1150aScenarioDefinition]))) {
+      issues.push("Kịch bản thay CSB không khớp cấu hình thực hành v1.");
+    }
   }
   const successKeys = ["requireIntegralMonitorNormal", "requireActiveTransmitter", "requireNoSidebandVswrAlarm", "requireMonitorBypassCleared"];
   for (const key of successKeys) if (typeof definition.successCriteria[key as keyof typeof definition.successCriteria] !== "boolean") issues.push(`Success criterion ${key} must be boolean.`);

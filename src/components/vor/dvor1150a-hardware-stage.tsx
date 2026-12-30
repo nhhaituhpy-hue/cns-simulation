@@ -5,10 +5,10 @@ import { ArrowLeft } from "@phosphor-icons/react/dist/csr/ArrowLeft";
 import { CheckCircle } from "@phosphor-icons/react/dist/csr/CheckCircle";
 import { Circuitry } from "@phosphor-icons/react/dist/csr/Circuitry";
 import { WarningCircle } from "@phosphor-icons/react/dist/csr/WarningCircle";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { DvorHardwareSelector } from "@/modules/devices/dvor-1150a/dvor-block-diagram";
 import { dvorHardwareOccurrenceKey } from "@/modules/devices/dvor-1150a/block-diagram-data";
-import { evaluateDvor1150aScenario } from "@/lib/dvor1150a";
+import { evaluateDvor1150aScenario, practiceCards } from "@/lib/dvor1150a";
 import { useVorPmdtStore } from "@/stores/vor-pmdt-store";
 
 function buildEvidence(state: ReturnType<typeof useVorPmdtStore.getState>) {
@@ -38,6 +38,7 @@ export function Dvor1150aHardwareStage() {
   const [error, setError] = useState<string | null>(null);
 
   if (!scenario.active || scenario.definition?.diagnosis?.disposition !== "replace-module") return null;
+  if (scenario.definition.practiceRepair) return <PracticeCardList key={scenario.runId} />;
   const evaluation = evaluateDvor1150aScenario(
     scenario,
     derived,
@@ -138,4 +139,35 @@ export function Dvor1150aHardwareStage() {
       </main>
     </div>
   );
+}
+
+function PracticeCardList() {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [selected, select] = useState("");
+  const [error, setError] = useState(false);
+  const replace = useVorPmdtStore(s => s.replacePracticeCard);
+  const setStage = useVorPmdtStore(s => s.setScenarioStage);
+  useEffect(() => { dialog.current?.showModal(); }, []);
+  return <dialog ref={dialog} aria-labelledby="card-title" onCancel={() => setStage("pmdt")}
+    className="m-auto w-[min(46rem,94vw)] rounded-lg border border-[#a3b7ca] bg-white p-0 text-[#172f47] shadow-xl backdrop:bg-[#102638]/55">
+    <div className="flex max-h-[90dvh] flex-col">
+      <h2 className="border-b border-[#c7d6e4] px-5 py-3 text-lg font-bold" id="card-title">Thay khối/card</h2>
+      <div className="grid min-h-0 grid-cols-1 gap-px overflow-y-auto overscroll-contain bg-[#dae4ed] sm:grid-cols-2">
+        {practiceCards.map(card => <label key={card.key}
+          className="flex min-h-11 cursor-pointer items-center gap-3 bg-white px-4 py-2 text-xs hover:bg-[#f2f7fc] has-checked:bg-[#ddecfc] focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-[#1364ae]">
+          <input type="checkbox" className="size-4 shrink-0 accent-[#13588c]" checked={selected === card.key}
+            onChange={event => select(event.target.checked ? card.key : "")} />
+          <span className="grow font-semibold">{card.label.replace("CARRIER AMP", "CSB · CARRIER AMP")}</span>
+          <span className="font-mono text-[#425970]">{card.slot}</span>
+        </label>)}
+      </div>
+      <PracticeGuideMirror />
+      {error && <p className="px-4 py-2 text-sm text-[#982d20]" role="alert">Kiểm tra đăng nhập SEC3/SEC4 và chế độ Local trên PMDT.</p>}
+      <div className="flex justify-end gap-3 border-t border-[#c7d6e4] px-4 py-3 text-sm font-semibold">
+        <button type="button" className="min-h-11 rounded-md border border-[#aac1d5] px-5" onClick={() => setStage("pmdt")}>Hủy</button>
+        <button type="button" className="min-h-11 rounded-md bg-[#134f84] px-6 text-white disabled:bg-[#d6e1ed] disabled:text-[#485e70]"
+          disabled={!selected} onClick={() => { if (!replace(selected)) setError(true); }}>Thay</button>
+      </div>
+    </div>
+  </dialog>;
 }

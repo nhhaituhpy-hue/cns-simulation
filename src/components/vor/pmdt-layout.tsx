@@ -165,6 +165,9 @@ export function PmdtLayout({
         scenarioEvidence,
       )
     : null;
+  const repair = practiceReady && scenario.definition?.practiceRepair === "csb-tx1-v1";
+  const inspected = attemptEvents.some(e => e.viewId === "tx-data-main");
+  const installed = config.simulation.csbTx1 === "installed";
   const twoStageScenario = storeMode === "student" && scenario.active && scenario.definition?.diagnosis?.disposition === "replace-module";
   const setScenarioStage = useVorPmdtStore((state) => state.setScenarioStage);
   const setScenarioParametersOpen = useVorPmdtStore((state) => state.setScenarioParametersOpen);
@@ -210,7 +213,12 @@ export function PmdtLayout({
       getGuideStep={practiceReady ? () => guideDvor1150a(useVorPmdtStore.getState(), scenario) : undefined}
       getPayload={getPracticePayload}
       onRestart={() => scenario.definition ? startReviewScenario(scenario.definition) : false}
-      hardware={twoStageScenario ? {
+      hardware={repair ? {
+        label: installed ? "Đã thay khối/card" : "Thay khối/card",
+        available: inspected && !installed,
+        reason: !inspected ? "Kiểm tra Transmitter Data trước khi thay." : undefined,
+        onOpen: () => setScenarioStage("hardware"),
+      } : twoStageScenario ? {
         available: Boolean(scenarioEvaluation?.pmdtComplete),
         reason: !scenarioEvaluation?.pmdtComplete ? "Hoàn thành các checkpoint PMDT ở Bước 1 trước." : undefined,
         onOpen: () => setScenarioStage("hardware"),

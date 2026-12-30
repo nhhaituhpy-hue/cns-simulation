@@ -18,7 +18,7 @@ export interface PracticeWorkspaceProps {
   guideRunId?: string;
   getGuideStep?: PracticeGuideReader;
   onRestart?: () => boolean | void;
-  hardware?: { available: boolean; reason?: string; onOpen?: () => void };
+  hardware?: { label?: string; available: boolean; reason?: string; onOpen?: () => void };
   children: ReactNode;
 }
 const LockedContext = createContext(false);
@@ -61,7 +61,7 @@ export function PracticeWorkspace({ enabled = true, ...props }: PracticeWorkspac
         {scenario.difficulty ? <span className={styles.badge}>{({ basic: "Cơ bản", intermediate: "Trung bình", advanced: "Nâng cao", easy: "Cơ bản", medium: "Trung bình", hard: "Nâng cao" } as Record<string, string>)[scenario.difficulty] ?? scenario.difficulty}</span> : null}
         <h2>Mô tả tình huống</h2>
         <p className={styles.situation}>{scenario.description || "Thực hiện kiểm tra và xử lý tình huống trên simulator."}</p>
-        <div className={styles.note}>{task ?? "Thao tác trên thiết bị ở giữa. Khi hoàn tất, nộp bài một lần để hệ thống đối chiếu barem và tự hiển thị đánh giá."}</div>
+        {!props.hardware?.label && <div className={styles.note}>{task ?? "Thao tác trên thiết bị ở giữa. Khi hoàn tất, nộp bài một lần để hệ thống đối chiếu barem và tự hiển thị đánh giá."}</div>}
       </section> : null}
       <div className={active ? styles.center : styles.inactive} data-practice-center={enabled ? "true" : undefined} role={active ? "region" : undefined} aria-label={active ? "Simulator thao tác" : undefined} inert={locked || undefined}>
         <div className={active ? styles.nativeSurface : styles.inactive}>{props.children}</div>
@@ -70,7 +70,7 @@ export function PracticeWorkspace({ enabled = true, ...props }: PracticeWorkspac
         <PracticeGuide />
         <div className={styles.actions}>
           {!task || props.hardware ? <>
-            <button type="button" onClick={props.hardware?.onOpen} disabled={locked || !props.hardware?.available || !props.hardware.onOpen} className={styles.hardware}>Bước 2 · Xác định phần cứng</button>
+            <button type="button" onClick={props.hardware?.onOpen} disabled={locked || !props.hardware?.available || !props.hardware.onOpen} className={styles.hardware}>{props.hardware?.label ?? "Bước 2 · Xác định phần cứng"}</button>
             {props.hardware?.reason ? <p className={styles.help}>{props.hardware.reason}</p> : !props.hardware ? <p className={styles.help}>Kịch bản này chưa hỗ trợ bước xác định phần cứng.</p> : null}
           </> : null}
           {submission.submissionId ? <p className={styles.help}>Bài đã được lưu.</p> : null}

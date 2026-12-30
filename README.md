@@ -2,6 +2,13 @@
 
 Ứng dụng web phục vụ xây dựng kịch bản, thực hành chẩn đoán sự cố kỹ thuật và sát hạch/đánh giá kỹ thuật viên trên các nhóm thiết bị bảo đảm hoạt động bay (CNS): **VOR**, **DME**, **ADS-B**, **VHF** và **VSAT**.
 
+## DVOR 1150A — Ôn tập mất công suất sóng mang TX1
+
+- `createCsbPractice()` tạo bài TST riêng `tst-tx1-rf-recovery-v1` với `practiceRepair: "csb-tx1-v1"`. Lưu nguồn và tích **Ôn tập** riêng. Không tự seed khi deploy; không gắn vào thư viện Kiểm tra. Chỉ dùng với phiên bản hỗ trợ bài này. Bài SELEX cũ vẫn chấm theo điều kiện cũ.
+- Học viên đọc **Transmitters → Data**, chọn một vị trí trong **Thay khối/card**, rồi bấm **Thay**. Chọn nhầm không phục hồi sóng mang; các lần thay đều ghi trong nhật ký. Bài không tự đổi cấu hình khi tích ô. Chọn đúng 1A5A3 thì quay về PMDT, hiệu chỉnh **Output Power Scale** và **Carrier-Sideband Phase Offset (Fine)** trên TX1, Apply, bỏ Integral Monitor Bypass. Yêu cầu TX1 nối anten, 100 W và cả hai Monitor xanh. Hướng dẫn giải chỉ đọc trạng thái, không tự thao tác.
+- Mô hình huấn luyện, không phải quy trình bảo trì máy thật: mức sau thay 80 W, pha Fine −40°, đích 100% / +33° với Coarse 180° theo cấu hình TST. Đường CSB định chuẩn 100 W, tách khỏi các nhánh SB; chỉ dùng trong lượt này. Giới hạn công suất riêng của bài không ghi vào cấu hình trạm.
+- Kiểm tra: `npx vitest run tests/vor/csb-practice.test.ts tests/components/csb-card.test.tsx tests/api/scenario-libraries.test.ts`. QA PostgreSQL cô lập: lưu → cấp → học viên kiểm tra → thử nhầm TX2 → thay TX1 → hiệu chỉnh → nộp → đọc nhận xét.
+
 ## Điều hướng thiết bị — Back
 
 - Nút `Back` dùng chung cho phần mềm khai thác và sơ đồ khối → `/simulator`, danh sách kịch bản → `/authoring`, danh sách ôn tập → `/review`. Mở trực tiếp, tải lại hay mở tab mới đều về đúng danh mục, không phụ thuộc lịch sử trình duyệt.

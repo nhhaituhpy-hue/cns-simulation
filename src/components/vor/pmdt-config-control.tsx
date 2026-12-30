@@ -56,7 +56,8 @@ export function PmdtConfigControl({
   const [draftValue, setDraftValue] = useState(formatValue(value, digits));
   const [isEditing, setIsEditing] = useState(false);
   const scenarioAllowsField = !scenario.active
-    || [configFieldId, ...mirrorFieldIds].every((id) => isDvor1150aScenarioStudentEditable(scenario.definition, id));
+    || (config.simulation.csbTx1 !== "failed"
+      && [configFieldId, ...mirrorFieldIds].every((id) => isDvor1150aScenarioStudentEditable(scenario.definition, id)));
   const canEdit = !disabled && scenarioAllowsField && securityLevel >= 3 && local && Boolean(field);
   const lockedByScenario = scenario.active && !scenarioAllowsField;
   const isTextEntry = controlType === "number" || controlType === "text";

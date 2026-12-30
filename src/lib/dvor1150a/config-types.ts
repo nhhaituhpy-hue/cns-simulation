@@ -188,6 +188,8 @@ export interface Dvor1150aConfig {
   transmitters: Record<DvorTransmitterId, DvorTransmitterConfig>;
   monitor: DvorMonitorConfig;
   simulation: {
+    /** Transient TST exercise, never an authored station parameter. */
+    csbTx1?: "failed" | "installed";
     connected: boolean;
     local: boolean;
     integralMonitorBypass: boolean;
@@ -203,6 +205,7 @@ export interface DvorEffectiveTransmitter {
   load: boolean;
   effectiveAzimuthIndex: number;
   effectiveOutputPower: number;
+  carrierWatts?: number;
   effectiveVoiceModulation: number;
   effectiveIdentModulation: number;
   effectiveReferenceModulation: number;
