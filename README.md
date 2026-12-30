@@ -2,6 +2,12 @@
 
 Ứng dụng web phục vụ xây dựng kịch bản, thực hành chẩn đoán sự cố kỹ thuật và sát hạch/đánh giá kỹ thuật viên trên các nhóm thiết bị bảo đảm hoạt động bay (CNS): **VOR**, **DME**, **ADS-B**, **VHF** và **VSAT**.
 
+## Kịch bản — tải theo thiết bị
+
+- Danh sách PMDT và nguồn ADS-B sử dụng `GET /api/scenario-parameters?moduleId=…`. Lọc theo thiết bị và quyền trước khi đọc JSON; giữ GET không lọc cho tab cũ và GET theo `id` cho chi tiết. Khi tải lỗi, dùng **Thử lại**, không coi là danh sách trống hay hiển thị số lượng thư viện bằng 0.
+- Kịch bản DVOR 220 v1 trước Environmental Setup chỉ bổ sung `configuration.environment` mặc định lúc đọc nếu thiếu toàn bộ nhánh. Không thay `runtime.environment`, không ghi lại nguồn, bản đã cấp hoặc điểm thi. Cấu hình lỗi vẫn bị từ chối.
+- Kiểm tra: `npx vitest run tests/dvor220/scenario.test.ts tests/api/dme320-scenario-parameters.test.ts tests/layout/scenario-management-workspace.test.tsx tests/layout/scenario-library-controls.test.tsx`.
+
 ## DVOR 1150A — Ôn tập mất công suất sóng mang TX1
 
 - `createCsbPractice()` tạo bài TST riêng `tst-tx1-rf-recovery-v1` với `practiceRepair: "csb-tx1-v1"`. Lưu nguồn và tích **Ôn tập** riêng. Không tự seed khi deploy; không gắn vào thư viện Kiểm tra. Chỉ dùng với phiên bản hỗ trợ bài này. Bài SELEX cũ vẫn chấm theo điều kiện cũ.

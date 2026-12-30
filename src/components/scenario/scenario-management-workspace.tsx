@@ -10,7 +10,7 @@ import { CaretRight } from "@phosphor-icons/react/dist/csr/CaretRight";
 import { Trash } from "@phosphor-icons/react/dist/csr/Trash";
 import { WarningCircle } from "@phosphor-icons/react/dist/csr/WarningCircle";
 import styles from "@/components/scenario/scenario-list.module.css";
-import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
 import { getSimulatorModule } from "@/modules/core/registry";
 import type { SimulatorModuleDefinition } from "@/modules/core/types";
 import {
@@ -83,6 +83,10 @@ export function ScenarioManagementWorkspace({
 }: {
   moduleId: ScenarioParametersModuleId;
 }) {
+  return <DeviceScenarioWorkspace key={moduleId} moduleId={moduleId} />;
+}
+
+function DeviceScenarioWorkspace({ moduleId }: { moduleId: ScenarioParametersModuleId }) {
   const simulatorModule = getSimulatorModule(moduleId)!;
   const scenarioModule = getScenarioParametersModule(moduleId);
   if (!scenarioModule) {
@@ -104,37 +108,37 @@ export function ScenarioManagementWorkspace({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  async function loadScenarios() {
+  const [loadError, setLoadError] = useState(false);
+  const request = useRef<AbortController | null>(null);
+  const loadScenarios = useCallback(async () => {
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
+    const { signal } = controller;
     setIsLoading(true);
+    setLoadError(false);
     setError(null);
     try {
-      const response = await fetch("/api/scenario-parameters", {
-        cache: "no-store",
+      const response = await fetch(`/api/scenario-parameters?moduleId=${encodeURIComponent(moduleId)}`, {
+        cache: "no-store", signal,
       });
-      if (!response.ok) {
-        setError(
-          await responseMessage(response, "Không thể tải danh sách kịch bản."),
-        );
-        return;
+      if (!response.ok) throw new Error("List unavailable");
+      const payload: unknown = await response.json();
+      if (!Array.isArray(payload) || payload.some(row => !row || typeof row.id !== "string" || typeof row.moduleId !== "string")) {
+        throw new Error("Invalid scenario list");
       }
-      const payload = (await response.json()) as unknown;
-      if (!Array.isArray(payload))
-        throw new Error("API trả về danh sách kịch bản không hợp lệ.");
-      setScenarios(payload as StoredScenarioParameters[]);
-    } catch (loadError) {
-      setError(
-        loadError instanceof Error
-          ? loadError.message
-          : "Không thể tải danh sách kịch bản.",
-      );
+      if (!signal.aborted) setScenarios(payload as StoredScenarioParameters[]);
+    } catch {
+      if (!signal.aborted) setLoadError(true);
     } finally {
-      setIsLoading(false);
+      if (!signal.aborted) setIsLoading(false);
     }
-  }
+  }, [moduleId]);
 
   useEffect(() => {
     void loadScenarios();
-  }, []);
+    return () => request.current?.abort();
+  }, [loadScenarios]);
 
   const moduleScenarios = scenarios.filter(
     (scenario) => scenario.moduleId === moduleId,
@@ -370,7 +374,12 @@ export function ScenarioManagementWorkspace({
         setNotice(`Đã lưu “${name}”. Thư viện Ôn tập và Kiểm tra không thay đổi.`);
         void loadScenarios();
       }} />}
-      <ScenarioLibraryControls key={`libraries-${moduleId}`} moduleId={moduleId} scenarios={scenarios} disabled={isLoading || busyModuleId !== null}>
+      {loadError ? (
+        <div role="alert" className="mt-6 flex flex-wrap items-center gap-3 rounded-lg border border-[var(--color-danger-border)] bg-white px-4 py-3 text-sm text-[var(--color-danger)]">
+          <span>Không thể tải danh sách kịch bản {simulatorModule.shortName}.</span>
+          <Button variant="primary" onClick={() => void loadScenarios()}>Thử lại</Button>
+        </div>
+      ) : <ScenarioLibraryControls key={`libraries-${moduleId}`} moduleId={moduleId} scenarios={scenarios} disabled={isLoading || busyModuleId !== null} sourcesPending={isLoading}>
 
       <div className="mt-6 overflow-hidden rounded-[12px] border border-[var(--cns-border-subtle)] bg-[var(--cns-surface-card)] shadow-sm">
         <div className="overflow-x-auto" role="region" aria-label="Danh sách kịch bản" tabIndex={0}>
@@ -432,11 +441,11 @@ export function ScenarioManagementWorkspace({
         </div>
         <ScenarioLibraryStatus />
       </div>
-      </ScenarioLibraryControls>
+      </ScenarioLibraryControls>}
 
-      <p className="mt-3 text-[13px] leading-relaxed text-[var(--cns-text-secondary)]">
+      {!loadError && !isLoading && <p className="mt-3 text-[13px] leading-relaxed text-[var(--cns-text-secondary)]">
         Có {moduleScenarios.length} kịch bản {simulatorModule.shortName} đã lưu. Import cùng mã sẽ cập nhật kịch bản hiện có.
-      </p>
+      </p>}
     </main>
     </div>
   );

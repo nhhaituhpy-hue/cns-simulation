@@ -14,11 +14,12 @@ export function AdsbScenarioLibraryPanel({ refreshKey = 0, legacyScenarioIds, ch
   const [scenarios, setScenarios] = useState<StoredScenarioParameters[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
     setError(null);
-    fetch("/api/scenario-parameters", { cache: "no-store" })
+    fetch("/api/scenario-parameters?moduleId=ads-b", { cache: "no-store" })
       .then(async response => {
         if (!response.ok) throw new Error("Không thể tải Scenario Parameters ADS-B.");
         const payload: unknown = await response.json();
@@ -29,11 +30,11 @@ export function AdsbScenarioLibraryPanel({ refreshKey = 0, legacyScenarioIds, ch
         if (!cancelled) setError(reason instanceof Error ? reason.message : "Không thể tải Scenario Parameters ADS-B.");
       }).finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [refreshKey]);
+  }, [refreshKey, retry]);
   const visibleSources = scenarios.filter(s => legacyScenarioIds.includes(s.scenarioId));
   return <AdsbSourcesContext.Provider value={visibleSources}>
-    {error ? <p role="alert" className="mb-3 text-sm text-[var(--color-danger)]">{error}</p> : null}
-    <ScenarioLibraryControls moduleId="ads-b" scenarios={visibleSources} disabled={loading || !!error}>
+    {error ? <p role="alert" className="mb-3 text-sm text-[var(--color-danger)]">{error} <button type="button" className="min-h-11 px-3 font-semibold underline" onClick={() => setRetry(n => n + 1)}>Thử lại</button></p> : null}
+    <ScenarioLibraryControls moduleId="ads-b" scenarios={visibleSources} disabled={loading || !!error} sourcesPending={loading || !!error}>
       {children}
     </ScenarioLibraryControls>
   </AdsbSourcesContext.Provider>;

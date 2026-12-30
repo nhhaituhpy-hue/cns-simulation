@@ -78,19 +78,24 @@ const mockMediaCaptureScenarios = [
 export async function GET(request: Request) {
   const profile = await getCurrentProfile();
   if (!profile) return NextResponse.json({ error: "Chưa đăng nhập." }, { status: 401 });
-  const id = new URL(request.url).searchParams.get("id")?.trim();
+  const params = new URL(request.url).searchParams;
+  const id = params.get("id")?.trim();
+  const moduleId = params.get("moduleId");
   if (profile.role === "teacher" && !canAuthorScenario(profile)) {
     return NextResponse.json({ error: "Teacher authoring chưa được bật." }, { status: 403 });
   }
   if (profile.role === "student" && !id) {
     return NextResponse.json({ error: "Không có quyền quản lý kịch bản." }, { status: 403 });
   }
+  if (moduleId !== null && (params.has("id") || params.getAll("moduleId").length !== 1 || !isScenarioParametersModuleId(moduleId))) {
+    return NextResponse.json({ error: "Bộ lọc thiết bị không hợp lệ." }, { status: 400 });
+  }
   if (process.env.MEDIA_CAPTURE_MODE === "1") {
     if (id) {
       const match = mockMediaCaptureScenarios.find((s) => s.id === id);
       return NextResponse.json(match ? [match] : []);
     }
-    return NextResponse.json(mockMediaCaptureScenarios);
+    return NextResponse.json(mockMediaCaptureScenarios.filter(row => !moduleId || row.moduleId === moduleId));
   }
   if (isE2eTestMode()) return NextResponse.json([]);
 
@@ -140,14 +145,17 @@ export async function GET(request: Request) {
         [id, profile.id, ...ownership.values],
       );
     } else {
-      const ownership = scenarioOwnerPredicate({ profile, sourceAlias: "sp", parameterStart: 1 });
+      // Legacy tabs still request the complete list. Scope new requests before
+      // decoding JSON so a different device cannot invalidate this response.
+      const ownership = scenarioOwnerPredicate({ profile, sourceAlias: "sp", parameterStart: moduleId ? 2 : 1 });
       result = await queryDatabase(
         `select sp.*
          from public.simulator_scenario_parameters sp
          where sp.archived_at is null
+           ${moduleId ? "and sp.module_id = $1" : ""}
            and ${ownership.sql}
          order by sp.updated_at desc, sp.created_at desc`,
-        ownership.values,
+        moduleId ? [moduleId, ...ownership.values] : ownership.values,
       );
     }
     if (id && result.rows.length === 0) {

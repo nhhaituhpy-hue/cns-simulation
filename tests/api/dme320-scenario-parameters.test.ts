@@ -232,6 +232,39 @@ describe("DME 320 shared scenario library integration (mock database)", () => {
     expect(insertDatabaseRow).not.toHaveBeenCalled();
   });
 
+  it.each(["admin", "teacher"] as const)("filters the list in SQL before mapping for %s", async role => {
+    vi.stubEnv("CNS_TEACHER_SCENARIO_AUTHORING", "1");
+    vi.mocked(getCurrentProfile).mockResolvedValue(role === "admin" ? profile : teacherA);
+    const response = await GET(new Request("http://localhost/api/scenario-parameters?moduleId=dvor-1150a"));
+    expect(response.status).toBe(200);
+    const [sql, values] = vi.mocked(queryDatabase).mock.calls[0];
+    expect(sql).toContain("sp.module_id = $1");
+    expect(values).toEqual(role === "admin" ? ["dvor-1150a"] : ["dvor-1150a", teacherA.id]);
+    if (role === "teacher") {
+      expect(sql).toContain("sp.created_by = $2");
+      expect(sql).toContain("permission.grantee_user_id = $2");
+    }
+  });
+
+  it.each(["moduleId=", "moduleId=bogus", "moduleId=dvor-220&moduleId=ads-b", "moduleId=dme-320&id=other"])("does not broaden invalid filters: %s", async query => {
+    expect((await GET(new Request(`http://localhost/api/scenario-parameters?${query}`))).status).toBe(400);
+    expect(queryDatabase).not.toHaveBeenCalled();
+  });
+
+  it("reads the old unfiltered list with a missing DVOR 220 environment without modifying the source", async () => {
+    const d = createDefaultDvor220ScenarioDefinition();
+    const old = structuredClone(d);
+    Reflect.deleteProperty(old.configuration, "environment");
+    vi.mocked(queryDatabase).mockResolvedValueOnce({rows:[{
+      ...storedScenarioParametersToRow({ moduleId: "dvor-220", definition: d, createdBy: profile.id }),
+      id:"qa-old", definition_json:old, created_at:timestamp,
+    }]} as never);
+    const res = await GET(new Request("http://localhost/api/scenario-parameters"));
+    expect(res.status).toBe(200);
+    expect((await res.json())[0].definition).toEqual(d);
+    expect(old.configuration).not.toHaveProperty("environment");
+  });
+
   it("binds the teacher owner filter correctly when listing resources", async () => {
     vi.stubEnv("CNS_TEACHER_SCENARIO_AUTHORING", "1");
     vi.mocked(getCurrentProfile).mockResolvedValue(teacherA);

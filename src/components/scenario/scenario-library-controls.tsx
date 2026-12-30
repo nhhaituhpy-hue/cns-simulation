@@ -20,6 +20,8 @@ type LibraryControlsState = {
   selected: LibrarySelection;
   selectedCounts: Record<ScenarioLibraryKind, number>;
   availableCount: number;
+  ready: boolean;
+  sourcesPending: boolean;
   disabled: boolean;
   loading: boolean;
   busy: boolean;
@@ -74,10 +76,11 @@ function SelectAllCheckbox({ kind, checked, indeterminate, disabled, onChange }:
   </label>;
 }
 
-export function ScenarioLibraryControls({ moduleId, scenarios, disabled = false, children }: {
+export function ScenarioLibraryControls({ moduleId, scenarios, disabled = false, sourcesPending = false, children }: {
   moduleId: ScenarioParametersModuleId;
   scenarios: readonly StoredScenarioParameters[];
   disabled?: boolean;
+  sourcesPending?: boolean;
   children: ReactNode;
 }) {
   const [snapshot, setSnapshot] = useState<LibrarySnapshot>(EMPTY_SNAPSHOT);
@@ -97,6 +100,7 @@ export function ScenarioLibraryControls({ moduleId, scenarios, disabled = false,
   };
 
   useEffect(() => {
+    if (sourcesPending) return;
     const currentEpoch = ++epoch.current;
     setLoading(true);
     setReady(false);
@@ -115,10 +119,10 @@ export function ScenarioLibraryControls({ moduleId, scenarios, disabled = false,
       if (currentEpoch === epoch.current) setLoading(false);
     });
     return () => { epoch.current = currentEpoch + 1; };
-  }, [moduleId, idsKey]);
+  }, [moduleId, idsKey, sourcesPending]);
 
   async function save(kind: ScenarioLibraryKind, changedIds: string[], checked: boolean) {
-    if (!ready || loading || disabled || saveLock.current) return;
+    if (!ready || loading || sourcesPending || disabled || saveLock.current) return;
     const currentEpoch = epoch.current;
     saveLock.current = true;
     setBusy(true);
@@ -174,8 +178,8 @@ export function ScenarioLibraryControls({ moduleId, scenarios, disabled = false,
     if (availableIds.length > 0) void save(kind, availableIds, checked);
   }
 
-  return <LibraryControlsContext.Provider value={{ selected, selectedCounts, availableCount: availableIds.length,
-    disabled: disabled || !ready || loading || busy, loading, busy, error, notice, toggle, toggleAll }}>
+  return <LibraryControlsContext.Provider value={{ selected, selectedCounts, ready, sourcesPending, availableCount: availableIds.length,
+    disabled: disabled || sourcesPending || !ready || loading || busy, loading: loading || sourcesPending, busy, error, notice, toggle, toggleAll }}>
     {children}
   </LibraryControlsContext.Provider>;
 }
@@ -214,11 +218,12 @@ export function ScenarioLibraryCells({ scenario, disabled = false }: { scenario:
 
 export function ScenarioLibraryStatus() {
   const controls = useLibraryControls();
+  if (controls.sourcesPending) return null;
   return <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--cns-border-subtle)] bg-[var(--cns-surface-table-header)] px-4 py-3 text-[13px] sm:px-6">
-    <div className="flex gap-2">
+    {controls.ready && !controls.loading && <div className="flex gap-2">
       <CountBadgePill>Ôn tập {controls.selectedCounts.practice}</CountBadgePill>
       <CountBadgePill>Kiểm tra {controls.selectedCounts.exam}</CountBadgePill>
-    </div>
+    </div>}
     {controls.error ? <p role="alert" className="text-[var(--color-danger)]">{controls.error}</p>
       : <p role="status" className={controls.notice ? "text-[var(--color-success)]" : "text-[var(--cns-text-secondary)]"}>
         {controls.loading ? "Đang tải trạng thái thư viện…" : controls.busy ? "Đang lưu…" : controls.notice ?? "Tích hoặc bỏ tích để tự lưu vào thư viện."}

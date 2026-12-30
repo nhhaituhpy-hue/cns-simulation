@@ -1,3 +1,4 @@
+import { hasSameJsonShape as hasExactShape } from "@/lib/simulator-config/shape";
 import { cloneDvor220, createDefaultDvor220Configuration, createInitialDvor220State } from "./defaults";
 import { createNativeParameterEvidence } from "@/lib/simulator-config/native-parameter-evidence";
 import {
@@ -391,17 +392,25 @@ export function parseDvor220ScenarioDefinition(value: unknown): Dvor220ScenarioD
   if (!value || typeof value !== "object") return null;
   const candidate = value as Partial<Dvor220ScenarioDefinition>;
   const reference = createDefaultDvor220ScenarioDefinition();
+  const config = candidate.configuration;
+  if (!config || typeof config !== "object" || Array.isArray(config)) return null;
+  // Early v1 scenarios predate Environmental Setup. Only fill an absent branch
+  // in the read model. runtime.environment holds independent fault conditions.
+  const configuration = Object.hasOwn(config, "environment")
+    ? config
+    : { ...config, environment: reference.configuration.environment };
   if (candidate.schemaVersion !== DVOR220_SCENARIO_SCHEMA_VERSION
     || typeof candidate.id !== "string"
     || typeof candidate.name !== "string"
     || typeof candidate.description !== "string"
     || !["basic", "intermediate", "advanced"].includes(candidate.difficulty ?? "")
-    || !hasSameJsonShape(candidate.configuration, reference.configuration)
+    || !hasSameJsonShape(configuration, reference.configuration)
+    || !hasExactShape(configuration.environment, reference.configuration.environment)
     || !candidate.runtime
     || !candidate.successCriteria) {
     return null;
   }
-  const parsed = cloneDvor220(candidate as Dvor220ScenarioDefinition);
+  const parsed = cloneDvor220({ ...candidate, configuration } as Dvor220ScenarioDefinition);
   try {
     return validateDvor220ScenarioDefinition(parsed).length === 0 ? parsed : null;
   } catch {

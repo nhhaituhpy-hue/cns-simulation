@@ -157,3 +157,30 @@ describe("MOPIENS DVOR 220 training scenarios", () => {
     ]);
   });
 });
+
+describe('DVOR 220 v1 Environmental Setup compatibility', () => {
+  it('fills only a missing configuration.environment and preserves runtime alarms and caller input', () => {
+    const current = createCarrierAnd9960DegradationScenario();
+    current.runtime.environment.smoke = true;
+    const legacy = structuredClone(current);
+    Reflect.deleteProperty(legacy.configuration, 'environment');
+    const parsed = parseDvor220ScenarioDefinition(legacy);
+    expect(parsed).not.toBeNull();
+    expect(parsed).toEqual(current);
+    expect(legacy.configuration).not.toHaveProperty('environment');
+    parsed!.configuration.environment.analogInputs[0] = true;
+    expect(parseDvor220ScenarioDefinition(legacy)).toEqual(current);
+  });
+  it('keeps explicit environmental settings; rejects null, partial and invalid IO, or other missing keys', () => {
+    const d = createDefaultDvor220ScenarioDefinition();
+    d.configuration.environment.analogInputs[1] = true;
+    expect(parseDvor220ScenarioDefinition(d)).toEqual(d);
+    for (const environment of [null, {}, {...d.configuration.environment, digitalInputs: [false]},
+      {...d.configuration.environment, analogInputs: Array(8).fill('bad')}]) {
+      expect(parseDvor220ScenarioDefinition({...d, configuration: {...d.configuration,environment}})).toBeNull();
+    }
+    Reflect.deleteProperty(d.configuration, 'environment');
+    Reflect.deleteProperty(d.configuration, 'monitor');
+    expect(parseDvor220ScenarioDefinition(d)).toBeNull();
+  });
+});

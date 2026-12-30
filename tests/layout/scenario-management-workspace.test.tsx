@@ -1,5 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ScenarioLibraryStatus } from "@/components/scenario/scenario-library-controls";
+import { AdsbScenarioLibraryPanel } from "@/components/scenario/adsb-scenario-library-panel";
 import { ScenarioManagementWorkspace } from "@/components/scenario/scenario-management-workspace";
 
 function scenario(overrides: Record<string, unknown>) {
@@ -21,6 +23,35 @@ function scenario(overrides: Record<string, unknown>) {
 
 describe("ScenarioManagementWorkspace", () => {
   afterEach(() => vi.unstubAllGlobals());
+
+  it("does not report an empty list or counts on failure, and retries only the current device", async () => {
+    let fail = true;
+    const fetcher = vi.fn(async (url: string) => url.startsWith("/api/scenario-libraries")
+      ? Response.json({ practice: [], exam: [], libraryRevisions: {practice: 1, exam: 0} })
+      : fail ? Response.json({error: "Không thể tải Scenario Parameters."}, {status: 500}) : Response.json([]));
+    vi.stubGlobal("fetch", fetcher);
+    render(<ScenarioManagementWorkspace moduleId="dvor-1150a" />);
+    expect(await screen.findByRole("alert")).toBeVisible();
+    expect(screen.queryByText(/Chưa có kịch bản|0 tình huống|Có 0 kịch bản|Ôn tập 0|Kiểm tra 0/)).toBeNull();
+    fail = false;
+    fireEvent.click(screen.getByRole("button", { name: "Thử lại" }));
+    expect(await screen.findByText(/Chưa có kịch bản/)).toBeVisible();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(fetcher.mock.calls.filter(([url])=>url.includes("scenario-parameters"))).toEqual([
+      ["/api/scenario-parameters?moduleId=dvor-1150a", expect.anything()],
+      ["/api/scenario-parameters?moduleId=dvor-1150a", expect.anything()],
+    ]);
+  });
+
+  it("scopes ADS-B sources and does not display fabricated counts on a load failure", async () => {
+    const fetcher = vi.fn(async (url: string) => url.startsWith("/api/scenario-libraries")
+      ? Response.json({ practice: [], exam: [], libraryRevisions: {practice: 1, exam: 0} }) : new Response(null,{status:503}));
+    vi.stubGlobal("fetch", fetcher);
+    render(<AdsbScenarioLibraryPanel legacyScenarioIds={[]}><ScenarioLibraryStatus /></AdsbScenarioLibraryPanel>);
+    await screen.findByRole("alert");
+    expect(screen.queryAllByText(/Đang tải trạng thái thư viện|Ôn tập 0|Kiểm tra 0/)).toHaveLength(0);
+    expect(fetcher).toHaveBeenCalledWith("/api/scenario-parameters?moduleId=ads-b",expect.anything());
+  });
 
   it("places independent library checkboxes in the scenario table without a separate settings panel", async () => {
     vi.stubGlobal("fetch", vi.fn((url: string) => Promise.resolve(new Response(JSON.stringify(
@@ -56,7 +87,8 @@ describe("ScenarioManagementWorkspace", () => {
     render(<ScenarioManagementWorkspace moduleId={moduleId} />);
     expect(screen.queryByText(/Quản lý các kịch bản \(scenario\)/)).not.toBeInTheDocument();
     expect(screen.queryByText(/JSON đúng schema/)).not.toBeInTheDocument();
-    expect(screen.getByText(/Import cùng mã sẽ cập nhật kịch bản hiện có/)).toBeVisible();
+    expect(await screen.findByText(/Import cùng mã sẽ cập nhật kịch bản hiện có/)).toBeVisible();
+    expect(fetcher).toHaveBeenCalledWith(`/api/scenario-parameters?moduleId=${moduleId}`, expect.anything());
     const scenarioButton = await screen.findByRole("button", { name: /QA DVOR 220 - Carrier/ });
     const create = screen.getByRole("region", { name: "Tạo kịch bản" });
     expect(within(create).getAllByRole("button")).toHaveLength(1);

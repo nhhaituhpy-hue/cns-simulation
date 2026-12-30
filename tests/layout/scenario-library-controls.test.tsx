@@ -171,6 +171,7 @@ describe("inline library auto-save", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(json({ error: "Unavailable" }, 503)));
     render(<Controls />);
     await screen.findByRole("alert");
+    expect(screen.queryByText(/Ôn tập 0|Kiểm tra 0/)).toBeNull();
     expect(screen.getAllByRole("checkbox").every(e => (e as HTMLInputElement).disabled)).toBe(true);
   });
 
