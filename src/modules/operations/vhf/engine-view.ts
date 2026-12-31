@@ -241,6 +241,8 @@ export function snapshot(s: State): Snapshot {
     keyed,
     watts,
     swr,
+    // Rev. 21 p.192: VSWR requires forward and reflected measurements.
+    measuredSwr: watts > 0 ? swr : null,
     low,
     signal,
     sq,

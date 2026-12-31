@@ -1,3 +1,5 @@
+import { recordDemod } from './engine-alarms';
+import { snapshot } from './engine-link';
 import type { Flags, Options, Param, State, Value } from './engine-types';
 
 // Page = one-based PDF page, not the page printed in the footer. Defaults are
@@ -231,7 +233,7 @@ export function initial(options: Options = {}): State {
       return [p.key, validValue(p.key, value) ? value : p.default];
     }),
   );
-  return {
+  const state: State = {
     now: 0,
     runId: options.runId ?? 'TST',
     scenarioId: options.scenarioId ?? 'free',
@@ -242,6 +244,7 @@ export function initial(options: Options = {}): State {
     faults: flags(faultIds, false, options.faults),
     events: [],
     history: [],
+    cdmLog: [],
     feedbackAt: null,
     access: Object.fromEntries(controlled.map((unit) => [unit, 'off'])),
     ...(options.allowed ? { allowed: [...options.allowed] } : {}),
@@ -249,4 +252,5 @@ export function initial(options: Options = {}): State {
     selectedBackup: flags(['cdm', 'cel', 'buc'], false),
     acknowledged: {},
   };
+  return recordDemod(state, snapshot(state));
 }

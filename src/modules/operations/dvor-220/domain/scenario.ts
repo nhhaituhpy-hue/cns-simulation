@@ -3,7 +3,7 @@ import { cloneDvor220, createDefaultDvor220Configuration, createInitialDvor220St
 import { createNativeParameterEvidence } from "@/lib/simulator-config/native-parameter-evidence";
 import {
   advanceDvor220Time,
-  appendDvor220Log,
+  synchronizeDvor220Clock,
   deriveDvor220AssignedSignal,
   deriveDvor220Snapshot,
   isDvor220MonitorChannelEnabled,
@@ -67,8 +67,8 @@ export function createDefaultDvor220ScenarioDefinition(): Dvor220ScenarioDefinit
 export function createCarrierAnd9960DegradationScenario(): Dvor220ScenarioDefinition {
   const scenario = createDefaultDvor220ScenarioDefinition();
   scenario.id = "tx1-carrier-9960-degradation";
-  scenario.name = "TX1 Carrier and 9960 Hz Degradation";
-  scenario.description = "TX1 starts with low carrier and four low sidebands. Restore carrier power and 9960 Hz modulation through PMDT Setup or Transmitter Helper.";
+  scenario.name = "Suy giảm công suất sóng mang và điều chế 9960 Hz";
+  scenario.description = "Kiểm tra hiện trạng, xác định nguyên nhân và khôi phục hoạt động bình thường.";
   scenario.difficulty = "intermediate";
   scenario.configuration.transmitters.tx1.carrierScalePercent = 50;
   scenario.configuration.transmitters.tx1.sidebandPowerW = {
@@ -93,7 +93,7 @@ function preserveSessionContext(fresh: Dvor220DeviceState, current: Dvor220Devic
   fresh.connection = cloneDvor220(current.connection);
   fresh.session = cloneDvor220(current.session);
   fresh.accounts = cloneDvor220(current.accounts);
-  fresh.history = cloneDvor220(current.history);
+  fresh.history.parameterChanges = cloneDvor220(current.history.parameterChanges);
 }
 
 function setRfOutputs(state: Dvor220DeviceState, transmitterId: Dvor220TransmitterId, on: boolean) {
@@ -150,6 +150,31 @@ function applyScenarioRuntime(
   state.measurementOverrides = cloneDvor220(scenario.runtime.measurementOverrides);
 }
 
+// Exercise only the detached equipment. Give the operator the resulting RF
+// path and timed LMI history, not a simulated login or extra attempt time.
+function handOverDvor220Protection(seed: Dvor220DeviceState) {
+  const { monitor, system } = seed.configuration.running;
+  const averagingMs = monitor.measurementAverageCount * 100;
+  const readyMs = Math.max(averagingMs, monitor.powerOnHoldoffMs);
+  let state = advanceDvor220Time(seed, readyMs);
+  if (state.executive.pendingSinceMs !== null) {
+    const delay = state.executive.phase === "pending-shutdown"
+      ? system.controlFaultShutdownDelayMs : monitor.executiveAlarmDelayMs;
+    const remaining = state.executive.pendingSinceMs + delay - state.nowMs;
+    state = advanceDvor220Time(state, Math.max(0, remaining));
+  }
+  if (state.executive.changeoverFlag) {
+    // Show the new signal rather than stale samples from the failed TX.
+    state = advanceDvor220Time(state, averagingMs);
+  } else if (!state.executive.phase.startsWith("shutdown")) {
+    return seed;
+  }
+  const elapsed = state.nowMs - seed.nowMs;
+  const result = synchronizeDvor220Clock(state, seed.nowMs);
+  for (const row of result.history.lmi) row.timestampMs -= elapsed;
+  return result;
+}
+
 export function startDvor220Scenario(
   current: Dvor220DeviceState,
   definition: Dvor220ScenarioDefinition,
@@ -159,24 +184,26 @@ export function startDvor220Scenario(
     nowMs: current.nowMs,
     configuration: scenario.configuration,
   });
-  preserveSessionContext(next, current);
+  next.keylock = current.keylock;
   applyScenarioRuntime(next, scenario);
+  next = reconcileDvor220State(next);
+  if (!scenario.runtime.startMonitorBypassed && current.keylock !== "MAINT") {
+    next = handOverDvor220Protection(next);
+  }
+  preserveSessionContext(next, current);
   next.scenario = {
     active: true,
     definition: scenario,
     startedAtMs: current.nowMs,
   };
   next.parameterEvidence = createNativeParameterEvidence("dvor-220", scenario.id, current.nowMs);
-  appendDvor220Log(next, "event", `Scenario started: ${scenario.name}`, "SYSTEM");
-  next = reconcileDvor220State(next);
+
   return next;
 }
 
 export function restartDvor220Scenario(current: Dvor220DeviceState): Dvor220DeviceState | null {
   if (!current.scenario.active || !current.scenario.definition) return null;
-  const next = startDvor220Scenario(current, current.scenario.definition);
-  appendDvor220Log(next, "control", `Scenario restored: ${current.scenario.definition.name}`, "SYSTEM");
-  return next;
+  return startDvor220Scenario(current, current.scenario.definition);
 }
 
 export function endDvor220Scenario(current: Dvor220DeviceState): Dvor220DeviceState {
@@ -186,7 +213,6 @@ export function endDvor220Scenario(current: Dvor220DeviceState): Dvor220DeviceSt
   });
   preserveSessionContext(next, current);
   next.scenario = { active: false, definition: null, startedAtMs: null };
-  appendDvor220Log(next, "control", "Scenario ended; Đài TEST/TST defaults restored", "SYSTEM");
   next = reconcileDvor220State(next);
   return next;
 }
@@ -197,10 +223,9 @@ export function previewDvor220Scenario(
 ): { device: Dvor220DeviceState; snapshot: Dvor220Snapshot } {
   const seed = createInitialDvor220State({ nowMs });
   let device = startDvor220Scenario(seed, definition);
-  device = advanceDvor220Time(
-    device,
-    Math.max(200, definition.configuration.monitor.measurementAverageCount * 100),
-  );
+  if (definition.runtime.startMonitorBypassed) {
+    device = advanceDvor220Time(device, definition.configuration.monitor.measurementAverageCount * 100);
+  }
   return { device, snapshot: deriveDvor220Snapshot(device) };
 }
 

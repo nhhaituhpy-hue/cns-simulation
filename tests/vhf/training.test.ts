@@ -364,3 +364,76 @@ it("distinguishes both PSU REM connections in Vietnamese and English", () => {
   expect(deviceName("rem2", "vi")).toBe("PSU REM2 · Thoại xa");
   expect(deviceName("rem2", "en")).toBe("PSU REM2 · Remote line");
 });
+
+it("hands over an already transferred pair without counting the protection delay as student time", () => {
+  const d = { ...samples[4], id: "copied" };
+  const brief = scenarioBrief(d);
+  const start = startScenario(brief, "run");
+  expect(snapshot(start)).toMatchObject({ txStandby: true, backup: true });
+  expect(start.now).toBe(0);
+  expect(start.events).toEqual([]);
+  expect(start.history).toContainEqual(expect.objectContaining({ at: -500, status: "active" }));
+  expect(gradeScenario(d, start).score).toBe(0);
+  const done = transition(transition(start, bite("pa")), ack("pa"));
+  expect(gradeScenario(d, done).solved).toBe(true);
+  const later = transition(done, tick(500));
+  expect(later.events).toHaveLength(2);
+  expect(replayScenario(brief, makePayload(later))).toEqual(later);
+  expect(startScenario(brief, "retry").events).toEqual([]);
+  const legacy = { ...brief };
+  Reflect.deleteProperty(legacy, "handover");
+  const previous = transition(startScenario(legacy, "run"), tick(500));
+  expect(previous.events.at(-1)).toMatchObject({ at: 500, reason: "backup" });
+  expect(replayScenario(legacy, makePayload(previous))).toEqual(previous);
+  expect(replayScenario(brief, makePayload(previous))).toBeNull();
+  expect(snapshot(startScenario({ ...brief, connections: { select: false } }, "run")).backup).toBe(false);
+  expect(parseVhfBrief({ ...brief, handover: true })).toBeNull();
+});
+
+it("keeps the SWR condition but reports no live VSWR without RF and requires RCMS ACK", () => {
+  const d = samples[3];
+  const s = startScenario(d, "run");
+  expect(snapshot(s)).toMatchObject({ watts: 0, measuredSwr: null, low: true });
+  for (const source of ["front", "mdt"] as const) {
+    const rejected = transition(s, { ...ack("highSwr"), unit: "tx", source });
+    expect(rejected.events.at(-1)?.accepted).toBe(false);
+    expect(rejected.ack).toEqual([]);
+  }
+  const after = transition(s, ack("highSwr"));
+  expect(snapshot(after).alarms).toContainEqual(expect.objectContaining({ id: "highSwr", ack: true }));
+  expect(gradeScenario(d, after).solved).toBe(false);
+  const keyed = transition(startScenario(samples[1], "healthy"), press);
+  expect(snapshot(keyed).measuredSwr).toBe(snapshot(keyed).swr);
+  expect(snapshot(transition(keyed, release)).measuredSwr).toBeNull();
+});
+
+it("keeps solution settings out of diagnosis prompts but preserves the TST rubric and safety drills", () => {
+  for (const index of [2, 9]) {
+    const d = scenarioBrief(samples[index]);
+    expect([d.name, d.title, d.titleEn, d.description, d.descriptionEn].join(" "))
+      .not.toMatch(/RSSI|threshold|ngưỡng|8–12|nguồn kích|key source|audio source/i);
+  }
+  expect(samples[2].steps[0]).toMatchObject({ key: "rssiThreshold", value: 8, max: 12 });
+  expect(samples[3].descriptionEn).toContain("Do not transmit");
+  expect(samples[1].descriptionEn).toContain("118.005");
+});
+
+it("accepts only the exact legacy front ACK event and preserves BITE and no-transmit requirements", () => {
+  const d = samples[3];
+  const before = play(3, [bite("highSwr"), set("txLow", true)]);
+  const command = { type: "ack", source: "front", unit: "tx", key: "highSwr" } as const;
+  const legacy = { seq: 3, at: 0, command, accepted: true, before: false, after: true,
+    reason: "ok", runId: before.runId, scenarioId: d.id };
+  const payload = { ...makePayload(before), events: [...before.events, legacy] };
+  expect(gradeScenario(d, replayScenario(d, payload)!).solved).toBe(true);
+  expect(replayScenario(d, { ...payload, events: [...before.events, { ...legacy, after: false }] })).toBeNull();
+});
+
+it("does not apply legacy front ACK to an opted-in handover", () => {
+  const d = samples[4];
+  const state = transition(startScenario(d, "run"), bite("pa"));
+  const payload = makePayload(state);
+  const fake = { seq: 2, at: 0, runId: state.runId, scenarioId: d.id, accepted: true, reason: "ok",
+    command: { type: "ack", source: "front", key: "pa", unit: "tx" }, before: false, after: true };
+  expect(replayScenario(d, { ...payload, events: [...payload.events, fake] })).toBeNull();
+});

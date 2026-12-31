@@ -170,6 +170,9 @@ export function Dvor220Simulator({ store: providedStore, initialView = "pmdt" }:
 
   const dispatch = useCallback((command: Dvor220Command): Dvor220CommandResult => {
     const result = store.getState().dispatch(command);
+    if (result.ok && ["apply-scenario", "restart-scenario", "end-scenario"].includes(command.type)) {
+      setHiddenBeforeLogId(0);
+    }
     setCommandError(result.ok ? null : result.error ?? "Command rejected.");
     return result;
   }, [store]);
@@ -376,12 +379,6 @@ export function Dvor220Simulator({ store: providedStore, initialView = "pmdt" }:
 
   const evaluation = readAllowed && viewMode === "pmdt" && device.scenario.active
     ? evaluateDvor220Scenario(device, snapshot) : null;
-  const pending = evaluation?.checks.filter((check) => !check.passed);
-  const guidance = evaluation?.blockers[0] ?? pending?.find((check) => check.id === "monitor-coverage")?.detail
-    ?? pending?.find((check) => check.id === "assigned-rf")?.detail
-    ?? pending?.find((check) => check.id === "monitor-samples")?.detail
-    ?? pending?.find((check) => check.id === "monitors")?.detail
-    ?? pending?.[0]?.detail;
   const practiceDefinition = practiceRequested && loadedPracticeKey === practiceRequestKey && device.scenario.active ? device.scenario.definition : null;
   return (
     <PracticeWorkspace enabled={practiceRequested} moduleId="dvor-220"
@@ -401,7 +398,7 @@ export function Dvor220Simulator({ store: providedStore, initialView = "pmdt" }:
         const result = dispatch({ type: "apply-scenario", scenario: current.scenario.definition! });
         if (!result.ok) return false;
         store.setState(({ device: restarted }) => ({ device: { ...restarted,
-          history: { ...restarted.history, pmdt: [], lmi: [], parameterChanges: [] },
+          history: { ...restarted.history, parameterChanges: [] },
           configuration: { ...restarted.configuration, flash: current.configuration.flash,
             flashDirty: JSON.stringify(restarted.configuration.running) !== JSON.stringify(current.configuration.flash) },
         } }));
@@ -451,7 +448,7 @@ export function Dvor220Simulator({ store: providedStore, initialView = "pmdt" }:
         </div>
         {device.scenario.active ? (
           <span className={styles.scenarioActiveBadge} role="status">
-            Scenario Active · {device.scenario.definition?.name}
+            Scenario Active
           </span>
         ) : null}
 
@@ -467,7 +464,7 @@ export function Dvor220Simulator({ store: providedStore, initialView = "pmdt" }:
       ) : null}
       {evaluation ? (
         <p role="status" aria-label="DVOR 220 scenario result" className={styles.inlineNotice}>
-          {evaluation.solved ? "SOLVED" : `IN PROGRESS · ${guidance ?? "No success criteria selected."}`}
+          {evaluation.solved ? "SOLVED" : "IN PROGRESS"}
         </p>
       ) : null}
       {viewMode === "pmdt" ? (

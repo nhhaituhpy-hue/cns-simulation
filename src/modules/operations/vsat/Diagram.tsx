@@ -7,6 +7,7 @@ import {
   packets,
   type Direction,
 } from "./flow";
+import { indicated } from "./engine-alarms";
 import { object } from "./objects";
 import type { PanelProps } from "./panel";
 import s from "./station.module.css";
@@ -23,6 +24,8 @@ export function Diagram(p: Drawing) {
   function row(d: Direction) {
     const path = route(chain, d, view),
       end = cutoff(chain, d, view),
+      // Assigned cases show traffic loss, not an oracle for where it stops.
+      interrupted = !!state.allowed && end < path.length,
       reverse = d === "rx",
       span = 112,
       w = path.length * span;
@@ -44,14 +47,14 @@ export function Diagram(p: Drawing) {
               <path
                 key={id}
                 stroke={
-                  i >= end ? "#354961" : d === "tx" ? "#27cce7" : "#f8a857"
+                  interrupted || i >= end ? "#354961" : d === "tx" ? "#27cce7" : "#f8a857"
                 }
                 d={`M${x(i)} 57V${y(i)}L${x(i + 1)} ${y(i + 1)}V57`}
                 fill="none"
                 strokeWidth="2"
               />
             ))}
-            {p.visible &&
+            {p.visible && !interrupted &&
               packets(chain, d, view, p.time, p.grant).map((q, index) => (
                 <circle
                   key={q.id}
@@ -74,8 +77,8 @@ export function Diagram(p: Drawing) {
                 style={{ left: x(i) - 52 }}
                 aria-pressed={selected === id}
                 onClick={() => select(id)}
-                data-stop={i === end || !!item.status(view).length}
-                data-idle={i > end}
+                data-stop={(!interrupted && i === end) || item.status(view).some(indicated)}
+                data-idle={interrupted || i > end}
               >
                 {item.label(lang)}
                 {view.backup[id] ? " · B" : ""}

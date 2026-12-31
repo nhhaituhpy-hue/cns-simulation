@@ -45,67 +45,35 @@ const EVENT_STYLES: Record<
   },
 };
 
-function timestampAt(baseTime: number, sequence: number): string {
-  return new Date(baseTime + sequence * 17_000).toISOString().slice(11, 19);
-}
-
-function sensorEvents(
-  site: SiteState,
-  sensor: SensorState,
-): Array<Omit<QcmsEvent, "timestamp">> {
-  const source = site.name + " / Sensor " + sensor.sensorLabel;
-
+// A scenario without authored events supplies a snapshot, not a timed history.
+// Do not infer a temperature limit, a trap or an event sequence from the colour.
+function sensorEvents(site: SiteState, sensor: SensorState, timestamp: string): QcmsEvent[] {
+  const source = `${site.name} / Sensor ${sensor.sensorLabel}: `;
+  const events: QcmsEvent[] = [];
+  const add = (type: QcmsEvent["type"], detail: string) => events.push({ type, timestamp, message: source + detail });
   switch (sensor.status) {
-    case "green":
-      return [
-        { type: "selfmon", message: source + ": heartbeat OK" },
-        { type: "snmp", message: source + ": SNMP response received" },
-      ];
-    case "red":
-      return [
-        { type: "error", message: source + ": no SNMP response" },
-        { type: "line", message: source + ": surveillance data lost" },
-      ];
-    case "orange":
-      return [
-        { type: "snmp", message: source + ": SNMP trap received" },
-        { type: "line", message: source + ": temperature warning" },
-      ];
-    case "yellow":
-      return [
-        { type: "line", message: source + ": no surveillance data" },
-        { type: "snmp", message: source + ": SNMP communication OK" },
-      ];
-    case "turquoise":
-      return [
-        { type: "qcms", message: source + ": maintenance mode active" },
-      ];
-    case "magenta":
-      return [
-        { type: "selfmon", message: source + ": self-monitoring alarm" },
-      ];
-    case "grey":
-      return [{ type: "qcms", message: source + ": state unavailable" }];
+    case "green": add("snmp", "SNMP communication OK"); break;
+    case "red": add("error", "no SNMP response"); add("line", "no surveillance data"); break;
+    case "orange": add("qcms", "DEGRADED"); break;
+    case "yellow": add("line", "no surveillance data"); add("snmp", "SNMP communication OK"); break;
+    case "turquoise": add("qcms", "standby, surveillance data available"); break;
+    case "magenta": add("qcms", "standby, no surveillance data"); break;
+    case "grey": add("qcms", "state unavailable"); break;
   }
+  if (sensor.status !== "red" && sensor.status !== "grey") {
+    const gps = sensor.monitoring?.gpsStatus;
+    if (gps === "unsynchronized") add("selfmon", "GPS unsynchronized");
+    if (gps === "unavailable") add("selfmon", "GPS unavailable");
+  }
+  return events;
 }
 
 export function generateScenarioEvents(scenario: Scenario): QcmsEvent[] {
-  const parsedTime = Date.parse(scenario.updatedAt ?? scenario.createdAt);
-  const baseTime = Number.isNaN(parsedTime) ? Date.UTC(2026, 0, 1) : parsedTime;
-  const events: Array<Omit<QcmsEvent, "timestamp">> = [
-    { type: "qcms", message: "QCMS event log initialized" },
-  ];
-
-  for (const site of scenario.sites) {
-    for (const sensor of [site.sensorA, site.sensorB]) {
-      if (sensor) events.push(...sensorEvents(site, sensor));
-    }
-  }
-
-  return events.map((event, index) => ({
-    ...event,
-    timestamp: timestampAt(baseTime, index),
-  }));
+  const stamp = scenario.updatedAt ?? scenario.createdAt;
+  const timestamp = /^\d{4}-\d{2}-\d{2}T/.test(stamp) && Number.isFinite(Date.parse(stamp))
+    ? new Date(stamp).toISOString().slice(11, 19) : "—";
+  return scenario.sites.flatMap(site => [site.sensorA, site.sensorB].flatMap(sensor =>
+    sensor ? sensorEvents(site, sensor, timestamp) : []));
 }
 
 export function LogWindow({ scenario, onClose }: LogWindowProps) {

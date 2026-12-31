@@ -13,7 +13,7 @@ import { Dvor1150TitleBar } from "./pmdt-title-bar";
 import { Dvor1150SimulationParametersPanel } from "./pmdt-simulation-parameters";
 import { Dvor1150ScenarioParametersPanel } from "./pmdt-scenario-parameters";
 import { Dvor1150TrainingHud } from "./pmdt-training-hud";
-import { useDvor1150PmdtStore } from "@/stores/dvor1150-pmdt-store";
+import { type Dvor1150Attempt, useDvor1150PmdtStore } from "@/stores/dvor1150-pmdt-store";
 import type { Dvor1150PmdtMode } from "@/lib/dvor1150";
 import { Dvor1150ConfigPersistenceBoundary } from "@/components/simulator/simulator-config-persistence";
 import { BackControl } from "@/components/ui/back-control";
@@ -26,6 +26,7 @@ import { useScenarioExamResultReader, useScenarioExamSnapshot } from "@/componen
 export interface Dvor1150PmdtLayoutProps {
   mode?: Dvor1150PmdtMode;
   scenarioAuthoringEnabled?: boolean;
+  sessionUserId?: string;
   leadingPanel?: ReactNode;
   sidePanel?: ReactNode;
 }
@@ -33,10 +34,12 @@ export interface Dvor1150PmdtLayoutProps {
 export function Dvor1150PmdtLayout({
   mode = "preview",
   scenarioAuthoringEnabled = false,
+  sessionUserId = "",
   leadingPanel,
   sidePanel,
 }: Dvor1150PmdtLayoutProps) {
   const examSnapshot = useScenarioExamSnapshot();
+  const attempt = useRef<Dvor1150Attempt | null>(null);
   const searchParams = useSearchParams();
   const requestedScenarioId = searchParams?.get("scenarioId")?.trim() ?? "";
   const requestedSessionKey = searchParams?.get("sessionKey")?.trim() ?? "";
@@ -72,6 +75,8 @@ export function Dvor1150PmdtLayout({
   const replaceScenarioDraft = useDvor1150PmdtStore((state) => state.replaceScenarioDraft);
   const initializeStudentScenario = useDvor1150PmdtStore((state) => state.initializeStudentScenario);
   const scenario = useDvor1150PmdtStore((state) => state.scenario);
+  const restart = () => scenario.definition ? initializeStudentScenario(scenario.definition,
+    attempt.current ? { ...attempt.current, restart: true } : undefined) : false;
   const practiceReady = practiceRequested && scenario.active && loadedPractice?.requestKey === practiceRequestKey && loadedPractice.definitionId === scenario.definition?.id;
   const getPracticePayload = () => {
     const state = useDvor1150PmdtStore.getState();
@@ -134,7 +139,7 @@ export function Dvor1150PmdtLayout({
       guideRunId={runtime.parameterEvidence?.runId}
       getGuideStep={practiceReady ? () => guideDvor1150(useDvor1150PmdtStore.getState(), scenario) : undefined}
       getPayload={getPracticePayload}
-      onRestart={() => scenario.definition ? initializeStudentScenario(scenario.definition) : false}
+      onRestart={restart}
       hardware={twoStageScenario ? {
         available: Boolean(examEvaluation?.pmdtComplete),
         reason: !examEvaluation?.pmdtComplete ? "Hoàn thành các checkpoint PMDT ở Bước 1 trước." : undefined,
@@ -147,7 +152,12 @@ export function Dvor1150PmdtLayout({
         enabled
         onLoaded={(definition, context) => {
           if (context.review) {
-            const started = initializeStudentScenario(definition);
+            attempt.current = {
+              userId: examSnapshot?.sessionKey ?? sessionUserId,
+              sessionKey: context.sessionKey ?? `practice:${context.membershipId ?? requestedScenarioId}`,
+              revisionKey: context.revisionKey,
+            };
+            const started = initializeStudentScenario(definition, attempt.current);
             if (started && !examSnapshot) setLoadedPractice({ requestKey: practiceRequestKey, definitionId: definition.id, membershipId: context.membershipId });
             return started;
           }
@@ -170,7 +180,7 @@ export function Dvor1150PmdtLayout({
             scenarioId={scenario.definition.id}
             scenarioName={scenario.definition.name}
             attemptKey={scenario.startedAt}
-            onRestart={() => initializeStudentScenario(scenario.definition!)}
+            onRestart={restart}
             getPayload={getPracticePayload}
           />
         ) : null}

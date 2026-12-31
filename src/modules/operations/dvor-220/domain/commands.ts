@@ -483,6 +483,14 @@ export function reduceDvor220Command(
         state.executive.phase === "shutdown-locked" &&
         (state.executive.shutdownLockedUntilMs ?? Infinity) > state.nowMs
       ) return failure(state, "Reset is locked for at least 20 seconds after shutdown.");
+      // Fig. 4-75: a protective trip is reset on the live equipment, not
+      // by replaying the exercise (which would instantly trip again).
+      if (state.scenario.active && state.scenario.definition?.runtime.startMonitorBypassed === false
+        && (state.executive.changeoverCountSinceReset > 0 || state.executive.phase === "shutdown")) {
+        restoreAfterReset(state);
+        recordControl(state, "System Reset");
+        return success(reconcileDvor220State(state));
+      }
       if (state.scenario.active) {
         const restarted = restartDvor220Scenario(state);
         return restarted ? success(restarted) : failure(state, "The active scenario baseline is unavailable.");
@@ -762,7 +770,11 @@ export function reduceDvor220Command(
         ["cma", "smaUsb", "smaLsb"].includes(command.fault.unit) &&
         ["alarm", "fault"].includes(command.fault.condition)
       ) state.transmitters[command.fault.transmitterId].reverseFaultLatched = true;
-      appendDvor220Log(state, "alarm", `Injected fault: ${command.fault.id}`);
+      if (command.fault.kind === "environment" && command.fault.value === true
+        && (command.fault.sensor === "smoke" || command.fault.sensor === "intrusion")
+        && !state.environment[command.fault.sensor]) {
+        appendDvor220Log(state, "alarm", `${command.fault.sensor} alarm active`);
+      }
       state = reconcileDvor220State(state);
       return success(state);
     }
@@ -771,7 +783,6 @@ export function reduceDvor220Command(
       const exists = state.faults.some((fault) => fault.id === command.faultId);
       state.faults = state.faults.filter((fault) => fault.id !== command.faultId);
       if (!exists) return failure(state, `Unknown fault: ${command.faultId}`);
-      appendDvor220Log(state, "event", `Cleared fault: ${command.faultId}`);
       state = reconcileDvor220State(state);
       return success(state);
     }
@@ -781,7 +792,6 @@ export function reduceDvor220Command(
       state.environment.smoke = false;
       state.environment.intrusion = false;
       state.environment.temperatureC = 24;
-      appendDvor220Log(state, "event", "All injected faults cleared");
       state = reconcileDvor220State(state);
       return success(state);
     }

@@ -416,15 +416,16 @@ test('fault and safety annunciation traces to an installed node, with bilingual 
   expect(view({ values: { rain: 6, aupc: true } }).alarms).toEqual([]);
 });
 
-test('device web ACK and CLEAR use the owning session even when alarm spans the LNB/IF or has returned to normal', () => {
+test('hardware roles do not confer RADview ACK or clear rights', () => {
   const state = act(vsat.initial(), set('lnbPower', false), session('buc', 'control'));
   const ack: vsat.Command = { type: 'ack', source: 'web', key: 'lnb-power' };
   expect(last(act(state, ack)).accepted).toBe(false);
   const a = act(state, session('cdm', 'control'), ack);
-  expect(last(a).accepted).toBe(true);
+  expect(last(a).accepted).toBe(false);
+  expect(last(act(state, { ...ack, source: 'front' })).accepted).toBe(false);
   const fixed = act(a, set('lnbPower', true), { ...ack, type: 'clear' });
-  expect(last(fixed).accepted).toBe(true);
-  expect(fixed.history.some((alarm) => alarm.id === ack.key)).toBe(false);
+  expect(last(fixed).accepted).toBe(false);
+  expect(fixed.history.some((alarm) => alarm.id === ack.key)).toBe(true);
   expect(last(act(fixed, { ...ack, key: 'made-up' })).accepted).toBe(false);
 });
 

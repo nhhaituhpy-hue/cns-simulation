@@ -313,6 +313,7 @@ it('checks the faulty branch in Load and isolates it before repair, then require
   const {s,inspect,key}=setup(); const d=dvor.createCsbPractice();expect(s().startReviewScenario(d)).toBe(true);
   const guide=()=>guideDvor1150a(s(),s().scenario);
   const grade=()=>evaluateScenarioExamResult('dvor-1150a',d,{checkpoint:{config:s().config,scenarioId:d.id,scenarioRunId:s().scenario.runId,scenarioStartedAt:s().scenario.startedAt,scenarioStage:s().scenarioStage},scenarioHardwareSelection:s().scenarioHardwareSelection,actionHistory:s().actionHistory,evidenceStats:s().evidenceStats,attemptEvents:s().attemptEvents});
+  s().openView('monitor-fault-history','monitor-fault-history',['Monitor 1','Fault History'],'Fault History');
   s().setConfigValue('simulation.local',true); inspect();
   expect(guide()?.text).toContain('Bypass');
   s().setConfigValue('simulation.integralMonitorBypass',true);
@@ -336,6 +337,11 @@ it('checks the faulty branch in Load and isolates it before repair, then require
   s().setConfigValue('simulation.integralMonitorBypass',false);
   expect(s().data.alert).toBe(false);expect(grade().status).toBe('SOLVED');
   expect(s().faultHistory.events).toHaveLength(1);
+  const noTripProof = s().actionHistory.map(event => event.controlId === 'monitor-fault-history'
+    ? { ...event, after: { ...event.after, tx1Trip: false } } : event);
+  expect(evaluateScenarioExamResult('dvor-1150a',d,{checkpoint:{config:s().config,scenarioId:d.id,scenarioRunId:s().scenario.runId,
+    scenarioStartedAt:s().scenario.startedAt,scenarioStage:s().scenarioStage},scenarioHardwareSelection:s().scenarioHardwareSelection,
+    actionHistory:noTripProof,evidenceStats:s().evidenceStats,attemptEvents:s().attemptEvents}).solved).toBe(false);
 });
 
 it('keeps the selected Main separate from Antenna on an older automatic checkpoint without Main', () => {
@@ -352,4 +358,105 @@ it('keeps the selected Main separate from Antenna on an older automatic checkpoi
   expect(r().data.transmitters).toEqual(s().data.transmitters);
   expect(r().data.generalAlerts.find(row => row.id === 'standby-tx')?.checked).toBe(true);
   expect(r().faultHistory.events).toHaveLength(1);
+});
+
+it('keeps the last good prior sample, alarm and RMS transitions at the original trip time on reload', () => {
+  const d = dvor.createCsbPractice();
+  const s = createVorPmdtStore({now: () => new Date('2026-11-22T05:00:00Z')}).getState;
+  expect(s().startReviewScenario(d)).toBe(true);
+  const trip = s().faultHistory.events[0];
+  for (const mon of ['mon1','mon2'] as const) {
+    expect(trip.prior[mon]?.rows.find(x => x.label === 'Tx Power')?.[`${mon}Value`]).toBe('100.0');
+    expect(trip.alarm.rows.find(x => x.label === 'Tx Power')?.[`${mon}Value`]).toBe('0.0');
+  }
+  const entries = s().data.alarmLogs.filter(l => l.alarm === 'Tx Power' && l.type === 'Monitor 1');
+  expect(entries.map(e=>e.state)).toEqual(['Normal','Alarm']);
+  expect(s().data.maintenanceLogs.some(e=>e.alert === 'Standby Tx on the Air' && e.state==='Alert')).toBe(true);
+  const {config,configDraft,configurationBackup,configDirty,needBackup,scenarioStage,diagnosticState,scenario} = s();
+  const r = createVorPmdtStore({now: () => new Date('2026-11-22T06:00:00Z')}).getState;
+  expect(r().startReviewScenario(d)).toBe(true);
+  r().restoreScenarioEvidence({checkpoint:{config,configDraft,configurationBackup,configDirty,needBackup,scenarioStage,diagnosticState,
+    scenarioId:d.id,scenarioRunId:scenario.runId,scenarioStartedAt:scenario.startedAt},actionHistory:[],attemptEvents:[]});
+  expect(r().faultHistory.events).toEqual([trip]);
+  expect(r().data.alarmLogs).toEqual(s().data.alarmLogs);
+  expect(r().data.maintenanceLogs).toEqual(s().data.maintenanceLogs);
+  r().advanceMonitorTime(2);
+  expect(r().data.alarmLogs).toEqual(s().data.alarmLogs);
+  expect(r().startReviewScenario(dvor.createDefaultDvor1150aScenarioDefinition())).toBe(true);
+  expect(r().faultHistory.events).toHaveLength(0);
+  expect(r().data.alarmLogs).not.toEqual(s().data.alarmLogs);
+});
+
+it('requires the trip on Fault History before replacing a card in the automatic exercise',()=>{
+  const {s,inspect,key}=setup();const d=dvor.createCsbPractice();expect(s().startReviewScenario(d)).toBe(true);
+  expect(guideDvor1150a(s(),s().scenario)?.text).toContain('Fault History');
+  s().setConfigValue('simulation.local',true);s().setConfigValue('simulation.integralMonitorBypass',true);
+  s().setTransmitterMode('tx1','load');inspect();s().setTransmitterMode('tx1','off');s().setScenarioStage('hardware');
+  expect(s().replacePracticeCard(key)).toBe(false);
+});
+
+it('loads legacy auto without changing the examiner checkpoints',()=>{
+  const d=dvor.createCsbPractice('legacy-auto');
+  expect(dvor.parseDvor1150aScenarioDefinition(d)).toEqual(d);
+  expect(dvor.csbHistoryRequired(d)).toBe(false);
+  expect(dvor.csbHistoryRequired(dvor.createCsbPractice())).toBe(true);
+});
+
+it('records accepted RMS commands once, newest first, across ticks and checkpoint reload', () => {
+  const { s, inspect } = setup();
+  const d = dvor.createCsbPractice();
+  expect(s().startReviewScenario(d)).toBe(true);
+  s().setConfigValue('simulation.integralMonitorBypass', true);
+  expect(s().actionHistory.at(-1)?.accepted).toBe(false);
+  inspect();
+  expect(s().data.rmsCommandLogs).toEqual([]);
+  s().setConfigValue('simulation.local', true);
+  expect(s().actionHistory.at(-1)?.accepted).toBe(true);
+  s().setConfigValue('simulation.integralMonitorBypass', true);
+  expect(s().actionHistory.at(-1)?.accepted).toBe(true);
+  const { rmsCommandLogs, alarmLogs, maintenanceLogs } = s().data;
+  expect(rmsCommandLogs.map(row => row.command)).toEqual(['Set simulation.integralMonitorBypass', 'Set simulation.local']);
+  s().advanceMonitorTime(2);
+  expect(s().data.rmsCommandLogs).toEqual(rmsCommandLogs);
+  expect(s().derived.data.rmsCommandLogs).toEqual(rmsCommandLogs);
+  const { config, configDraft, configurationBackup, configDirty, needBackup, scenarioStage, diagnosticState,
+    scenario, actionHistory, attemptEvents, faultHistory, parameterChangeLogs } = s();
+  const r = createVorPmdtStore().getState;
+  expect(r().startReviewScenario(d)).toBe(true);
+  r().restoreScenarioEvidence({ actionHistory, attemptEvents, checkpoint: {
+    config, configDraft, configurationBackup, configDirty, needBackup, scenarioStage, diagnosticState,
+    scenarioId: d.id, scenarioRunId: scenario.runId, scenarioStartedAt: scenario.startedAt,
+    incidentHistory: { events: faultHistory.events, parameters: parameterChangeLogs, alarmLogs, maintenanceLogs, rmsCommandLogs },
+  } });
+  r().advanceMonitorTime(2);
+  expect(r().data.rmsCommandLogs).toEqual(rmsCommandLogs);
+  expect(r().derived.data.rmsCommandLogs).toEqual(rmsCommandLogs);
+  expect(r().restoreScenario()).toBe(true);
+  expect(r().data.rmsCommandLogs).toEqual([]);
+});
+
+it('starts with clean CSB handover logs after a Monitor 1 watchdog exclusion, including on replay', () => {
+  const now = () => new Date('2026-11-22T05:00:00Z');
+  const d = dvor.createCsbPractice();
+  const fresh = createVorPmdtStore({ now }).getState;
+  expect(fresh().startReviewScenario(d)).toBe(true);
+  const { alarmLogs, maintenanceLogs } = fresh().data;
+  expect(alarmLogs.length).toBeGreaterThan(0);
+  expect(maintenanceLogs.length).toBeGreaterThan(0);
+  const s = createVorPmdtStore({ now }).getState;
+  expect(s().setMonitorTestResponse('mon1', false)).toBe(true);
+  s().advanceMonitorTime(600);
+  expect(s().monitorTests.excluded).toEqual(['mon1']);
+  for (const start of [() => s().startReviewScenario(d), () => s().restoreScenario()]) {
+    expect(start()).toBe(true);
+    expect(s().monitorTests.excluded).toEqual([]);
+    expect(s().data.alarmLogs).toEqual(alarmLogs);
+    expect(s().data.maintenanceLogs).toEqual(maintenanceLogs);
+    expect(s().data.rmsCommandLogs).toEqual([]);
+    expect(s().derived.data).toBe(s().data);
+    expect(s().faultHistory.events).toEqual(fresh().faultHistory.events);
+    s().advanceMonitorTime(2);
+    expect(s().data.alarmLogs).toEqual(alarmLogs);
+    expect(s().data.maintenanceLogs).toEqual(maintenanceLogs);
+  }
 });

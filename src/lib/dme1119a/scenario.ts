@@ -23,7 +23,7 @@ import {
   getDmeParameterValue,
   validateDmeParameterField,
 } from "./config";
-import { recomputeDmeDerivedData } from "./derived-data";
+import { applyAutomaticDmeTransfer, recomputeDmeDerivedData } from "./derived-data";
 import { DME_DIAGNOSTIC_DURATIONS_SECONDS } from "./diagnostics";
 import {
   isScenarioFieldAllowed,
@@ -687,14 +687,47 @@ export function configurationForDme1119aScenario(
   return recomputeDmeDerivedData({ ...currentData, ...data, simulationFaults: data.simulationFaults });
 }
 
+// Older drills can ask for the route change itself. Do not perform that
+// task for the learner, either before handover or on a later clock tick.
+export function dmeTransferCompletesDrill(
+  definition: Dme1119aScenarioDefinition | null, before: DmePmdtData, after: DmePmdtData,
+) {
+  if (!definition || definition.diagnosis) return false;
+  const complete = (data: DmePmdtData) => definition.successCriteria.every(c => criterionResult(c, data).passed);
+  return complete(after) && !complete(before);
+}
+
+// Remote, unbypassed fault injection represents an incident already in progress.
+// Local / Bypass presets remain explicit maintenance exercises.
+export function dmeScenarioHandoverSteps(data: DmePmdtData, definition: Dme1119aScenarioDefinition) {
+  const steps: DmePmdtData[] = [];
+  if (data.local || data.monitors.integral.bypass || data.monitors.standby.bypass
+    || !definition.faultInjections.length) return steps;
+  // Sample each relay position as the live clock does. A fault on the
+  // non-main can only shut down, never transfer back (Rev M §2.3.2.10.9).
+  while (true) {
+    const result = applyAutomaticDmeTransfer(data, false);
+    if (!result.action || dmeTransferCompletesDrill(definition, data, result.data)) break;
+    steps.push(result.data);
+    if (result.action === "shutdown") break;
+    data = result.data;
+  }
+  return steps;
+}
+
+export function dmeScenarioHandover(data: DmePmdtData, definition: Dme1119aScenarioDefinition) {
+  return dmeScenarioHandoverSteps(data, definition).at(-1) ?? data;
+}
+
 export function previewDme1119aScenario(definition: Dme1119aScenarioDefinition): {
   configuration: Dme1119aPersistedConfig;
   data: DmePmdtData;
 } {
   const base = configurationForDme1119aScenario(definition);
+  const initial = applyDme1119aScenarioFaults(base, definition.faultInjections, definition.diagnosis?.disposition);
   return {
     configuration: structuredClone(definition.configuration),
-    data: applyDme1119aScenarioFaults(base, definition.faultInjections, definition.diagnosis?.disposition),
+    data: dmeScenarioHandover(initial, definition),
   };
 }
 
@@ -962,8 +995,8 @@ function withScenarioStart(
 export function createLowOutputDme1119aScenario(): Dme1119aScenarioDefinition {
   const scenario = withScenarioStart(createDefaultDme1119aScenarioDefinition());
   scenario.id = "tx1-low-output";
-  scenario.name = "TX1 Low Output Power";
-  scenario.description = "TX1 starts below the configured power alarm limit. Restore the RTC output setting and release monitor bypass.";
+  scenario.name = "Công suất phát TX1 thấp";
+  scenario.description = "Kiểm tra hiện trạng, xác định nguyên nhân và khôi phục hoạt động bình thường.";
   scenario.difficulty = "basic";
   scenario.configuration.txConfigNominal.rtcParameters.powerOutput = -5;
   scenario.studentEditableFieldIds = ["txConfigNominal.rtcParameters.powerOutput"];
@@ -1010,8 +1043,8 @@ export function dme1119aScenarioAllowedFieldIds(
 export function createDelayDriftDme1119aScenario(): Dme1119aScenarioDefinition {
   const scenario = withScenarioStart(createDefaultDme1119aScenarioDefinition());
   scenario.id = "tx1-delay-drift";
-  scenario.name = "TX1 Reply Delay Drift";
-  scenario.description = "A physical reply delay drift moves TX1 outside the monitor alarm band. Correct the RTC delay offset.";
+  scenario.name = "Sai lệch thời gian trả lời TX1";
+  scenario.description = "Kiểm tra hiện trạng, xác định nguyên nhân và khôi phục hoạt động bình thường.";
   scenario.difficulty = "intermediate";
   scenario.faultInjections = [{ id: "tx1-delay", kind: "reply-delay-drift", transmitter: "tx1", driftUs: 0.6 }];
   scenario.studentEditableFieldIds = ["txConfigNominal.rtcParameters.replyDelayOffset", "txOffsets.2.tx1"];
@@ -1031,8 +1064,8 @@ export function createDelayDriftDme1119aScenario(): Dme1119aScenarioDefinition {
 export function createPrfOverloadDme1119aScenario(): Dme1119aScenarioDefinition {
   const scenario = withScenarioStart(createDefaultDme1119aScenarioDefinition());
   scenario.id = "rtc-prf-overload";
-  scenario.name = "RTC PRF Overload";
-  scenario.description = "Configured PRF capacity is too low for the requested squitter traffic. Restore the RTC capacity.";
+  scenario.name = "Tần suất xung cao";
+  scenario.description = "Kiểm tra hiện trạng, xác định nguyên nhân và khôi phục hoạt động bình thường.";
   scenario.difficulty = "intermediate";
   scenario.configuration.txConfigNominal.rtcParameters.maximumPrf = 700;
   scenario.studentEditableFieldIds = ["txConfigNominal.rtcParameters.maximumPrf", "txConfigNominal.rtcParameters.deadTime", "txConfigNominal.rtcParameters.minimumSquitter"];
@@ -1058,8 +1091,8 @@ export function createPrfOverloadDme1119aScenario(): Dme1119aScenarioDefinition 
 export function createHpaChangeoverDme1119aScenario(): Dme1119aScenarioDefinition {
   const scenario = withScenarioStart(createDefaultDme1119aScenarioDefinition());
   scenario.id = "tx1-hpa-changeover";
-  scenario.name = "TX1 HPA Fault - Change Over";
-  scenario.description = "TX1 has an HPA fault. Transfer the service to healthy TX2 and release both monitor bypasses.";
+  scenario.name = "Bất thường đường phát máy 1";
+  scenario.description = "Kiểm tra hiện trạng và đối chiếu các chỉ báo trên thiết bị. Khoanh vùng nguyên nhân và xác định phần cứng liên quan.";
   scenario.difficulty = "intermediate";
   scenario.faultInjections = [{ id: "tx1-hpa", kind: "hpa-fault", transmitter: "tx1", active: true }];
   scenario.successCriteria = [
@@ -1086,8 +1119,8 @@ export function createHpaChangeoverDme1119aScenario(): Dme1119aScenarioDefinitio
 export function createIdentLossDme1119aScenario(): Dme1119aScenarioDefinition {
   const scenario = withScenarioStart(createDefaultDme1119aScenarioDefinition());
   scenario.id = "ident-keying-loss";
-  scenario.name = "Ident Keying Loss";
-  scenario.description = "External keying is lost and self-key-on-loss is disabled. Restore a valid Ident path.";
+  scenario.name = "Mất tín hiệu nhận dạng";
+  scenario.description = "Kiểm tra hiện trạng, xác định nguyên nhân và khôi phục hoạt động bình thường.";
   scenario.difficulty = "intermediate";
   scenario.configuration.txConfigNominal.ident.keyerSource = "External Keying";
   scenario.configuration.txConfigNominal.ident.selfKeyOnLoss = false;
@@ -1113,8 +1146,8 @@ export function createIdentLossDme1119aScenario(): Dme1119aScenarioDefinition {
 export function createVswrChangeoverDme1119aScenario(): Dme1119aScenarioDefinition {
   const scenario = withScenarioStart(createDefaultDme1119aScenarioDefinition());
   scenario.id = "tx1-high-vswr";
-  scenario.name = "TX1 Antenna VSWR - Change Over";
-  scenario.description = "TX1 antenna VSWR is in alarm. Transfer the operational path to TX2.";
+  scenario.name = "Cảnh báo trên đường anten";
+  scenario.description = "Kiểm tra hiện trạng và đối chiếu các chỉ báo trên thiết bị. Khoanh vùng nguyên nhân và xác định phần cứng liên quan.";
   scenario.difficulty = "advanced";
   scenario.faultInjections = [{ id: "tx1-vswr", kind: "antenna-vswr", transmitter: "tx1", ratio: 4.5 }];
   scenario.successCriteria = [
@@ -1141,8 +1174,8 @@ export function createVswrChangeoverDme1119aScenario(): Dme1119aScenarioDefiniti
 export function createCalibrationErrorDme1119aScenario(): Dme1119aScenarioDefinition {
   const scenario = withScenarioStart(createDefaultDme1119aScenarioDefinition());
   scenario.id = "monitor-calibration-error";
-  scenario.name = "Monitor Calibration Offset Error";
-  scenario.description = "Monitor 1 delay calibration is offset from the TST baseline. Restore the calibrated value.";
+  scenario.name = "Số đo giám sát không đồng nhất";
+  scenario.description = "Kiểm tra hiện trạng, xác định nguyên nhân và khôi phục hoạt động bình thường.";
   scenario.difficulty = "advanced";
   scenario.faultInjections = [{ id: "monitor1-delay", kind: "monitor-offset", monitor: 1, measurement: "integral", parameter: "Delay Offset", value: 0.6 }];
   scenario.studentEditableFieldIds = ["monitorOffsets.monitor1.0.integral"];
@@ -1166,8 +1199,8 @@ export function createCalibrationErrorDme1119aScenario(): Dme1119aScenarioDefini
 export function createOvertemperatureDme1119aScenario(): Dme1119aScenarioDefinition {
   const scenario = withScenarioStart(createDefaultDme1119aScenarioDefinition());
   scenario.id = "cabinet-overtemperature";
-  scenario.name = "Cabinet Overtemperature";
-  scenario.description = "Cabinet temperature is above the high limit. Turn the fan on and restore the thermal condition.";
+  scenario.name = "Nhiệt độ tủ máy cao";
+  scenario.description = "Kiểm tra hiện trạng và đối chiếu các chỉ báo trên thiết bị. Khoanh vùng nguyên nhân và xác định phần cứng liên quan.";
   scenario.difficulty = "advanced";
   scenario.faultInjections = [{ id: "cabinet-temp", kind: "temperature", sensor: "Cabinet Temperature", celsius: 45 }];
   scenario.studentEditableFieldIds = [];
@@ -1192,8 +1225,8 @@ export function createOvertemperatureDme1119aScenario(): Dme1119aScenarioDefinit
 export function createMonitor1LruFaultDme1119aScenario(): Dme1119aScenarioDefinition {
   const scenario = withScenarioStart(createDefaultDme1119aScenarioDefinition());
   scenario.id = "monitor-1-lru-fault";
-  scenario.name = "Monitor Interrogator 1 LRU Fault (1A11)";
-  scenario.description = "Use Monitor 1 data, test results and Fault Isolation to identify the Monitor Interrogator 1A11 LRU.";
+  scenario.name = "Bất thường đường đo 1";
+  scenario.description = "Kiểm tra hiện trạng và đối chiếu các chỉ báo trên thiết bị. Khoanh vùng nguyên nhân và xác định phần cứng liên quan.";
   scenario.difficulty = "advanced";
   scenario.faultInjections = [{ id: "monitor1-delay-symptom", kind: "monitor-offset", monitor: 1, measurement: "integral", parameter: "Delay Offset", value: 1.2 }];
   scenario.diagnosis = createHardwareDiagnosis({
@@ -1214,8 +1247,8 @@ export function createMonitor1LruFaultDme1119aScenario(): Dme1119aScenarioDefini
 export function createRtc1LruFaultDme1119aScenario(): Dme1119aScenarioDefinition {
   const scenario = withScenarioStart(createDefaultDme1119aScenarioDefinition());
   scenario.id = "rtc-1-lru-fault";
-  scenario.name = "Receiver/Transmitter Controller 1 Fault (1A10)";
-  scenario.description = "Identify a TX1 RTC communication/processor fault from RTC status and transmitter data, then locate 1A10.";
+  scenario.name = "Bất thường xử lý tín hiệu trả lời";
+  scenario.description = "Kiểm tra hiện trạng và đối chiếu các chỉ báo trên thiết bị. Khoanh vùng nguyên nhân và xác định phần cứng liên quan.";
   scenario.difficulty = "advanced";
   scenario.faultInjections = [{ id: "rtc1-comm", kind: "rtc-comm-fault", transmitter: "tx1", active: true }];
   scenario.diagnosis = createHardwareDiagnosis({
@@ -1236,8 +1269,8 @@ export function createRtc1LruFaultDme1119aScenario(): Dme1119aScenarioDefinition
 export function createLpa1LruFaultDme1119aScenario(): Dme1119aScenarioDefinition {
   const scenario = withScenarioStart(createDefaultDme1119aScenarioDefinition());
   scenario.id = "lpa-1-lru-fault";
-  scenario.name = "Low Power Amplifier 1 Fault (1A9)";
-  scenario.description = "Use low-output and pulse/PA indications to identify the TX1 Low Power Amplifier 1A9.";
+  scenario.name = "Suy giảm tín hiệu phát TX1";
+  scenario.description = "Kiểm tra hiện trạng và đối chiếu các chỉ báo trên thiết bị. Khoanh vùng nguyên nhân và xác định phần cứng liên quan.";
   scenario.difficulty = "advanced";
   scenario.faultInjections = [{ id: "lpa1-power-loss", kind: "tx-power-loss", transmitter: "tx1", lossDb: 12 }];
   scenario.diagnosis = createHardwareDiagnosis({
@@ -1258,8 +1291,8 @@ export function createLpa1LruFaultDme1119aScenario(): Dme1119aScenarioDefinition
 export function createPowerSupply1LruFaultDme1119aScenario(): Dme1119aScenarioDefinition {
   const scenario = withScenarioStart(createDefaultDme1119aScenarioDefinition());
   scenario.id = "power-supply-1-lru-fault";
-  scenario.name = "TX1 Power Supply Fault (1A24)";
-  scenario.description = "Trace a TX1 DC power indication fault through RMS Power Supply Data and the Fault Isolation flowchart.";
+  scenario.name = "Bất thường cấp nguồn TX1";
+  scenario.description = "Kiểm tra hiện trạng và đối chiếu các chỉ báo trên thiết bị. Khoanh vùng nguyên nhân và xác định phần cứng liên quan.";
   scenario.difficulty = "advanced";
   scenario.faultInjections = [{ id: "power1-ac", kind: "ac-power", failed: true }];
   scenario.diagnosis = createHardwareDiagnosis({
@@ -1280,8 +1313,8 @@ export function createPowerSupply1LruFaultDme1119aScenario(): Dme1119aScenarioDe
 export function createRmsProcessorLruFaultDme1119aScenario(): Dme1119aScenarioDefinition {
   const scenario = withScenarioStart(createDefaultDme1119aScenarioDefinition());
   scenario.id = "rms-processor-lru-fault";
-  scenario.name = "RMS Processor CCA Fault (1A13)";
-  scenario.description = "Use PMDT connection, RMS status and Full Diagnostics to identify the RMS Processor CCA 1A13.";
+  scenario.name = "Gián đoạn giám sát trạm";
+  scenario.description = "Kiểm tra hiện trạng và đối chiếu các chỉ báo trên thiết bị. Khoanh vùng nguyên nhân và xác định phần cứng liên quan.";
   scenario.difficulty = "advanced";
   scenario.diagnosis = createHardwareDiagnosis({
     diagnosticSubsystem: "RMS / Control",
@@ -1301,8 +1334,8 @@ export function createRmsProcessorLruFaultDme1119aScenario(): Dme1119aScenarioDe
 export function createFacilitiesCcaLruFaultDme1119aScenario(): Dme1119aScenarioDefinition {
   const scenario = withScenarioStart(createDefaultDme1119aScenarioDefinition());
   scenario.id = "facilities-cca-lru-fault";
-  scenario.name = "Facilities CCA Fault (1A14)";
-  scenario.description = "Use RMS temperature, AC/facilities indications and Fault Isolation to identify Facilities CCA 1A14.";
+  scenario.name = "Cảnh báo giám sát phụ trợ";
+  scenario.description = "Kiểm tra hiện trạng và đối chiếu các chỉ báo trên thiết bị. Khoanh vùng nguyên nhân và xác định phần cứng liên quan.";
   scenario.difficulty = "advanced";
   scenario.faultInjections = [{ id: "external-temp", kind: "temperature", sensor: "External Temperature", celsius: 55 }];
   scenario.diagnosis = createHardwareDiagnosis({
@@ -1323,8 +1356,8 @@ export function createFacilitiesCcaLruFaultDme1119aScenario(): Dme1119aScenarioD
 export function createBcps1LruFaultDme1119aScenario(): Dme1119aScenarioDefinition {
   const scenario = withScenarioStart(createDefaultDme1119aScenarioDefinition());
   scenario.id = "bcps-1-lru-fault";
-  scenario.name = "BCPS 1 Fault (1A20)";
-  scenario.description = "Use power-supply and battery indications to identify the rear-cabinet BCPS 1A20.";
+  scenario.name = "Cảnh báo hệ thống cấp nguồn";
+  scenario.description = "Kiểm tra hiện trạng và đối chiếu các chỉ báo trên thiết bị. Khoanh vùng nguyên nhân và xác định phần cứng liên quan.";
   scenario.difficulty = "advanced";
   scenario.faultInjections = [{ id: "bcps1-ac", kind: "ac-power", failed: true }];
   scenario.diagnosis = createHardwareDiagnosis({
@@ -1345,8 +1378,8 @@ export function createBcps1LruFaultDme1119aScenario(): Dme1119aScenarioDefinitio
 export function createInterfaceCcaLruFaultDme1119aScenario(): Dme1119aScenarioDefinition {
   const scenario = withScenarioStart(createDefaultDme1119aScenarioDefinition());
   scenario.id = "interface-cca-lru-fault";
-  scenario.name = "Interface CCA Fault (1A19)";
-  scenario.description = "Use remote/control communication indications and the Fault Isolation path to identify Interface CCA 1A19.";
+  scenario.name = "Gián đoạn giao tiếp thiết bị";
+  scenario.description = "Kiểm tra hiện trạng và đối chiếu các chỉ báo trên thiết bị. Khoanh vùng nguyên nhân và xác định phần cứng liên quan.";
   scenario.difficulty = "advanced";
   scenario.diagnosis = createHardwareDiagnosis({
     diagnosticSubsystem: "Interface / Remote Control",
@@ -1366,8 +1399,8 @@ export function createInterfaceCcaLruFaultDme1119aScenario(): Dme1119aScenarioDe
 export function createRfSwitchLruFaultDme1119aScenario(): Dme1119aScenarioDefinition {
   const scenario = withScenarioStart(createDefaultDme1119aScenarioDefinition());
   scenario.id = "rf-switch-lru-fault";
-  scenario.name = "RF Switch with Harness Fault (1K1)";
-  scenario.description = "Correlate antenna-path VSWR and transfer behavior with Fault Isolation before identifying the rear-cabinet RF Switch 1K1.";
+  scenario.name = "Bất thường khi chuyển đường phát";
+  scenario.description = "Kiểm tra hiện trạng và đối chiếu các chỉ báo trên thiết bị. Khoanh vùng nguyên nhân và xác định phần cứng liên quan.";
   scenario.difficulty = "advanced";
   scenario.faultInjections = [{ id: "rf-switch-vswr", kind: "antenna-vswr", transmitter: "tx1", ratio: 4.5 }];
   scenario.diagnosis = createHardwareDiagnosis({
@@ -1389,8 +1422,8 @@ export function createRfSwitchLruFaultDme1119aScenario(): Dme1119aScenarioDefini
 export function createLcuLruFaultDme1119aScenario(): Dme1119aScenarioDefinition {
   const scenario = withScenarioStart(createDefaultDme1119aScenarioDefinition());
   scenario.id = "lcu-lru-fault";
-  scenario.name = "Local Control Unit Fault (1A1)";
-  scenario.description = "Use Local mode, LCU indicators and the Fault Isolation flowchart to identify the front-panel LCU assembly 1A1.";
+  scenario.name = "Bất thường điều khiển tại trạm";
+  scenario.description = "Kiểm tra hiện trạng và đối chiếu các chỉ báo trên thiết bị. Khoanh vùng nguyên nhân và xác định phần cứng liên quan.";
   scenario.difficulty = "advanced";
   scenario.diagnosis = createHardwareDiagnosis({
     diagnosticSubsystem: "LCU / Control",

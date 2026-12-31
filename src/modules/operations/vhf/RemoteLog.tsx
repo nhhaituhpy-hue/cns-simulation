@@ -124,6 +124,7 @@ export function Log({
     ack: t("Acknowledged", "Đã xác nhận"),
     cleared: t("Cleared", "Đã hết"),
   };
+  const alarmTime = (at: number) => at < 0 ? t(`Before handover (${at} ms)`, `Trước nhận ca (${at} ms)`) : clock(at);
   const live = alarms.filter((a) => a.ack === (tab === 1));
   const visible = useMemo(
     () =>
@@ -192,7 +193,7 @@ export function Log({
                           <EventRow key={e.seq} event={e} lang={lang} />
                         ) : (
                           <tr key={`alarm-${visible.length - i}`}>
-                            <td>{clock(e.at)}</td>
+                            <td>{alarmTime(e.at)}</td>
                             <td>{e.alarm.unit.toUpperCase()}</td>
                             <td>{alarmTitle(e.alarm, lang)}</td>
                             <td>{e.alarm.module}</td>
@@ -206,7 +207,7 @@ export function Log({
                         .reverse()
                         .map(({ alarm: a, status, at }, i) => (
                           <tr key={history.length - i}>
-                            <td>{clock(at)}</td>
+                            <td>{alarmTime(at)}</td>
                             <td>{a.unit.toUpperCase()}</td>
                             <td>{alarmTitle(a, lang)}</td>
                             <td>{states[status]}</td>

@@ -119,6 +119,10 @@ export function replayEvents(
         if (cmd.source === "system" || cmd.type === "tick") return null;
         const before = { ...state, now: raw.at };
         state = dispatch(before, cmd);
+        // Older v1 journals included front/MDT acknowledgements. Recompute
+        // all old route checks and require the exact event, never trust a flag.
+        if (!start.handover && cmd.type === "ack" && !exact(raw, state.events.at(-1)))
+          state = dispatch(before, cmd, undefined, true);
         // Access is a local exercise action, not a remote authentication proof.
         // Compare both possible PIN-free outcomes without trusting accepted/reason.
         if (cmd.type === "access" && !exact(raw, state.events.at(-1))) state = dispatch(before, cmd, true);

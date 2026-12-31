@@ -129,3 +129,18 @@ it.each([
   expect(screen.getByText('MUTE').nextElementSibling).toHaveTextContent(mute);
   expect(screen.getByText('BUC Output Power Level').nextElementSibling).toHaveTextContent(power);
 });
+
+it('shows the demod symptom without a guessed cause and separates stored events from commands', () => {
+  const { send, refresh } = station({ values: { lnbPower: false } });
+  click('Status');
+  expect(screen.queryByText('No LNB power')).toBeNull();
+  expect(screen.getByText('No receive lock')).toBeVisible();
+  expect(screen.queryByRole('button', { name: /ACK|Clear ·/ })).toBeNull();
+  for (const value of [true, false]) send({ type: 'set', source: 'front', key: 'lnbPower', value });
+  refresh();
+  click('System Logs');
+  click('Modem');
+  expect(screen.getAllByText(/Fault · Demod Lock/)).toHaveLength(2);
+  expect(screen.getByText(/Clear · Demod Lock/)).toBeVisible();
+  expect(screen.queryByText(/Apply ·/)).toBeNull();
+});

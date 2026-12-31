@@ -794,32 +794,32 @@ function deriveCalibrationData(data: DmePmdtData, allocation: DmeChannelAllocati
   };
 }
 
+// Rev M §2.3.2.10.9: AND requires the same source at both monitors.
+function votedSources(data: DmePmdtData, path: MeasurementKind, role: "primary" | "secondary", rows: DmeDualValueRow[]) {
+  const field = path === "integral"
+    ? (role === "primary" ? "integralPrimary" : "integralSecondary")
+    : (role === "primary" ? "standbyPrimary" : "standbySecondary");
+  const monitors = ([1, 2] as const).filter(id => monitorAvailable(data, path, id));
+  if (!monitors.length) return [];
+  const sources = data.monitorConfigGeneral.filter(rule => rule[field]).map(rule => rule.parameter);
+  return rows.filter(row => {
+    if (!sources.includes(row.label)) return false;
+    const alarm = (id: 1 | 2) => (id === 1 ? row.mon1Status : row.mon2Status) === "alarm";
+    return data.rmsConfigGeneral.votingLogic === "AND" ? monitors.every(alarm) : monitors.some(alarm);
+  }).map(row => row.label);
+}
+
 function deriveMonitorStates(data: DmePmdtData, integralData: DmeDualValueRow[], standbyData: DmeDualValueRow[]): DmePmdtData["monitors"] {
   const next = structuredClone(data.monitors);
   const integrityEnabled = data.rmsConfigGeneral.monitorIntegrityTestsEnabled;
-  const voting = data.rmsConfigGeneral.votingLogic;
   const stateFor = (kind: MeasurementKind, rows: DmeDualValueRow[], key: "integral" | "standby") => {
     const availableIndexes = ([1, 2] as const).filter((monitorNumber) => monitorAvailable(data, kind, monitorNumber));
-    const alarmsFor = (role: "primary" | "secondary") => {
-      // Classification is per monitor path (Stage 4 G12): this state's own
-      // Primary/Secondary column pair decides which parameters count.
-      const field = key === "integral"
-        ? (role === "primary" ? "integralPrimary" : "integralSecondary")
-        : (role === "primary" ? "standbyPrimary" : "standbySecondary");
-      const configured = data.monitorConfigGeneral.filter((item) => item[field]).map((item) => item.parameter);
-      const values = availableIndexes.map((monitorNumber) => {
-        const statusKey = monitorNumber === 1 ? "mon1Status" : "mon2Status";
-        return rows.some((row) => configured.includes(row.label) && row[statusKey] === "alarm");
-      });
-      if (values.length === 0) return false;
-      return voting === "AND" ? values.every(Boolean) : values.some(Boolean);
-    };
     const hasWarning = availableIndexes.some((monitorNumber) => {
       const statusKey = monitorNumber === 1 ? "mon1Status" : "mon2Status";
       return rows.some((row) => row[statusKey] === "warning" || row[statusKey] === "yellow");
     });
-    const rawPrimary = alarmsFor("primary");
-    const rawSecondary = alarmsFor("secondary");
+    const rawPrimary = votedSources(data, key, "primary", rows).length > 0;
+    const rawSecondary = votedSources(data, key, "secondary", rows).length > 0;
     const primary = integrityEnabled && rawPrimary;
     const secondary = integrityEnabled && rawSecondary;
     // When integrity is disabled the rows stay yellow, but voting does not
@@ -981,18 +981,77 @@ export function deriveIntegrityTestTargets(limit: DmeAlarmLimitRow) {
   return { lowLow, lowHigh, highLow, highHigh };
 }
 
-/** Used by Apply(F7) to reproduce the §6.2.8 alarm-transfer action. */
+/** Use a separate clock for each voted alarm path and class (Rev M §2.3.2.10.9). */
+export function dmeTransferVotes(data: DmePmdtData) {
+  const route = data.monitorTransmitterStatus;
+  const votes: { key: string; delayMs: number }[] = [];
+  if (data.rmsConfigStation.transmitterConfig !== "Dual Transmitters" || !data.rmsConfigStation.hotStandby
+    || !route.transmitterOn[route.antennaSelect === 2 ? "tx2" : "tx1"]) return votes;
+  const { transfer, votingLogic } = data.rmsConfigGeneral;
+  for (const path of ["integral", "standby"] as const) {
+    const monitor = data.monitors[path];
+    if (monitor.bypass) continue;
+    const delayMs = 1000 * (path === "integral" ? data.monitorTimers.integralShutdownDelay : data.monitorTimers.standbyShutdownDelay);
+    const key = `${route.mainSelect}:${route.antennaSelect}:${votingLogic}:${path}:${delayMs}`;
+    const rows = path === "integral" ? data.integralData : data.standbyData;
+    for (const role of ["primary", "secondary"] as const) {
+      if (role === "primary" ? !monitor.priAlarm || transfer === "on Secondary Alarm"
+        : !monitor.secAlarm || transfer === "on Primary Alarm") continue;
+      for (const source of votedSources(data, path, role, rows)) votes.push({ key: `${key}:${role}:${source}`, delayMs });
+    }
+  }
+  return votes;
+}
+
 export function dmeTransferRequested(data: DmePmdtData): boolean {
-  if (data.rmsConfigStation.transmitterConfig !== "Dual Transmitters" || !data.rmsConfigStation.hotStandby) return false;
-  // Bypass leaves the monitor's alarm visible to the operator, but removes
-  // that monitor from the automatic-transfer voting path.
-  const integral = data.monitors.integral.bypass ? null : data.monitors.integral;
-  const standby = data.monitors.standby.bypass ? null : data.monitors.standby;
-  const primaryAlarm = Boolean(integral?.priAlarm || standby?.priAlarm);
-  const secondaryAlarm = Boolean(integral?.secAlarm || standby?.secAlarm);
-  if (data.rmsConfigGeneral.transfer === "on Primary Alarm") return primaryAlarm;
-  if (data.rmsConfigGeneral.transfer === "on Secondary Alarm") return secondaryAlarm;
-  return primaryAlarm || secondaryAlarm;
+  return dmeTransferVotes(data).length > 0;
+}
+
+interface AutomaticDmeTransfer {
+  data: DmePmdtData;
+  target: TransmitterId | null;
+  action: "transfer" | "shutdown" | null;
+}
+
+/**
+ * Performs one DME hot-standby relay attempt. MainSelect remains the logical
+ * primary transmitter while AntennaSelect moves to the standby. If the new
+ * antenna path also alarms, both RTCs are powered Off and the function stops;
+ * it never retries in the opposite direction.
+ */
+export function applyAutomaticDmeTransfer(source: DmePmdtData, settled = true): AutomaticDmeTransfer {
+  const data = recomputeDmeDerivedData(source);
+  const noAction = { data, target: null, action: null } as const;
+  if (!dmeTransferRequested(data)) return noAction;
+
+  const current: TransmitterId = data.monitorTransmitterStatus.antennaSelect === 2 ? "tx2" : "tx1";
+  const target: TransmitterId = current === "tx1" ? "tx2" : "tx1";
+  const route = data.monitorTransmitterStatus;
+  if (!route.transmitterOn[current]) return noAction;
+  // Rev M §2.3.2.10.9: never switch back from a faulted non-main.
+  if (route.antennaSelect !== route.mainSelect) {
+    route.transmitterOn.tx1 = route.transmitterOn.tx2 = false;
+    return { data: recomputeDmeDerivedData(data), target: null, action: "shutdown" };
+  }
+
+  const transferred = structuredClone(data);
+  transferred.monitorTransmitterStatus.antennaSelect = target === "tx1" ? 1 : 2;
+  transferred.monitorTransmitterStatus.transmitterOn[current] = false;
+  transferred.monitorTransmitterStatus.transmitterOn[target] = true;
+  const transferredData = recomputeDmeDerivedData(transferred);
+
+  if (settled && dmeTransferRequested(transferredData)) {
+    const shutdown = structuredClone(transferredData);
+    shutdown.monitorTransmitterStatus.transmitterOn.tx1 = false;
+    shutdown.monitorTransmitterStatus.transmitterOn.tx2 = false;
+    return {
+      data: recomputeDmeDerivedData(shutdown),
+      target: null,
+      action: "shutdown",
+    };
+  }
+
+  return { data: transferredData, target, action: "transfer" };
 }
 
 export function recomputeDmeDerivedData(source: DmePmdtData): DmePmdtData {

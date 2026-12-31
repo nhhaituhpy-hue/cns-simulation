@@ -652,7 +652,7 @@ function Measurements({
             {v.txPower} dBm / {view.watts} W
           </dd>
           <dt>SWR</dt>
-          <dd>{view.swr}:1</dd>
+          <dd>{view.measuredSwr === null ? "—" : `${view.measuredSwr}:1`}</dd>
           <dt>{t("Modulation", "Điều chế")}</dt>
           <dd>{view.modulation}%</dd>
         </>

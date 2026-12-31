@@ -1,3 +1,4 @@
+import { signals, type DvorIncident } from "./indications";
 import { cloneDvor1150aConfig, createDefaultDvor1150aConfig, defaultDvorKeyerConfiguration } from "./defaults";
 import { buildDvor1150aSnapshot } from "./engine";
 import { advanceDvorProtection, initialDvorProtectionState } from "./protection";
@@ -87,6 +88,7 @@ export interface Dvor1150aScenarioEvidence {
  */
 export interface Dvor1150aScenarioDefinition {
   practiceRepair?: "csb-tx1-v1";
+  incident?: DvorIncident;
   schemaVersion: 1;
   id: string;
   name: string;
@@ -285,7 +287,17 @@ export function csbLoadInspection(history: readonly ScenarioActionEvent[]): "loa
   return phase;
 }
 
-export function csbRepairBlock(config: Dvor1150aConfig, history: readonly ScenarioActionEvent[]): string | undefined {
+// An explicit checkpoint versions the new exercise without silently regrading v2.
+export function csbHistoryRequired(d: Dvor1150aScenarioDefinition) {
+  return d.practiceRepair === "csb-tx1-v1" && !!d.diagnosis?.pmdtCheckpoints.some(c => c.id === "trip-history");
+}
+export function inspectedCsbTrip(history: readonly ScenarioActionEvent[]) {
+  return history.some(a => a.accepted && a.actor === "student" && a.kind === "view"
+    && a.controlId === "monitor-fault-history" && a.after?.view === "monitor-fault-history"
+    && a.after.tx1Trip === true && a.after.activeTransmitter === "tx2");
+}
+export function csbRepairBlock(config: Dvor1150aConfig, history: readonly ScenarioActionEvent[], requireHistory = false): string | undefined {
+  if (requireHistory && !inspectedCsbTrip(history)) return "Monitor 1 → Fault History → Integral: đối chiếu Prior to Alarm với Alarm của TX1.";
   if (!config.simulation.local) return "Bật Local trên PMDT.";
   if (!config.simulation.integralMonitorBypass) return "Bật Integral Monitor Bypass.";
   if (!config.transmitters.tx2.onAir) return "Kiểm tra TX2 và chọn Transmitters → Commands → Transmitter 2 → Antenna.";
@@ -295,7 +307,7 @@ export function csbRepairBlock(config: Dvor1150aConfig, history: readonly Scenar
   if (phase === "off" || config.transmitters.tx1.load) return "Chọn Transmitters → Commands → Transmitter 1 → Off.";
 }
 
-export function createCsbPractice(mode: "automatic" | "maintenance" = "automatic"): Dvor1150aScenarioDefinition {
+export function createCsbPractice(mode: "automatic" | "maintenance" | "legacy-auto" = "automatic"): Dvor1150aScenarioDefinition {
   const d = createPresetDvor1150aScenarioDefinition();
   d.practiceRepair = "csb-tx1-v1";
   d.id = "tst-tx1-rf-recovery-v1";
@@ -309,7 +321,7 @@ export function createCsbPractice(mode: "automatic" | "maintenance" = "automatic
   transmitters.tx1.offsets.carrierSidebandPhaseOffsetFine = -40;
   monitor.calibration.mon1.txPowerScale = monitor.calibration.mon2.txPowerScale = 100;
   Object.assign(monitor.alarmLimits.txPower, { alarmLow: 85, preAlarmLow: 95, nominal: 100, preAlarmHigh: 105, alarmHigh: 115 });
-  if (mode === "automatic") {
+  if (mode !== "maintenance") {
     d.id = "tst-tx1-rf-transfer-v2";
     d.name = "TX1 · Mất công suất và chuyển máy dự phòng";
     d.description = "Đài TST vừa báo lỗi TX1. Kiểm tra máy đang phát, Fault History và công suất từng máy. Xác định khối hỏng, khôi phục TX1 về 100 W, chỉnh pha CSB–SB và kiểm tra hai Monitor sau khi bỏ Bypass.";
@@ -317,6 +329,11 @@ export function createCsbPractice(mode: "automatic" | "maintenance" = "automatic
     d.startPolicy.startMonitorBypassed = false;
     d.configuration.station.standbyMode = "Hot Standby";
     transmitters.tx2.offsets.outputPowerScale = 100;
+  }
+  if (mode === "automatic") {
+    d.id = "tst-tx1-rf-transfer-v3";
+    d.name = "Bất thường đường phát TX1";
+    d.description = "Đài TST báo bất thường TX1 nhưng dịch vụ vẫn duy trì. Kiểm tra hiện trạng và lịch sử sự cố, khoanh vùng nguyên nhân và khôi phục hoạt động bình thường.";
   }
   d.studentEditableFieldIds = [csbPower, csbPhase];
   d.successCriteria.configurationValues = [{ fieldId: csbPower, value: 100 }, { fieldId: csbPhase, value: 33 }];
@@ -328,14 +345,17 @@ export function createCsbPractice(mode: "automatic" | "maintenance" = "automatic
     pmdtCheckpoints: [{ id: "read-cs", label: "Transmitters > Data > Transmitter Data", viewId: "tx-data-main" }],
     requiredActionControlIds: [], expectedHardware: [structuredClone(csbTx1)],
   };
+  if (mode === "automatic") d.diagnosis.pmdtCheckpoints.unshift({
+    id: "trip-history", label: "Monitor > Fault History > Integral", viewId: "monitor-fault-history",
+  });
   return d;
 }
 
 export function createLowCarrierAnd9960Scenario(): Dvor1150aScenarioDefinition {
   const scenario = createPresetDvor1150aScenarioDefinition();
   scenario.id = "tx1-low-carrier-9960";
-  scenario.name = "TX1 Low Carrier and 9960 Hz Modulation";
-  scenario.description = "TX1 starts with critically low carrier output, producing low TX Power and 9960 Hz monitor readings. Restore TX1 output power, apply the correction, then release Monitor Bypass to prove normal operation.";
+  scenario.name = "Suy giảm công suất sóng mang và điều chế 9960 Hz";
+  scenario.description = "Kiểm tra hiện trạng, xác định nguyên nhân và khôi phục hoạt động bình thường.";
   scenario.difficulty = "intermediate";
   scenario.startPolicy.startLocal = true;
   scenario.startPolicy.startMonitorBypassed = true;
@@ -350,8 +370,8 @@ export function createLowCarrierAnd9960Scenario(): Dvor1150aScenarioDefinition {
 export function createReferenceModulationScenario(): Dvor1150aScenarioDefinition {
   const scenario = createPresetDvor1150aScenarioDefinition();
   scenario.id = "tx1-low-reference-modulation";
-  scenario.name = "TX1 Low 30 Hz Reference Modulation";
-  scenario.description = "TX1 reference modulation is below the monitor alarm limit. Correct the transmitter reference modulation, apply the correction, then release Monitor Bypass after both monitors are normal.";
+  scenario.name = "Điều chế tín hiệu chuẩn 30 Hz thấp";
+  scenario.description = "Kiểm tra hiện trạng, xác định nguyên nhân và khôi phục hoạt động bình thường.";
   scenario.startPolicy.startLocal = true;
   scenario.startPolicy.startMonitorBypassed = true;
   scenario.configuration.transmitters.tx1.nominal.referenceModulation = 20;
@@ -365,8 +385,8 @@ export function createReferenceModulationScenario(): Dvor1150aScenarioDefinition
 export function createSidebandVswrScenario(): Dvor1150aScenarioDefinition {
   const scenario = createPresetDvor1150aScenarioDefinition();
   scenario.id = "tx1-sideband-vswr-alarm";
-  scenario.name = "TX1 Sideband VSWR Alarm";
-  scenario.description = "The TX1 sideband VSWR profile raises the field-monitor antenna count above the executive alarm threshold. Correct the affected TX1 sideband VSWR values and release Monitor Bypass to prove recovery.";
+  scenario.name = "Cảnh báo VSWR biên tần";
+  scenario.description = "Kiểm tra hiện trạng, xác định nguyên nhân và khôi phục hoạt động bình thường.";
   scenario.difficulty = "advanced";
   scenario.startPolicy.startLocal = true;
   scenario.startPolicy.startMonitorBypassed = true;
@@ -383,8 +403,8 @@ export function createSidebandVswrScenario(): Dvor1150aScenarioDefinition {
 export function createTx1FaultChangeoverScenario(): Dvor1150aScenarioDefinition {
   const scenario = createPresetDvor1150aScenarioDefinition();
   scenario.id = "tx1-carrier-vswr-changeover";
-  scenario.name = "TX1 Carrier VSWR Fault - Change Over";
-  scenario.description = "TX1 is on antenna with a carrier VSWR fault. The student must transfer the service to healthy TX2 and release Monitor Bypass to confirm normal monitoring.";
+  scenario.name = "Bất thường đường phát TX1";
+  scenario.description = "Kiểm tra hiện trạng, xác định nguyên nhân và khôi phục hoạt động bình thường.";
   scenario.difficulty = "intermediate";
   scenario.startPolicy.startLocal = true;
   scenario.startPolicy.startMonitorBypassed = true;
@@ -394,9 +414,10 @@ export function createTx1FaultChangeoverScenario(): Dvor1150aScenarioDefinition 
 
 export function createAudioGeneratorTx1FaultScenario(): Dvor1150aScenarioDefinition {
   const scenario = createPresetDvor1150aScenarioDefinition();
+  scenario.incident = "audio1";
   scenario.id = "audio-generator-tx1-cca-fault";
-  scenario.name = "Audio Generator TX1 CCA Fault (1A3A2)";
-  scenario.description = "Use PMDT diagnostics and Transmitter Status to identify a TX1 Audio Generator CCA failure, then locate the 1A3A2 module on the DVOR 1150A block diagram.";
+  scenario.name = "Dạng tín hiệu TX1 bất thường";
+  scenario.description = "Kiểm tra hiện trạng và đối chiếu các chỉ báo trên thiết bị. Khoanh vùng nguyên nhân và xác định phần cứng liên quan.";
   scenario.difficulty = "advanced";
   scenario.startPolicy.startLocal = true;
   scenario.startPolicy.startMonitorBypassed = true;
@@ -419,8 +440,8 @@ export function createAudioGeneratorTx1FaultScenario(): Dvor1150aScenarioDefinit
 export function createSynthesizerTx2FrequencyScenario(): Dvor1150aScenarioDefinition {
   const scenario = createPresetDvor1150aScenarioDefinition();
   scenario.id = "synthesizer-tx2-frequency-unlocked";
-  scenario.name = "Synthesizer TX2 Frequency Unlock (1A3A11)";
-  scenario.description = "Correlate TX2 frequency error, carrier phase and LSB/USB unlock indications with the TX2 Synthesizer CCA, then identify 1A3A11.";
+  scenario.name = "Tần số TX2 không ổn định";
+  scenario.description = "Kiểm tra hiện trạng và đối chiếu các chỉ báo trên thiết bị. Khoanh vùng nguyên nhân và xác định phần cứng liên quan.";
   scenario.difficulty = "advanced";
   scenario.startPolicy.mainTransmitterId = "tx2";
   scenario.startPolicy.startLocal = true;
@@ -444,8 +465,8 @@ export function createSynthesizerTx2FrequencyScenario(): Dvor1150aScenarioDefini
 export function createMonitor1CcaFaultScenario(): Dvor1150aScenarioDefinition {
   const scenario = createPresetDvor1150aScenarioDefinition();
   scenario.id = "monitor-1-cca-fault";
-  scenario.name = "Monitor 1 CCA Fault (1A3A3)";
-  scenario.description = "Use Monitor 1 status, integrity results and Fault Isolation to identify a Monitor CCA failure before selecting the 1A3A3 module.";
+  scenario.name = "Dữ liệu giám sát 1 bất thường";
+  scenario.description = "Kiểm tra hiện trạng và đối chiếu các chỉ báo trên thiết bị. Khoanh vùng nguyên nhân và xác định phần cứng liên quan.";
   scenario.difficulty = "advanced";
   scenario.startPolicy.startLocal = true;
   scenario.startPolicy.startMonitorBypassed = true;
@@ -467,9 +488,10 @@ export function createMonitor1CcaFaultScenario(): Dvor1150aScenarioDefinition {
 
 export function createLvpsTx1PowerScenario(): Dvor1150aScenarioDefinition {
   const scenario = createPresetDvor1150aScenarioDefinition();
+  scenario.incident = "lvps1";
   scenario.id = "lvps-tx1-power-fault";
-  scenario.name = "LVPS TX1 Low-Voltage Fault (1A3A4)";
-  scenario.description = "Trace abnormal RMS power-supply readings and Digital I/O status to the TX1 low-voltage power-supply card 1A3A4.";
+  scenario.name = "Điện áp TX1 bất thường";
+  scenario.description = "Kiểm tra hiện trạng và đối chiếu các chỉ báo trên thiết bị. Khoanh vùng nguyên nhân và xác định phần cứng liên quan.";
   scenario.difficulty = "intermediate";
   scenario.startPolicy.startLocal = true;
   scenario.startPolicy.startMonitorBypassed = true;
@@ -490,9 +512,10 @@ export function createLvpsTx1PowerScenario(): Dvor1150aScenarioDefinition {
 
 export function createBcpsTx2PowerScenario(): Dvor1150aScenarioDefinition {
   const scenario = createPresetDvor1150aScenarioDefinition();
+  scenario.incident = "bcps2";
   scenario.id = "bcps-tx2-power-fault";
-  scenario.name = "BCPS TX2 AC/DC Power Fault (1A5A2)";
-  scenario.description = "Correlate AC/DC, battery and 48 V supply indications before identifying the TX2 Battery Charging Power Supply 1A5A2.";
+  scenario.name = "Bất thường nguồn TX2";
+  scenario.description = "Kiểm tra hiện trạng và đối chiếu các chỉ báo trên thiết bị. Khoanh vùng nguyên nhân và xác định phần cứng liên quan.";
   scenario.difficulty = "advanced";
   scenario.startPolicy.startLocal = true;
   scenario.startPolicy.startMonitorBypassed = true;
@@ -513,9 +536,10 @@ export function createBcpsTx2PowerScenario(): Dvor1150aScenarioDefinition {
 
 export function createRfMonitorVswrScenario(): Dvor1150aScenarioDefinition {
   const scenario = createPresetDvor1150aScenarioDefinition();
+  scenario.incident = "rf-sample";
   scenario.id = "rf-monitor-vswr-measurement-fault";
-  scenario.name = "RF Monitor VSWR Measurement Fault (1A4A4)";
-  scenario.description = "Use Sideband Antenna VSWR, Transmitter Data and Fault Isolation to distinguish an RF Monitor measurement fault from a real antenna fault.";
+  scenario.name = "Chỉ số VSWR bất thường";
+  scenario.description = "Kiểm tra hiện trạng và đối chiếu các chỉ báo trên thiết bị. Khoanh vùng nguyên nhân và xác định phần cứng liên quan.";
   scenario.difficulty = "advanced";
   scenario.startPolicy.startLocal = true;
   scenario.startPolicy.startMonitorBypassed = true;
@@ -537,9 +561,10 @@ export function createRfMonitorVswrScenario(): Dvor1150aScenarioDefinition {
 
 export function createCarrierAmplifierTx2Scenario(): Dvor1150aScenarioDefinition {
   const scenario = createPresetDvor1150aScenarioDefinition();
+  scenario.incident = "carrier2";
   scenario.id = "carrier-amplifier-tx2-low-power";
-  scenario.name = "Carrier Amplifier TX2 Low Output (1A5A4)";
-  scenario.description = "Use TX2 Carrier Power and PA alerts to identify a low-output Carrier Amplifier, then verify the 1A5A4 block and its post-replacement output adjustment.";
+  scenario.name = "Công suất TX2 thấp";
+  scenario.description = "Kiểm tra hiện trạng và đối chiếu các chỉ báo trên thiết bị. Khoanh vùng nguyên nhân và xác định phần cứng liên quan.";
   scenario.difficulty = "intermediate";
   scenario.startPolicy.mainTransmitterId = "tx2";
   scenario.startPolicy.startLocal = true;
@@ -563,9 +588,10 @@ export function createCarrierAmplifierTx2Scenario(): Dvor1150aScenarioDefinition
 
 export function createSidebandAmplifierTx1Scenario(): Dvor1150aScenarioDefinition {
   const scenario = createPresetDvor1150aScenarioDefinition();
+  scenario.incident = "sb12";
   scenario.id = "sideband-amplifier-tx1-sb12";
-  scenario.name = "Sideband Amplifier TX1 SB1/SB2 Fault (1A4A1)";
-  scenario.description = "Use sideband power, VSWR and Ground Check evidence to identify the TX1 SB1/SB2 Sideband Amplifier 1A4A1.";
+  scenario.name = "Mức tín hiệu biên tần TX1 thấp";
+  scenario.description = "Kiểm tra hiện trạng và đối chiếu các chỉ báo trên thiết bị. Khoanh vùng nguyên nhân và xác định phần cứng liên quan.";
   scenario.difficulty = "advanced";
   scenario.startPolicy.startLocal = true;
   scenario.startPolicy.startMonitorBypassed = true;
@@ -594,9 +620,10 @@ export function createSidebandAmplifierTx1Scenario(): Dvor1150aScenarioDefinitio
 
 export function createCommutatorDistributionScenario(): Dvor1150aScenarioDefinition {
   const scenario = createPresetDvor1150aScenarioDefinition();
+  scenario.incident = "distribution";
   scenario.id = "commutator-distribution-notch-fault";
-  scenario.name = "Commutator Distribution Notch Fault (1A4A5)";
-  scenario.description = "Correlate a Notch Monitor reduction with Sideband VSWR and Fault Isolation before locating the Commutator Controller 1A4A5.";
+  scenario.name = "Bất thường tín hiệu Notch";
+  scenario.description = "Kiểm tra hiện trạng và đối chiếu các chỉ báo trên thiết bị. Khoanh vùng nguyên nhân và xác định phần cứng liên quan.";
   scenario.difficulty = "advanced";
   scenario.startPolicy.startLocal = true;
   scenario.startPolicy.startMonitorBypassed = true;
@@ -619,8 +646,8 @@ export function createCommutatorDistributionScenario(): Dvor1150aScenarioDefinit
 export function createMonitor1CalibrationScenario(): Dvor1150aScenarioDefinition {
   const scenario = createPresetDvor1150aScenarioDefinition();
   scenario.id = "monitor-1-calibration-offset";
-  scenario.name = "Monitor 1 RF Level Calibration Offset";
-  scenario.description = "PMDT diagnostics are normal, but Monitor 1 RF Level is biased by a calibration offset. Correct the software value; no hardware block should be selected.";
+  scenario.name = "Số đo giữa hai Monitor không đồng nhất";
+  scenario.description = "Kiểm tra hiện trạng, xác định nguyên nhân và khôi phục hoạt động bình thường.";
   scenario.difficulty = "intermediate";
   scenario.startPolicy.startLocal = true;
   scenario.startPolicy.startMonitorBypassed = true;
@@ -674,6 +701,8 @@ export function configurationForDvor1150aScenario(
   };
 
   delete next.simulation.csbTx1;
+  delete next.simulation.incident;
+  if (definition.incident) next.simulation.incident = definition.incident;
   if (definition.practiceRepair === "csb-tx1-v1") next.simulation.csbTx1 = "failed";
   const mainId = definition.startPolicy.mainTransmitterId;
   const standbyId: DvorTransmitterId = mainId === "tx1" ? "tx2" : "tx1";
@@ -966,6 +995,7 @@ export function evaluateDvor1150aScenario(
   const replacement = repair ? evidence.actionHistory?.find(a => a.accepted && a.actor === "student" && a.kind === "control"
     && a.controlId === "practice-replace-card" && a.input === csbTx1Key && a.before?.scenarioStage === "hardware"
     && a.after?.scenarioStage === "pmdt" && a.before?.local === true
+    && (!csbHistoryRequired(definition) || inspectedCsbTrip(evidence.actionHistory?.slice(0, a.sequence - 1) ?? []))
     && (definition.startPolicy.startMonitorBypassed || (a.before?.monitorBypass === true && a.before.activeTransmitter === "tx2"
       && a.before.tx1Load === false && csbLoadInspection(evidence.actionHistory?.slice(0, a.sequence - 1) ?? []) === "ready"))) : undefined;
   const installed = Boolean(replacement && currentConfiguration?.simulation.csbTx1 === "installed"
@@ -1143,11 +1173,15 @@ export function validateDvor1150aScenarioDefinition(
   if (definition.configuration.transmitters[definition.startPolicy.mainTransmitterId].faults.disabled) {
     issues.push("Starting main transmitter must not be forced disabled.");
   }
+  if (definition.incident !== undefined && (!signals.includes(definition.incident) || definition.practiceRepair !== undefined)) {
+    issues.push("Invalid or conflicting DVOR training signal.");
+  }
   if (definition.practiceRepair !== undefined) {
     // The v1 fixture has one fixed physical model and rubric. JSONB can reorder keys.
     // Preserve the published maintenance snapshot byte-for-byte. A cold, bypassed
     // initial state must not be mixed with the new automatic transfer baseline.
-    const template = createCsbPractice(definition.startPolicy.startMonitorBypassed ? "maintenance" : "automatic");
+    const template = createCsbPractice(definition.startPolicy.startMonitorBypassed ? "maintenance"
+      : csbHistoryRequired(definition) ? "automatic" : "legacy-auto");
     const matches = (a: unknown, b: unknown): boolean => {
       if (Object.is(a, b)) return true;
       if (!a || !b || typeof a !== "object" || typeof b !== "object" || Array.isArray(a) !== Array.isArray(b)) return false;

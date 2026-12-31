@@ -63,7 +63,7 @@ const prompts: Record<string, string> = {
   "lcu-lru": "Bất thường điều khiển tại trạm",
   "low-power": "Công suất phát thấp",
   "pulse-spacing": "Sai lệch khoảng cách xung",
-  "hpa-fault": "Cảnh báo đường khuếch đại công suất",
+  "hpa-fault": "Công suất và hiệu suất trả lời giảm",
 };
 export function examples(id: ModuleId) {
   return getScenarioCapabilities(id)

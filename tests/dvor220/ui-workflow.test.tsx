@@ -312,7 +312,7 @@ describe("MOPIENS DVOR 220 simulator UI", () => {
     expect(screen.getByRole("dialog", { name: "Login" })).toBeInTheDocument();
   });
 
-  it("shows live recovery guidance through Apply, averaging, Auto and restart", () => {
+  it("reports progress without giving the solution through Apply, averaging, Auto and restart", () => {
     const store = createUiStore();
     const scenario = createDefaultDvor220ScenarioDefinition();
     scenario.configuration.station.azimuthOffsetDeg = 5;
@@ -322,15 +322,16 @@ describe("MOPIENS DVOR 220 simulator UI", () => {
       store.getState().dispatch({ type: "apply-scenario", scenario });
       store.getState().advanceTime(1000);
     });
-    expect(result()).toHaveTextContent(/MON1\/CHA.*assigned limits/);
+    expect(screen.queryByText(/Custom DVOR 220 Scenario/)).not.toBeInTheDocument();
+    expect(result()).toHaveTextContent(/^IN PROGRESS$/);
     act(() => {
       store.getState().dispatch({ type: "patch-draft", patch: { station: { azimuthOffsetDeg: 0 } } });
     });
-    expect(result()).toHaveTextContent(/assigned limits/);
+    expect(result()).toHaveTextContent(/^IN PROGRESS$/);
     act(() => { store.getState().dispatch({ type: "apply-draft" }); });
-    expect(result()).toHaveTextContent(/averaging/i);
+    expect(result()).toHaveTextContent(/^IN PROGRESS$/);
     act(() => { store.getState().advanceTime(1000); });
-    expect(result()).toHaveTextContent(/Set Both Auto/);
+    expect(result()).toHaveTextContent(/^IN PROGRESS$/);
     fireEvent.click(screen.getAllByRole("button", { name: "Bypass" })[0]);
     const dialog = within(screen.getByRole("dialog", { name: "Monitor Bypass" }));
     fireEvent.click(dialog.getByRole("button", { name: "Set Both Auto" }));

@@ -75,3 +75,17 @@ it("edits an old DME 320 exercise without silently adding new grading requiremen
   edit.changes["successCriteria.requireMainPowerRecovery"] = true;
   expect(resolveGuide(edit).definition).toMatchObject({ successCriteria: { requireMainPowerRecovery: true } });
 });
+
+it("never places a preset assembly answer in the native or guided brief", () => {
+  for (const moduleId of ["dvor-1150", "dvor-1150a", "dme-1119a"] as const) {
+    for (const item of examples(moduleId)) {
+      const original = createTemplateDefinition(moduleId, item.templateId);
+      if (!("diagnosis" in original) || !original.diagnosis) continue;
+      const guide = startGuide(moduleId, undefined, item.templateId);
+      for (const target of original.diagnosis.expectedHardware) {
+        if (!target.assemblyId) continue;
+        expect([original.name, original.description, guide.changes.name, guide.changes.description].join(" ")).not.toContain(target.assemblyId);
+      }
+    }
+  }
+});

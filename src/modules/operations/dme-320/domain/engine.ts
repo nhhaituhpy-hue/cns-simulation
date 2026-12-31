@@ -1,3 +1,4 @@
+import { DME320_PARAMETER_LABELS } from "./types";
 import {
   cloneDme320Config,
   createDefaultDme320Config,
@@ -63,13 +64,21 @@ function otherTransponder(id: Dme320TransponderId): Dme320TransponderId {
   return id === "tx1" ? "tx2" : "tx1";
 }
 
+// DME 310/320 §4.4.8: a single event can be captured by both devices.
+// Stamp membership when it happens; reconnect must never backfill PMDT.
+export function dme320PmdtHistory(state: Dme320SimulationState) {
+  return state.logs.filter(row => row.capturedByPmdt);
+}
+
 function appendLog(
   state: Dme320SimulationState,
   category: Dme320LogCategory,
   message: string,
   userId = state.session.userId ?? "GUEST",
 ): void {
+  if (state.power.source === "off") return;
   state.logs.push({
+    capturedByPmdt: state.pmdtConnected === true,
     sequence: (state.logs.at(-1)?.sequence ?? 0) + 1,
     timestampMs: state.nowMs,
     category,
@@ -379,14 +388,14 @@ function transitionAlarmLogs(
     appendLog(
       state,
       "alarm",
-      `${monitorId.toUpperCase()} ${channel} ${parameter} alarm active.`,
+      `${monitorId.toUpperCase()} ${channel} ${DME320_PARAMETER_LABELS[parameter]} alarm active.`,
       "ALARM",
     );
   } else if (previousPhase === "active") {
     appendLog(
       state,
       "alarm",
-      `${monitorId.toUpperCase()} ${channel} ${parameter} alarm cleared.`,
+      `${monitorId.toUpperCase()} ${channel} ${DME320_PARAMETER_LABELS[parameter]} alarm cleared.`,
       "ALARM",
     );
   }
@@ -693,9 +702,9 @@ export function advanceDme320Simulation(
 function preserveDme320TrainingContext(next: Dme320SimulationState, current: Dme320SimulationState): void {
   next.equipmentResetRevision = current.equipmentResetRevision + 1;
   next.keylock = current.keylock;
+  next.pmdtConnected = current.pmdtConnected === true;
   next.session = structuredClone(current.session);
   next.accounts = structuredClone(current.accounts);
-  next.logs = structuredClone(current.logs);
   next.parameterChangeLogs = structuredClone(current.parameterChangeLogs);
 }
 
@@ -714,14 +723,14 @@ function injectDme320Fault(state: Dme320SimulationState, input: Omit<Dme320Fault
   if (["ac-mains-failure", "battery-low", "battery-overtemperature"].includes(fault.kind)) updatePowerForElapsedTime(state, 0);
 }
 
-function startDme320Scenario(current: Dme320SimulationState, definition: Dme320ScenarioDefinition): Dme320SimulationState {
+function seedDme320Scenario(current: Dme320SimulationState, definition: Dme320ScenarioDefinition, nowMs: number) {
   const scenario = structuredClone(definition);
   // Seed with Bypass so zero-delay faults cannot execute against the default
   // TX1 routing before the scenario's main transponder/runtime is installed.
   const seedConfig = cloneDme320Config(scenario.configuration);
   seedConfig.station.bypassMonitorsOnBoot = true;
-  const next = createDme320SimulationState({ nowMs: current.nowMs, config: seedConfig });
-  preserveDme320TrainingContext(next, current);
+  const next = createDme320SimulationState({ nowMs, config: seedConfig });
+  next.keylock = current.keylock;
   next.config.running = cloneDme320Config(scenario.configuration);
   next.config.draft = cloneDme320Config(scenario.configuration);
   const returnConfiguration = structuredClone(current.scenario.returnConfiguration ?? current.config);
@@ -729,7 +738,6 @@ function startDme320Scenario(current: Dme320SimulationState, definition: Dme320S
   next.config.flash = cloneDme320Config(returnConfiguration.flash);
   next.config.flashDirty = JSON.stringify(next.config.running) !== JSON.stringify(next.config.flash);
   next.scenario = { active: true, definition: scenario, startedAtMs: current.nowMs, returnConfiguration };
-  next.parameterEvidence = createNativeParameterEvidence("dme-320", scenario.id, current.nowMs);
   const main = scenario.runtime.mainTransponder;
   const standby = otherTransponder(main);
   const outputOn = scenario.configuration.station.transmitterOutputOnBoot;
@@ -750,8 +758,55 @@ function startDme320Scenario(current: Dme320SimulationState, definition: Dme320S
   next.measurementOverrides = structuredClone(scenario.runtime.measurementOverrides);
   updatePowerForElapsedTime(next, 0);
   updateThermalState(next, 0);
-  appendLog(next, "event", `Scenario started: ${scenario.name}`, "INSTRUCTOR");
   return refreshDme320Simulation(next);
+}
+
+// Use the actual alarm deadlines, not an unrelated maximum (e.g. IDENT).
+// Stop at the first protective action; its holdoff belongs to live operation.
+function settleDme320Protection(seed: Dme320SimulationState) {
+  let state = seed;
+  const { monitor, system } = state.config.running;
+  const deadlines = new Set([state.monitorAction.suppressedUntilMs]);
+  for (const id of MONITOR_IDS) {
+    const alarms = state.monitors[id].channels.executive.alarms;
+    for (const key of Object.keys(alarms) as Dme320MonitorParameter[]) {
+      const alarm = alarms[key];
+      if (alarm.pendingSinceMs === null || alarm.classification !== "primary") continue;
+      const delay = key === "identCode" ? monitor.identFaultDelayMs : monitor.limits[key].alarmDelayMs;
+      deadlines.add(alarm.pendingSinceMs + delay);
+    }
+  }
+  if (state.faults.some(fault => fault.kind.endsWith("-link-failure"))) {
+    deadlines.add(state.nowMs + system.communicationFaultShutdownDelayMs);
+  }
+  for (const deadline of [...deadlines].sort((a, b) => a - b)) {
+    if (state.systemShutdown || state.monitorAction.automaticActionLatched) break;
+    const vote = state.monitorAction.votePendingSinceMs;
+    if (vote !== null && vote + monitor.monitorActionDelayMs <= deadline) {
+      state = advanceDme320Simulation(state, vote + monitor.monitorActionDelayMs);
+      if (state.systemShutdown || state.monitorAction.automaticActionLatched) break;
+    }
+    state = advanceDme320Simulation(state, deadline);
+  }
+  const vote = state.monitorAction.votePendingSinceMs;
+  return vote !== null && !state.systemShutdown
+    ? advanceDme320Simulation(state, vote + monitor.monitorActionDelayMs) : state;
+}
+
+function startDme320Scenario(current: Dme320SimulationState, definition: Dme320ScenarioDefinition): Dme320SimulationState {
+  let next = seedDme320Scenario(current, definition, current.nowMs);
+  if (!definition.runtime.startMonitorBypassed && current.keylock !== "MAINT") {
+    // Probe detached, then anchor the same engine sequence at handover. No
+    // simulated operator time, PMDT connection or previous exercise log.
+    const outcome = settleDme320Protection(next);
+    if (outcome.monitorAction.automaticActionLatched || outcome.systemShutdown) {
+      const elapsed = outcome.nowMs - current.nowMs;
+      next = settleDme320Protection(seedDme320Scenario(current, definition, current.nowMs - elapsed));
+    }
+  }
+  preserveDme320TrainingContext(next, current);
+  next.parameterEvidence = createNativeParameterEvidence("dme-320", definition.id, current.nowMs);
+  return next;
 }
 
 function endDme320Scenario(current: Dme320SimulationState): Dme320SimulationState {
@@ -762,7 +817,7 @@ function endDme320Scenario(current: Dme320SimulationState): Dme320SimulationStat
   if (next.keylock === "MAINT") {
     for (const id of MONITOR_IDS) next.monitors[id].mode = "bypass";
   }
-  appendLog(next, "control", "Scenario ended; previous Draft/Running/Flash configuration restored.", "INSTRUCTOR");
+  appendLog(next, "control", "Restored previous Draft/Running/Flash configuration.", "INSTRUCTOR");
   return refreshDme320Simulation(next);
 }
 
@@ -771,6 +826,7 @@ export function previewDme320Scenario(definition: Dme320ScenarioDefinition): Dme
   const parsed = parseDme320ScenarioDefinition(definition);
   if (!parsed) throw new Error("Invalid DME 320 scenario.");
   let state = startDme320Scenario(createDme320SimulationState(), parsed);
+  if (!parsed.runtime.startMonitorBypassed) return state;
   const monitor = parsed.configuration.monitor;
   const settleMs = Math.max(1_000, monitor.powerOnHoldoffMs, monitor.identFaultDelayMs,
     ...Object.values(monitor.limits).map((limit) => limit.alarmDelayMs));
@@ -1090,7 +1146,6 @@ export function executeDme320Command(
     case "restart-scenario": {
       if (!state.scenario.active || !state.scenario.definition) return reject(source, "No scenario is active.");
       const next = startDme320Scenario(state, state.scenario.definition);
-      appendLog(next, "control", "Scenario restored to its starting baseline.", "INSTRUCTOR");
       return accept(next, "Scenario restored.", false);
     }
     case "end-scenario": {
@@ -1215,10 +1270,22 @@ export function executeDme320Command(
     }
 
     case "reset-system": {
-      if (state.scenario.active && state.scenario.definition) {
+      const protectedRun = state.scenario.active && state.scenario.definition?.runtime.startMonitorBypassed === false
+        && (state.monitorAction.automaticChangeovers > 0 || state.monitorAction.automaticShutdowns > 0);
+      if (state.scenario.active && state.scenario.definition && !protectedRun) {
         return accept(startDme320Scenario(state, state.scenario.definition), "System reset to scenario baseline.", false);
       }
+      // Fig. 4-77: Reset clears protection and restores routing; unlike a
+      // training restart it must neither fix an offset nor undo its repair.
+      const previous = { ...state.transmitters };
       resetEquipmentFromRunningConfig(state);
+      if (protectedRun) {
+        for (const id of TRANSPONDER_IDS) {
+          state.transmitters[id].spacingOffsetUs = previous[id].spacingOffsetUs;
+          state.transmitters[id].temperatureC = previous[id].temperatureC;
+        }
+        updateThermalState(state, 0);
+      }
       appendLog(state, "control", "System reset executed.");
       return accept(state, "System reset completed.");
     }
@@ -1415,7 +1482,7 @@ export function executeDme320Command(
         next.session.userId = null;
         next.session.level = 0;
         next.session.loggedInAtMs = null;
-        appendLog(next, "event", "Equipment rebooted to the active scenario baseline.", "SYSTEM");
+        appendLog(next, "event", "Equipment rebooted.", "SYSTEM");
         return accept(next, "Reboot completed; scenario remains active.", false);
       }
       state.config.running = cloneDme320Config(state.config.flash);
@@ -1434,7 +1501,6 @@ export function executeDme320Command(
 
     case "inject-fault": {
       injectDme320Fault(state, command.fault);
-      appendLog(state, "event", `Fault ${command.fault.id} injected on ${command.fault.target}.`, "INSTRUCTOR");
       return accept(state, "Fault injected.");
     }
 
@@ -1461,7 +1527,6 @@ export function executeDme320Command(
       ) {
         state.environment.intrusionDetected = false;
       }
-      appendLog(state, "event", `Fault ${fault.id} cleared.`, "INSTRUCTOR");
       return accept(state, "Fault cleared.");
     }
 

@@ -62,3 +62,12 @@ it("presents a slot strip for the TDMA profile only and freezes playback on paus
     screen.getByLabelText("TDMA slots").querySelectorAll("[data-active=true]"),
   ).toHaveLength(1);
 });
+it('does not highlight the simulated LNB fault location on the assigned diagram', () => {
+  const state = initial({ values: { lnbPower: false }, allowed: ['lnbPower'] });
+  render(<VsatSimulator initialState={state} training lang="en" initialPanel="diagram" />);
+  const lnb = screen.getByRole('button', { name: 'LNB' });
+  expect(lnb).toHaveAttribute('data-stop', 'false');
+  fireEvent.click(lnb);
+  expect(screen.queryByText('No LNB power')).toBeNull();
+  expect(screen.queryByText(/RX ×/)).toBeNull();
+});

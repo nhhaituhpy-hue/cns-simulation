@@ -12,6 +12,7 @@ import {
   type Dvor1150MonitorResult,
   type Dvor1150ParameterStatus,
   type Dvor1150Snapshot,
+  type Dvor1150FaultSample,
   type Dvor1150TransferState,
   type Dvor1150TransmitterId,
 } from "./types";
@@ -559,4 +560,61 @@ export function buildDvor1150Snapshot(
     txVswr,
   };
   return { data, activeTransmitter: activeId, mainTransmitter: mainId, effectiveTransmitters, monitors, monitorAnnunciation, transfer, validation: buildValidation(config) };
+}
+
+export function selectAntenna(config: Dvor1150Config, target: Dvor1150TransmitterId) {
+  for (const id of ["tx1", "tx2"] as const) {
+    if (id === target) config.transmitters[id].enabled = true;
+    config.transmitters[id].onAir = id === target;
+    config.transmitters[id].load = id !== target && config.transmitters[id].enabled;
+  }
+}
+
+export function faultSample(config: Dvor1150Config, snapshot: Dvor1150Snapshot): Dvor1150FaultSample {
+  return {
+    timestamp: snapshot.data.timestamp,
+    monitors: snapshot.monitors,
+    monitorLogic: config.monitor.votingLogic,
+    bypass: config.simulation.integralMonitorBypass,
+    identEnabled: config.monitor.identMonitoringEnabled,
+    notchEnabled: config.monitor.notch.enabled,
+    notchIndicator: snapshot.data.maintenanceAlerts.find((row) => row.label === "Notch Monitor")?.indicator ?? "gray",
+    vswrExecutive: config.monitor.sidebandVswrExecutiveAlarm,
+    vswrIndicator: snapshot.data.maintenanceAlerts.find((row) => row.label === "Sideband Antenna VSWR")?.indicator ?? "gray",
+    main: snapshot.mainTransmitter,
+    antenna: snapshot.activeTransmitter,
+    on: { tx1: snapshot.effectiveTransmitters.tx1.enabled, tx2: snapshot.effectiveTransmitters.tx2.enabled },
+  };
+}
+
+/** Commit one expired protection vote to a private working configuration. */
+export function tripDvor1150(config: Dvor1150Config, snapshot: Dvor1150Snapshot,
+  active: Dvor1150TransmitterId, triedStandby: boolean): Dvor1150TransferState {
+  const standby = active === "tx1" ? "tx2" : "tx1";
+  if (!triedStandby && config.station.transmitterConfig === "Dual Transmitters" && config.transmitters[standby].enabled) {
+    selectAntenna(config, standby);
+    // Rev K §6.2.8 checks Local azimuth offset on both monitors.
+    // Do not apply the test's Load route to unrelated carrier faults.
+    const azimuthTest = config.simulation.local && active === snapshot.mainTransmitter
+      && config.transmitters[active].offsets.azimuthAngle !== 0
+      && Object.values(snapshot.monitors).every((monitor) => monitor.commStatus !== "gray"
+        && monitor.parameters.azimuth.status === "alarm"
+        && Object.entries(monitor.parameters).every(([id, reading]) => id === "azimuth" || reading.status !== "alarm"));
+    if (!azimuthTest) {
+      config.transmitters[active].load = false;
+      config.transmitters[active].enabled = false;
+    }
+    return {
+      cause: "monitor-alarm", phase: "transferred", from: active, to: standby,
+      message: `Automatic monitor transfer to ${standby.toUpperCase()}`,
+    };
+  }
+  for (const id of ["tx1", "tx2"] as const) {
+    config.transmitters[id].enabled = config.transmitters[id].onAir = config.transmitters[id].load = false;
+  }
+  return {
+    cause: "monitor-alarm", phase: "shutdown", from: active, to: null,
+    message: config.station.transmitterConfig === "Dual Transmitters"
+      ? "Automatic monitor shutdown: both transmitters off" : "Automatic monitor shutdown: transmitter off",
+  };
 }

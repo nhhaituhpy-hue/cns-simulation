@@ -14,7 +14,10 @@ import {
 } from "@/lib/simulator-config/parameter-change";
 import {
   dmeParameterFieldCatalog,
-  dmeTransferRequested,
+  applyAutomaticDmeTransfer,
+  dmeTransferVotes,
+  dmeScenarioHandoverSteps,
+  dmeTransferCompletesDrill,
   applyDme1119aScenarioFaults,
   cloneDme1119aScenarioDefinition,
   configurationForDme1119aScenario,
@@ -134,7 +137,21 @@ export interface DmeReviewSessionContext {
 }
 
 export type DmeScenarioStage = "pmdt" | "hardware" | "complete";
+// The session serializer already checkpoints this runtime object, not the
+// station configuration. Keep instrument memory independent of test credit.
+interface DmeInstrumentMemory {
+  startedAt: string;
+  history: DmeFaultHistorySnapshot[];
+  votes: [string, number][];
+  scope: string;
+}
+
+function memoryScope(state: DmePmdtStoreState) {
+  return JSON.stringify([state.userId, state.sessionKey, state.scenarioRevisionKey, state.scenario.definition?.id]);
+}
+
 export interface DmeScenarioDiagnosticState {
+  instrumentMemory?: DmeInstrumentMemory;
   faultedSubsystems?: string[];
   run: "full" | "on-air" | null;
   completed: boolean;
@@ -589,47 +606,6 @@ function routeTransmitter(
   return recomputeDmeDerivedData(data);
 }
 
-interface AutomaticDmeTransfer {
-  data: DmePmdtData;
-  target: DmeTransmitterId | null;
-  action: "transfer" | "shutdown" | null;
-}
-
-/**
- * Performs one DME hot-standby relay attempt. MainSelect remains the logical
- * primary transmitter while AntennaSelect moves to the standby. If the new
- * antenna path also alarms, both RTCs are powered Off and the function stops;
- * it never retries in the opposite direction.
- */
-function applyAutomaticDmeTransfer(source: DmePmdtData): AutomaticDmeTransfer {
-  const data = recomputeDmeDerivedData(source);
-  const noAction = { data, target: null, action: null } as const;
-  if (!dmeTransferRequested(data)) return noAction;
-
-  const current: DmeTransmitterId = data.monitorTransmitterStatus.antennaSelect === 2 ? "tx2" : "tx1";
-  const target: DmeTransmitterId = current === "tx1" ? "tx2" : "tx1";
-  if (!data.monitorTransmitterStatus.transmitterOn[target]) return noAction;
-
-  const transferred = structuredClone(data);
-  transferred.monitorTransmitterStatus.antennaSelect = target === "tx1" ? 1 : 2;
-  transferred.monitorTransmitterStatus.transmitterOn[current] = false;
-  transferred.monitorTransmitterStatus.transmitterOn[target] = true;
-  const transferredData = recomputeDmeDerivedData(transferred);
-
-  if (dmeTransferRequested(transferredData)) {
-    const shutdown = structuredClone(transferredData);
-    shutdown.monitorTransmitterStatus.transmitterOn.tx1 = false;
-    shutdown.monitorTransmitterStatus.transmitterOn.tx2 = false;
-    return {
-      data: recomputeDmeDerivedData(shutdown),
-      target: null,
-      action: "shutdown",
-    };
-  }
-
-  return { data: transferredData, target, action: "transfer" };
-}
-
 function copyDmeTransmitterRoute(source: DmePmdtData, target: DmePmdtData): DmePmdtData {
   const next = structuredClone(target);
   next.monitorTransmitterStatus.mainSelect = source.monitorTransmitterStatus.mainSelect;
@@ -852,8 +828,14 @@ export function createDmePmdtStore(
   // Runtime log engine tracking (Stage 1 G01/G02): the last-good row cache
   // feeds Fault History pre-alarm columns; the flag prevents the log-append
   // setState from re-entering the transition subscriber.
+  let voteStarts = new Map<string, number>();
+  const sampleProtection = (data: DmePmdtData, ms: number) => {
+    const votes = dmeTransferVotes(data);
+    voteStarts = new Map(votes.map(({ key }) => [key, Math.min(ms, voteStarts.get(key) ?? ms)]));
+    return votes.some(({ key, delayMs }) => ms - voteStarts.get(key)! >= delayMs);
+  };
   const lcuAlarmStarts = new Map<string, number>();
-  const lastGoodRows: DmeLastGoodRows = {};
+  let lastGoodRows: DmeLastGoodRows = {};
   const latchedAlarms: DmeLatchedAlarms = new Map();
   const explicitNonMonitorRoutes = new WeakSet<DmePmdtData>();
   let applyingRuntimeTransitions = false;
@@ -1085,6 +1067,7 @@ export function createDmePmdtStore(
     const applyScenarioDefinition = (
       definitionInput: Dme1119aScenarioDefinition,
       mode?: DmePmdtMode,
+      context?: DmeReviewSessionContext,
     ) => {
       const state = get();
       const definition = cloneDme1119aScenarioDefinition(definitionInput);
@@ -1103,9 +1086,9 @@ export function createDmePmdtStore(
         return false;
       }
       const baseline = configurationForDme1119aScenario(definition, state.data);
-      const data = applyDme1119aScenarioFaults(baseline, definition.faultInjections, definition.diagnosis?.disposition);
+      let data = applyDme1119aScenarioFaults(baseline, definition.faultInjections, definition.diagnosis?.disposition);
       data.connected = state.data.connected;
-      data.timestamp = state.data.timestamp;
+      data.timestamp = formatDmeTimestamp(now());
       data.rmsStatus.logonLevel = state.securityLevel;
       data.rmsStatus.localControlMode = data.local;
       // Starting over creates a new grading boundary. A checkpoint is resumed
@@ -1115,8 +1098,32 @@ export function createDmePmdtStore(
       identTrippedTxs.clear();
       latchedAlarms.clear();
       lcuAlarmStarts.clear();
+      lastGoodRows = {};
+      lastClockMs = null;
+      // Rev M §3.6.9.3: sample this station before injection, never the
+      // preceding exercise. A scenario change is not a return to Normal.
+      updateDmeLastGoodRows(lastGoodRows, baseline);
+      const initial = deriveDmeRuntimeTransitions(baseline, data, lastGoodRows, latchedAlarms);
+      data.alarmLogs = initial.alarmEntries;
+      data.maintenanceLogs = initial.maintenanceEntries;
+      updateDmeLastGoodRows(lastGoodRows, data);
+      for (const handover of dmeScenarioHandoverSteps(data, definition)) {
+        const protection = deriveDmeRuntimeTransitions(data, handover, lastGoodRows, latchedAlarms);
+        handover.alarmLogs = prependDmeLogEntries(data.alarmLogs, protection.alarmEntries);
+        handover.maintenanceLogs = prependDmeLogEntries(data.maintenanceLogs, protection.maintenanceEntries);
+        initial.snapshots.unshift(...protection.snapshots);
+        data = handover;
+        updateDmeLastGoodRows(lastGoodRows, data);
+      }
       set({
-        ...(mode ? { mode } : {}),
+        faultHistory: initial.snapshots.map((snapshot) => ({ ...snapshot, id: generateId() })),
+        commandActivityLogs: [], operationalSummary: createEmptyDmeOperationalSummary(), lcuSilencedKeys: [],
+        ...(mode ? {
+          mode,
+          userId: context?.userId?.trim() ?? state.userId,
+          sessionKey: context?.sessionKey?.trim() || state.sessionKey || definition.id,
+          scenarioRevisionKey: context?.revisionKey?.trim() || state.scenarioRevisionKey || definition.id,
+        } : {}),
         activeScreen: "home", activeView: "home", activeMenuPath: ["Home"],
         studentFieldStates: [], attemptEvents: [], actionHistory: [],
         evidenceStats: createScenarioEvidenceStats(), answer: { ...emptyAnswer },
@@ -1250,19 +1257,7 @@ export function createDmePmdtStore(
         return applyScenarioDefinition(state.scenarioDraft);
       },
 
-      startReviewScenario: (definition, context) => {
-        const previous = get();
-        const applied = applyScenarioDefinition(definition, "student");
-        if (!applied) return false;
-        set({
-          userId: context?.userId?.trim() || previous.userId,
-          sessionKey: context?.sessionKey?.trim() || previous.sessionKey || definition.id,
-          scenarioRevisionKey: context?.revisionKey?.trim()
-            || previous.scenarioRevisionKey
-            || definition.id,
-        });
-        return true;
-      },
+      startReviewScenario: (definition, context) => applyScenarioDefinition(definition, "student", context),
 
       setScenarioStage: (stage) => {
         const state = get();
@@ -1317,6 +1312,7 @@ export function createDmePmdtStore(
           configDirty: false, draftPowerIntent: {},
           needBackup: false,
           diagnosticsRunning: false, diagnosticsMode: null, diagnosticsRunState: null,
+          faultHistory: [],
           scenario: { active: false, definition: null, startedAt: null },
           scenarioDraft: createDefaultDme1119aScenarioDefinition(),
           scenarioStage: "pmdt",
@@ -1418,6 +1414,7 @@ export function createDmePmdtStore(
           scenarioDraft: createDefaultDme1119aScenarioDefinition(),
           calibrationParametersDisabled: { monitor1: false, monitor2: false },
           diagnosticsRunning: false, diagnosticsMode: null, diagnosticsRunState: null,
+          faultHistory: [],
           scenario: { active: false, definition: null, startedAt: null },
           aboutDialogOpen: false,
           data,
@@ -1727,9 +1724,17 @@ export function createDmePmdtStore(
           : state.operationalSummary;
         // Stage 2 maintenance lifecycles advance on the same tick.
         const lifecycle = advanceStage2Lifecycles(state, deltaSeconds, timestamp);
-        const baseData = lifecycle?.data ?? state.data;
-        const baseDraft = lifecycle?.configDraft ?? state.configDraft;
+        let baseData = lifecycle?.data ?? state.data;
+        let baseDraft = lifecycle?.configDraft ?? state.configDraft;
         const partial = lifecycle?.partial ?? {};
+        const candidate = sampleProtection(baseData, currentMs) ? applyAutomaticDmeTransfer(baseData, false) : null;
+        const automatic = candidate?.action && state.scenario.active
+          && dmeTransferCompletesDrill(state.scenario.definition, baseData, candidate.data) ? null : candidate;
+        if (automatic?.action) {
+          baseData = automatic.data;
+          baseDraft = copyDmeTransmitterRoute(baseData, baseDraft);
+          partial.lastCommand = automatic.target ? `Automatic monitor transfer to ${automatic.target.toUpperCase()}` : "Automatic monitor shutdown";
+        }
         const recordCompletion = () => {
           const outcome = partial.diagnosticsOutcome;
           if (outcome && state.scenario.active) {
@@ -1739,7 +1744,7 @@ export function createDmePmdtStore(
               before: dmeEvidenceSnapshot(state) });
           }
         };
-        if (baseData.timestamp === timestamp && baseDraft.timestamp === timestamp) {
+        if (!automatic?.action && baseData.timestamp === timestamp && baseDraft.timestamp === timestamp) {
           if (operationalSummary !== state.operationalSummary) partial.operationalSummary = operationalSummary;
           if (lifecycle || operationalSummary !== state.operationalSummary) {
             set({
@@ -1755,6 +1760,8 @@ export function createDmePmdtStore(
         data.timestamp = timestamp;
         configDraft.timestamp = timestamp;
         set({ data, configDraft, operationalSummary, ...partial });
+        if (automatic?.action) recordAction({ actor: "system", kind: "system", controlId: "automatic-monitor-transfer",
+          label: partial.lastCommand!, accepted: true, reason: "PMDT automatic protection response.", before: dmeEvidenceSnapshot(state) });
         recordCompletion();
       },
 
@@ -2621,6 +2628,17 @@ export function createDmePmdtStore(
         const actionHistory = evidence.actionHistory.slice(0, 500);
         const acceptedIds = dmeAcceptedActionControlIds(actionHistory);
         const diagnostic = checkpoint?.scenarioDiagnosticState;
+        const memory = diagnostic?.instrumentMemory;
+        if (memory && memory.scope !== memoryScope(state)) return;
+        const resume = memory && Number.isFinite(Date.parse(memory.startedAt)) && Array.isArray(memory.history)
+          && memory.history.every(f => f?.lcu?.integral && f.lcu.standby && f.lcu.transmitterOn
+            && Array.isArray(f.parameters) && Array.isArray(f.preAlarmRows) && Array.isArray(f.alarmRows));
+        if (restoreData) {
+          lastGoodRows = {};
+          latchedAlarms.clear();
+          updateDmeLastGoodRows(lastGoodRows, configurationForDme1119aScenario(state.scenario.definition));
+          updateDmeLastGoodRows(lastGoodRows, restoreData);
+        }
         const validDiagnostic = diagnostic?.completed === true && diagnostic.run
           && acceptedIds.includes(`diagnostics-run-${diagnostic.run}`);
         const diagnosticsReady = hasRequiredDmeDiagnostics(state.scenario.definition.diagnosis, acceptedIds);
@@ -2633,7 +2651,8 @@ export function createDmePmdtStore(
           scenarioStage: diagnosticsReady ? checkpoint?.scenarioStage ?? "pmdt" : "pmdt",
           diagnosticsRunning: false, diagnosticsMode: null, diagnosticsRunState: null, diagnosticsOutcome: null,
           scenarioDiagnosticState: validDiagnostic ? structuredClone(diagnostic)
-            : { run: null, completed: false, subsystem: null, result: null },
+            : { run: null, completed: false, subsystem: null, result: null,
+              ...(resume ? { instrumentMemory: structuredClone(memory) } : {}) },
           evidenceStats: evidence.evidenceStats ?? createScenarioEvidenceStats(evidence.actionHistory),
           attemptEvents: [...evidence.attemptEvents],
           ...(evidence.answer ? { answer: { ...state.answer, ...evidence.answer } } : {}),
@@ -2644,6 +2663,10 @@ export function createDmePmdtStore(
             ? { scenarioHardwareDispositionConfirmed: evidence.scenarioHardwareDispositionConfirmed }
             : {}),
           ...(checkpoint && restoreData && restoreDraft ? {
+            // Replacing the runtime also fences the transition subscriber:
+            // a checkpoint is not a second occurrence of the original fault.
+            scenario: { ...state.scenario, startedAt: resume ? memory.startedAt : state.scenario.startedAt },
+            faultHistory: resume ? capDmeFaultHistory(structuredClone(memory.history)) : state.faultHistory,
             data: restoreData,
             configDraft: restoreDraft,
             configurationBackup: restoreBackup,
@@ -2673,6 +2696,14 @@ export function createDmePmdtStore(
   // instead of being instrumented (or forgotten) per action.
   store.subscribe((state, prevState) => {
     if (applyingRuntimeTransitions || state.data === prevState.data) return;
+    if (state.scenario !== prevState.scenario) {
+      if (!state.scenario.active) {
+        lastGoodRows = {};
+        latchedAlarms.clear();
+        lcuAlarmStarts.clear();
+      }
+      return;
+    }
     updateDmeLastGoodRows(lastGoodRows, prevState.data);
     const transitions = deriveDmeRuntimeTransitions(prevState.data, state.data, lastGoodRows, latchedAlarms);
     // The legacy transition heuristic can't distinguish physical switching or
@@ -2769,11 +2800,35 @@ export function createDmePmdtStore(
     if (next.data === previous.data) return;
     const live = store.getState();
     if (next.sessionKey !== previous.sessionKey || next.scenario.startedAt !== previous.scenario.startedAt) lcuAlarmStarts.clear();
+    if (next.scenario !== previous.scenario) {
+      voteStarts.clear();
+      const memory = next.scenarioDiagnosticState.instrumentMemory;
+      if (memory?.scope === memoryScope(next) && Array.isArray(memory.votes)) {
+        for (const pair of memory.votes) {
+          if (Array.isArray(pair) && typeof pair[0] === "string" && Number.isFinite(pair[1])) voteStarts.set(pair[0], pair[1]);
+        }
+      }
+    }
+    sampleProtection(live.data, now().getTime());
     const lcuMonitors = sampleDmeLcuMonitors(live.data, now().getTime(), lcuAlarmStarts);
     const active = live.lcuSilencedKeys.length ? new Set(dmeLcuAlarmKeys(live.data, lcuMonitors)) : null;
     const lcuSilencedKeys = active ? live.lcuSilencedKeys.filter(key => active.has(key)) : live.lcuSilencedKeys;
     if (JSON.stringify(lcuMonitors) !== JSON.stringify(live.lcuMonitors) || lcuSilencedKeys.length !== live.lcuSilencedKeys.length)
       store.setState({ lcuMonitors, lcuSilencedKeys });
+  });
+  store.subscribe((next, previous) => {
+    if (next.data === previous.data && next.scenarioDiagnosticState === previous.scenarioDiagnosticState) return;
+    const state = store.getState();
+    const startedAt = state.scenario.startedAt;
+    if (!startedAt || state.mode !== "student" || !state.scenario.active || !state.userId || !state.sessionKey) return;
+    const diagnostic = state.scenarioDiagnosticState;
+    const prior = diagnostic.instrumentMemory;
+    const votes = [...voteStarts];
+    if (prior?.history === state.faultHistory && prior.startedAt === startedAt
+      && JSON.stringify(prior.votes) === JSON.stringify(votes)) return;
+    store.setState({ scenarioDiagnosticState: { ...diagnostic, instrumentMemory: {
+      startedAt, history: state.faultHistory, votes, scope: memoryScope(state),
+    } } });
   });
   return store;
 }

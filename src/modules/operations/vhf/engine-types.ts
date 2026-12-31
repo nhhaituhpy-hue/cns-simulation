@@ -66,6 +66,7 @@ export type Options = {
 export type State = {
   version: 1;
   customPin: boolean;
+  handover?: "standby";
   savedPreset: Partial<Record<Unit, Values>>;
   muteUntil: number;
   keepaliveAt: number | null;
@@ -112,7 +113,8 @@ export type Snapshot = {
   timeout: boolean;
   watts: number;
   low: boolean;
-  swr: number;
+  swr: number; // Simulated load condition for foldback and alarm, not a live reading.
+  measuredSwr: number | null;
   sq: boolean;
   audio: boolean;
   sidetone: boolean;

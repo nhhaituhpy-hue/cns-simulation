@@ -80,9 +80,8 @@ export function createDefaultDme320ScenarioDefinition(): Dme320ScenarioDefinitio
 export function createLowPowerDme320Scenario(): Dme320ScenarioDefinition {
   const scenario = createDefaultDme320ScenarioDefinition();
   scenario.id = "tx1-low-power";
-  scenario.name = "TX1 Low Power / ERP";
-  scenario.description =
-    "Restore TX1 to 100% on antenna with the assigned protection settings and both monitors in Auto. Verify Peak Power and ERP.";
+  scenario.name = "Công suất phát thấp";
+  scenario.description = "Xác định đường phát có công suất bất thường. Khôi phục chế độ khai thác theo cấu hình đã giao và kiểm tra lại giám sát.";
   scenario.difficulty = "intermediate";
   scenario.configuration.transmitters.tx1.outputPowerPercent = 40;
   scenario.successCriteria.requireMainPowerRecovery = true;
@@ -92,9 +91,8 @@ export function createLowPowerDme320Scenario(): Dme320ScenarioDefinition {
 export function createPulseSpacingDme320Scenario(): Dme320ScenarioDefinition {
   const scenario = createDefaultDme320ScenarioDefinition();
   scenario.id = "tx1-pulse-spacing";
-  scenario.name = "TX1 Pulse Spacing Offset";
-  scenario.description =
-    "Diagnose TX1 pulse spacing and restore its offset to 0 us using TXP Advanced Control (local level 3, MAINT, monitors bypassed). Return to LOCAL to finish.";
+  scenario.name = "Sai lệch khoảng cách xung";
+  scenario.description = "Kiểm tra hiện trạng, xác định nguyên nhân và khôi phục hoạt động bình thường.";
   scenario.difficulty = "intermediate";
   scenario.runtime.spacingOffsetsUs.tx1 = 1;
   return scenario;
@@ -103,9 +101,8 @@ export function createPulseSpacingDme320Scenario(): Dme320ScenarioDefinition {
 export function createHardwareDme320Scenario(): Dme320ScenarioDefinition {
   const scenario = createDefaultDme320ScenarioDefinition();
   scenario.id = "tx1-hpa-failure";
-  scenario.name = "TX1 HPA Low Output Fault";
-  scenario.description =
-    "Trace low power and efficiency to the HPA, then clear the injected fault in Maintenance / Fault Controls. Raising the setpoint alone cannot repair this fault.";
+  scenario.name = "Công suất và hiệu suất trả lời giảm";
+  scenario.description = "Khoanh vùng nguyên nhân công suất và hiệu suất trả lời suy giảm. Kiểm tra lại sau khi khắc phục trong mô phỏng.";
   scenario.difficulty = "advanced";
   scenario.runtime.faults = [{ id: "scenario-tx1-hpa", kind: "hpa-low-output", target: "tx1" }];
   return scenario;

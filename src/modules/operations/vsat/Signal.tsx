@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { indicated } from "./engine-alarms";
 import { Diagram } from "./Diagram";
 import { params } from "./engine";
 import { objects, object } from "./objects";
@@ -51,7 +52,7 @@ export function Signal(p: PanelProps) {
   const out = route(chain, "tx", view),
     walk = [...out, ...route(chain, "rx", view).slice(1)];
   const item = object(selected),
-    alarms = item.status(view);
+    alarms = item.status(view).filter(indicated);
   function inspect(id: string) {
     select(id);
     p.send({ type: "inspect", source: "diagram", key: id });
@@ -211,10 +212,10 @@ export function Signal(p: PanelProps) {
         <small>{item.ref}</small>
         <span>
           {view.paths.tx.includes(item.id)
-            ? "TX " + (view.stopTx === item.id ? "×" : "→")
+            ? "TX " + (!state.allowed && view.stopTx === item.id ? "×" : "→")
             : ""}{" "}
           {view.paths.rx.includes(item.id)
-            ? "RX " + (view.stopRx === item.id ? "×" : "←")
+            ? "RX " + (!state.allowed && view.stopRx === item.id ? "×" : "←")
             : ""}{" "}
           {view.backup[item.id] ? (en ? "Standby" : "Dự phòng") : ""}
         </span>

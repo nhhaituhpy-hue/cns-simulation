@@ -7,6 +7,7 @@ import {
   MopiensTable,
   type MopiensVisualTone,
 } from "@/modules/operations/mopiens-pmdt";
+import { dme320PmdtHistory } from "../domain/engine";
 import type { Dme320LogCategory } from "../domain/types";
 import { DME320_SCREEN_LABELS } from "./navigation";
 import { formatStatus } from "./presentation";
@@ -61,13 +62,13 @@ function Dme320EventHistoryScreen(props: Dme320ScreenProps) {
     const fromMs = new Date(applied.from).getTime();
     const toMs = new Date(applied.to).getTime();
     const needle = applied.text.trim().toLocaleLowerCase();
-    return [...props.simulation.logs]
+    return (isLmi ? props.simulation.logs : dme320PmdtHistory(props.simulation))
       .filter((entry) => Number.isFinite(fromMs) ? entry.timestampMs >= fromMs : true)
       .filter((entry) => Number.isFinite(toMs) ? entry.timestampMs <= toMs : true)
       .filter((entry) => applied.categories.includes(entry.category))
       .filter((entry) => !needle || entry.message.toLocaleLowerCase().includes(needle) || entry.userId.toLocaleLowerCase().includes(needle))
       .reverse();
-  }, [applied, props.simulation.logs]);
+  }, [applied, isLmi, props.simulation]);
   const visibleRows = tab === "all" ? rows : rows.filter((entry) => entry.category === tab);
 
   function toggleCategory(category: Dme320LogCategory, checked: boolean) {
@@ -176,5 +177,5 @@ export function Dme320HistoryScreen(props: Dme320ScreenProps) {
   if (props.screenId === "history-parameter-change") {
     return <Dme320ParameterChangeHistoryScreen {...props} />;
   }
-  return <Dme320EventHistoryScreen {...props} />;
+  return <Dme320EventHistoryScreen key={props.screenId} {...props} />;
 }

@@ -1,6 +1,6 @@
 import { correctionMs, maxCorrections } from './engine-rf';
 import { nodeIds } from './engine-topology';
-import { reconcile } from './engine-alarms';
+import { reconcile, recordDemod } from './engine-alarms';
 import { redundant, snapshot, supply } from './engine-link';
 import type { Command, Event, State, Value } from './engine-types';
 import { catalog, connectors, controlled, devices, faultIds, params, validValue } from './engine-catalog';
@@ -98,7 +98,7 @@ function cycle(s: State, unit: string, starting: boolean): State {
   };
 }
 
-function apply(s: State, cmd: Command): State {
+function apply(s: State, cmd: Command, legacyAlarm = false): State {
   const { key = '', type, source, value } = cmd;
   // Keep numeric validation failures (learner evidence), not pasted text,
   // unknown fields or NaN/Infinity. The scenario boundary separately rejects
@@ -163,6 +163,10 @@ function apply(s: State, cmd: Command): State {
     const active = snapshot(s).alarms.find((a) => a.id === key);
     const retained = s.history.find((a) => a.id === key);
     if (!active && !retained) return log('invalid');
+    // RADview pp.531,542. MP4100 p.451 supports clearing history, not ACK.
+    const mpHistory = type === 'clear' && source === 'front' && retained &&
+      ['mp', 'card', 'e1'].includes(retained.unit);
+    if (!legacyAlarm && source !== 'nms' && !mpHistory) return log('denied');
     if (type === 'clear') {
       if (active) return log('active');
       return log('ok', { history: s.history.filter((a) => a.id !== key) }, true, false);
@@ -213,6 +217,12 @@ function apply(s: State, cmd: Command): State {
   return log('invalid');
 }
 
+// Replay only. Recompute the original session, network and active-clear checks;
+// the caller must still match every recorded field before accepting this branch.
+export function replayLegacyAlarm(s: State, cmd: Command) {
+  return cmd.type === 'ack' || cmd.type === 'clear' ? apply(s, cmd, true) : null;
+}
+
 export function transition(s: State, command: Command): State {
   if (command.type === 'tick') {
     const ms = command.ms ?? 0;
@@ -230,7 +240,8 @@ export function transition(s: State, command: Command): State {
     let cursor = s;
     for (const t of [...new Set(due)].sort((a, b) => a - b)) {
       const step = { ...cursor, now: t };
-      cursor = reconcile(step, snapshot(cursor).alarms, snapshot(step).alarms);
+      const current = snapshot(step);
+      cursor = recordDemod(reconcile(step, snapshot(cursor).alarms, current.alarms), current);
     }
     return { ...cursor, now };
   }
@@ -275,5 +286,5 @@ export function transition(s: State, command: Command): State {
       next = { ...next, events: [...s.events, { ...event, reason }] };
     }
   }
-  return reconcile(next, old.alarms, current.alarms);
+  return recordDemod(reconcile(next, old.alarms, current.alarms), current);
 }

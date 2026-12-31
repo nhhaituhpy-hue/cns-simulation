@@ -77,4 +77,7 @@ it.each(['tx1', 'tx2'] as const)('restores the selected Main %s without confusin
   expect(restored.derived.voting.activeTransmitter).toBe('tx2');
   expect(restored.data.transmitters).toEqual(original.data.transmitters);
   expect(restored.faultHistory.events).toHaveLength(1);
+  expect(restored.faultHistory.events).toEqual(original.faultHistory.events);
+  expect(restored.data.alarmLogs).toEqual(original.data.alarmLogs);
+  expect(restored.data.maintenanceLogs).toEqual(original.data.maintenanceLogs);
 });

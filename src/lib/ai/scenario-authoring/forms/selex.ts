@@ -100,7 +100,7 @@ function orderedLimits(value:unknown):void {
 function strictShape(spec:Spec,d:ScenarioParametersDefinition):void {
  assertSafeJson(d);
  const reference=spec.create(), n=d as ReturnType<Spec["create"]>;
- exactKeys(d,Object.keys(reference).filter(k=>!["editPolicy","taskTargets"].includes(k)),["editPolicy","diagnosis",...(spec.moduleId!=="dvor-1150"?["taskTargets"]:[])]);
+ exactKeys(d,Object.keys(reference).filter(k=>!["editPolicy","taskTargets"].includes(k)),["editPolicy","diagnosis",...(spec.moduleId==="dvor-1150a"?["incident"]:[]),...(spec.moduleId!=="dvor-1150"?["taskTargets"]:[])]);
  exactKeys(n.startPolicy,Object.keys(reference.startPolicy));
  if(!Array.isArray(reference.successCriteria))exactKeys(n.successCriteria,Object.keys(reference.successCriteria),spec.moduleId==="dvor-1150a"?["configurationValues"]:[]);
  if(n.editPolicy){

@@ -36,6 +36,18 @@ const RESET_LOCK_MS = 20_000;
 const MAX_HISTORY_ROWS = 10_000;
 const MONITOR_SAMPLE_INTERVAL_MS = 100;
 
+export const DVOR220_PARAMETER_LABELS: Record<Dvor220MonitorParameter, string> = {
+  bearingError: "Azimuth",
+  fmIndex: "FM Index",
+  am30Hz: "30 Hz AM",
+  am9960Hz: "9960 Hz AM",
+  ident1020Hz: "1020 Hz IDENT",
+  rfLevel: "RF Level",
+  distortion9960Hz: "9960 Hz Distortion",
+  carrierFrequency: "Carrier Frequency",
+  subcarrierFrequency: "Subcarrier Frequency",
+};
+
 const parameterUnits: Record<Dvor220MonitorParameter, string> = {
   bearingError: "°",
   fmIndex: "",
@@ -425,6 +437,28 @@ function sampleMonitorMeasurementsMutating(state: Dvor220DeviceState) {
       }
     }
   }
+  // Log only measured alarm transitions, never the injected fault or the
+  // exercise description. Stabilizing/unavailable is not a verified clear.
+  if (state.power.source !== "off") {
+    const active = new Set(state.monitorAveraging.activeAlarms);
+    for (const id of DVOR220_MONITOR_IDS) {
+      const monitor = buildMonitorSnapshot(state, id, false);
+      for (const channel of DVOR220_MONITOR_CHANNEL_IDS) {
+        for (const key of DVOR220_MONITOR_PARAMETERS) {
+          const { status } = monitor.channels[channel].readings[key];
+          if (status !== "normal" && status !== "warning" && status !== "alarm") continue;
+          const code = `${id}/${channel}/${key}`;
+          const alarm = status === "alarm";
+          if (active.has(code) === alarm) continue;
+          if (alarm) active.add(code);
+          else active.delete(code);
+          appendDvor220Log(state, "alarm",
+            `${id.toUpperCase()} ${channel.toUpperCase()} ${DVOR220_PARAMETER_LABELS[key]} alarm ${alarm ? "active" : "cleared"}`);
+        }
+      }
+    }
+    state.monitorAveraging.activeAlarms = [...active];
+  }
   state.monitorAveraging.nextSampleAtMs = state.nowMs + MONITOR_SAMPLE_INTERVAL_MS;
 }
 
@@ -746,9 +780,10 @@ export function appendDvor220Log(
     timestampMs: state.nowMs,
     category,
     source,
-    userId: state.session.username ?? "SYSTEM",
+    userId: source === "SYSTEM" ? "SYSTEM" : state.session.username ?? "SYSTEM",
     message,
   };
+  if (state.power.source === "off") return entry;
   state.history.nextId += 1;
   state.history.lmi.push(entry);
   if (state.connection.connected) state.history.pmdt.push(entry);

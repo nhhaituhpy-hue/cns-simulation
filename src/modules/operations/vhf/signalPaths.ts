@@ -214,7 +214,7 @@ export function paths({
         block(
           "txAnt",
           t("Anten phát", "TX antenna"),
-          `SWR ${v.swr.toFixed(1)}:1`,
+          v.measuredSwr === null ? "SWR —" : `SWR ${v.measuredSwr.toFixed(1)}:1`,
           32,
           "tx",
           active(c.txAnt, v.keyed),

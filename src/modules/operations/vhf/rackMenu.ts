@@ -81,7 +81,7 @@ function measurements({ unit: u, state: { values: v }, view: s }: RadioProps) {
   const reflected = s.watts * ((s.swr - 1) / (s.swr + 1)) ** 2;
   const psu = s.psuBite;
   const rows = u === 'tx' ? [
-    info('Forward', dbm(s.watts)), info('Reflected', dbm(reflected)), info('VSWR', s.swr, ':1'), info('Modulation', s.modulation, '%'),
+    info('Forward', dbm(s.watts)), info('Reflected', dbm(reflected)), info('VSWR', s.measuredSwr === null ? '—' : `${s.measuredSwr}:1`), info('Modulation', s.modulation, '%'),
     info('Current', s.txCurrent, ' A'), info('PA Temp', v.temperature, ' °C'), info('LO level', v.txLoLevel, ' dBm'),
     info('DC input', s.volts, ' V'), info('−5 Volt', v.txMinus5V, ' V'),
     ...(psu ? [info('PSU Temp', v.psuTemperature, ' °C'), info('PSU Current', s.txCurrent, ' A'), info('PSU DC in', v.dcVoltage, ' V'), info('PSU DC Out', s.volts, ' V'), info('PSU ACDC', s.txSource)] : []),

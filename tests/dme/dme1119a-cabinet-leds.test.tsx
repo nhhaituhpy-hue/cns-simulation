@@ -94,8 +94,12 @@ describe("DME 1119A cabinet LEDs (Stage 3, G06)", () => {
       vi.setSystemTime(Date.now() + useDmePmdtStore.getState().data.monitorTimers.integralShutdownDelay * 1000);
       useDmePmdtStore.getState().refreshClock();
     });
-    expectLed(container, "lcu-monitor-integral-1-primary", true);
-    expectLed(container, "lcu-monitor-integral-1-normal", false);
+    // At the deadline the healthy standby has already taken over. The
+    // integral lamp follows the on-air signal, not the tripped TX1 chain.
+    expectLed(container, "status-tx1-on-air", false);
+    expectLed(container, "status-tx2-on-air", true);
+    expectLed(container, "lcu-monitor-integral-1-primary", false);
+    expectLed(container, "lcu-monitor-integral-1-normal", true);
     // The faulted chain lights its fault indications (red), the healthy one does not.
     expectLed(container, "hpa-1", true);
     expect(led(container, "hpa-1").getAttribute("class")).toContain("cabinetLedAlarm");
@@ -103,6 +107,24 @@ describe("DME 1119A cabinet LEDs (Stage 3, G06)", () => {
     expectLed(container, "status-tx2-fault", false);
     expectLed(container, "lpa-1", true);
     expect(led(container, "lpa-1").getAttribute("class")).toContain("cabinetLedAlarm");
+  });
+
+  it("keeps the delayed primary lamp on TX1 under integral bypass", () => {
+    const { container } = renderCabinet();
+    const state = useDmePmdtStore.getState;
+    act(() => {
+      expect(state().lcuCommand("local")).toBe(true);
+      expect(state().lcuCommand("integral-bypass")).toBe(true);
+    });
+    injectFaults([{ id: "fault-power-loss", kind: "tx-power-loss", transmitter: "tx1", lossDb: 30 }]);
+    expectLed(container, "lcu-monitor-integral-1-primary", false);
+    act(() => {
+      vi.setSystemTime(Date.now() + state().data.monitorTimers.integralShutdownDelay * 1000);
+      state().refreshClock();
+    });
+    expectLed(container, "status-tx1-on-air", true);
+    expectLed(container, "lcu-monitor-integral-1-primary", true);
+    expectLed(container, "lcu-monitor-integral-1-normal", false);
   });
 
   it("secondary-classified alarm lights SECONDARY only, never PRIMARY at the same time", () => {

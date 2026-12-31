@@ -465,3 +465,15 @@ it("leaves a timed-out PTT held until explicit release; hidden page safely relea
   expect(snapshot(state).timeout).toBe(false);
   expect(state.events.at(-1)?.command.type).toBe("release");
 });
+
+import { samples, startScenario } from "@/modules/operations/vhf/scenario";
+it("dates the handed-over alarm before the run without charging negative time to availability", () => {
+  const state = startScenario(samples[4], "run");
+  render(<Log {...state} now={1000} online lang="en" send={vi.fn()} alarms={snapshot(state).alarms} />);
+  fireEvent.click(screen.getByRole("button", { name: "History" }));
+  expect(screen.getAllByText("Before handover (-500 ms)")).toHaveLength(state.history.length);
+  fireEvent.click(screen.getByRole("button", { name: "Statistics" }));
+  const tx = screen.getByRole("row", { name: /^TX / });
+  expect(tx).toHaveTextContent("1.0 s");
+  expect(tx).toHaveTextContent("0.00%");
+});

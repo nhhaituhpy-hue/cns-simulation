@@ -127,13 +127,28 @@ function Supply({ state, view, lang }: PanelProps) {
   </Rails>;
 }
 
+// Compatibility for rack-only exercises: a TST task outside the Jotron face,
+// never a physical soft key or an implicit grant to use RCMS.
+function ExerciseAck({ state, view, lang, send }: PanelProps) {
+  if (!state.allowedPanels?.includes('rack') || state.allowedPanels.includes('rcms')) return null;
+  return view.alarms.map((alarm) => {
+    const unit = alarm.unit === 'rx' || (alarm.unit === 'system' && !view.tx) ? 'rx' : 'tx';
+    if (alarm.ack || !view[unit] || !state.events.some((e) => e.accepted && e.command.type === 'inspect' &&
+      e.command.source === 'front' && e.command.key === alarm.id)) return null;
+    return <button type="button" key={alarm.id}
+      onClick={() => send({ type: 'ack', source: 'front', unit, key: alarm.id })}>
+      TST · {lang === 'vi' ? 'Xác nhận' : 'Acknowledge'} · {alarm.title}
+    </button>;
+  });
+}
+
 export function Rack({ standalone, focusUnit, showTrace, ...props }: PanelProps & { standalone?: Device;focusUnit?:Device;showTrace?:boolean }) {
   const [zoom, setZoom] = useState<Device | 'all'>(focusUnit??'all');
   const [lastFocus, remember] = useState(focusUnit);
   if (lastFocus!==focusUnit) {remember(focusUnit);if(focusUnit)setZoom(focusUnit);}
   if (standalone) return <div className={css.rack}><div className={css.frame} data-zoom={standalone}>
     {standalone==='psu'? <Supply {...props}/> : <Radio key={props.state.runId} {...props} unit={standalone} />}
-  </div></div>;
+  </div><ExerciseAck {...props} /></div>;
   return <Zoom.Provider value={{ device: zoom, select: setZoom }}>
     <div className={css.rack}>
       <div className={css.frame} data-zoom={zoom} key={props.state.runId}>
@@ -148,6 +163,7 @@ export function Rack({ standalone, focusUnit, showTrace, ...props }: PanelProps 
         </Activity>
       </div>
     </div>
+    <ExerciseAck {...props} />
     {showTrace&&<SignalTrace {...props}/>}
   </Zoom.Provider>;
 }

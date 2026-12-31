@@ -127,9 +127,6 @@ export function RackDisplay({ radio, commit }: { radio: RadioProps; commit: (c: 
         if (accessLevels[index] === '...') return set({ ...home, mode: 'menu', path, index: 1 });
         commit({ type: 'access', unit: u, source: 'front', pin: pin.replace(/–+$/, ''), value: levels[index] });
         return set(home);
-      case 'alarm':
-        if (alarm && !alarm.ack && !knob) send({ type: 'ack', source: 'front', unit: u, key: alarm.id });
-        return back();
       default: return back();
     }
   }
@@ -166,8 +163,8 @@ export function RackDisplay({ radio, commit }: { radio: RadioProps; commit: (c: 
   } else if (mode === 'access') {
     body = <><b>{textLine('Access control')}</b><div className={css.readout}>{textLine(accessLevels[index])}</div></>;
   } else if (mode === 'alarm') {
-    labels = ['Back', '', alarm && !alarm.ack ? 'ACK' : '↵'];
-    body = <><b>{textLine(alarm?.module ?? 'Bite system')}</b><div className={css.readout}>{textLine(alarm?.title ?? 'Cleared')}</div>{alarm?.ack && <span>ACK</span>}</>;
+    labels = ['Back', '', '↵'];
+    body = <><b>{textLine(alarm?.module ?? 'Bite system')}</b><div className={css.readout}>{textLine(alarm?.title ?? 'Cleared')}</div></>;
   } else if (mode === 'detail') {
     labels = ['Back', '', '↵'];
     body = <><b>{textLine(item?.label)}</b><div className={css.readout}>{textLine(item?.info)}</div></>;

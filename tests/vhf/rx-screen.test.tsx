@@ -171,14 +171,14 @@ it('can inspect an unchanged setting and return via C without a phantom edit', (
   expect(read().events.some(e => e.command.type === 'set')).toBe(false);
 });
 
-it('exits a BITE alarm without acknowledging, then acknowledges with C on the second visit', () => {
+it('exits a BITE alarm with A or C without acknowledging it', () => {
   const read = mount(initial({ faults: { rxRf: true } }));
   press('ABBBBCBCBC');
   expect(display()).toHaveTextContent('RX LO unlocked');
   press('A');
   expect(read().ack).not.toContain('rxRf');
   press('CC');
-  expect(read().ack).toContain('rxRf');
+  expect(read().ack).not.toContain('rxRf');
   press('ACACBBBC');
   expect(display()).toHaveTextContent('MenuSQ');
 });

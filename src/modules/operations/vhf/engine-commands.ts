@@ -138,7 +138,7 @@ function preset(s: State, u: Unit, value: Value, source: Source) {
 }
 // replayAccess is internal to the verifier; it encodes a simulated outcome,
 // not an application login. Public transition always checks the local entry.
-export function dispatch(s: State, c: Command, replayAccess?: boolean): State {
+export function dispatch(s: State, c: Command, replayAccess?: boolean, legacyAck = false): State {
   if (!isCommand(c)) return log(s, { type: "inspect", source: "system" }, false, "invalid-command");
   if (!permitsCommand(s.allowedPanels, c)) return log(s, c, false, "workstation-lock");
   const { source, unit: u, type, key = "", value } = c;
@@ -329,6 +329,10 @@ export function dispatch(s: State, c: Command, replayAccess?: boolean): State {
     }
     case "inspect":
     case "ack": {
+      // Rev. 21 pp.151,222: BITE displays failures; only RCMS documents ACK.
+      // Rack-only v1 assignments retain their explicit TST control off the LCD.
+      const localExercise = source === "front" && s.allowedPanels?.includes("rack") && !s.allowedPanels.includes("rcms");
+      if (type === "ack" && source !== "rcms" && !localExercise && !legacyAck) return denied("source");
       if (!key) return denied("missing-id");
       if (source === "diagram" && type === "inspect") return done(undefined, key);
       const alarm = view.alarms.find((a) => a.id === key);

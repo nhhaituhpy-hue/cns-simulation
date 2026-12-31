@@ -126,7 +126,7 @@ function Content({ page, ...props }: Props & { page: Page }) {
             </div>
           </div>
           <div className={s.panel}>
-            <b>Stored Events · TST</b>
+            <b>{vi ? 'Nhật ký thao tác TST' : 'TST command history'}</b>
             <div className={s.log}>
               <Events {...props} unit="buc" />
             </div>

@@ -102,6 +102,26 @@ export function activeAlarms(s: State, view: Snapshot, lowOutput: boolean): Alar
   return alarms;
 }
 
+// TST knows the injected cause and target configuration. Those are not
+// equipment indications. Keep them in the underlying snapshot for protection,
+// legacy event IDs and grading, not in an operator alarm list or topology.
+const inferred = new Set([
+  'lnb-power', 'drift', 'if-swap', 'if-loss', 'if-tx', 'if-rx', 'cross-connect', 'routing', 'tx-path',
+]);
+export function indicated(a: Alarm) {
+  return !inferred.has(a.id);
+}
+
+// MN-CDM570A Rev.1 pp.143–145. Only project the documented Demod Lock
+// event from the TST model. Neither losing modem power nor an NMS ACK
+// proves a lock recovery. Times are relative to the run, not a fabricated RTC.
+export function recordDemod(s: State, view: Snapshot): State {
+  if (s.chain !== 'scpc' || !view.power.cdm) return s;
+  const kind = view.lock ? 'Clear' : 'Fault';
+  if ((s.cdmLog.at(-1)?.kind ?? 'Clear') === kind) return s;
+  return { ...s, cdmLog: [...s.cdmLog.slice(-254), { at: s.now, kind, title: 'Demod Lock' }] };
+}
+
 // One retained indication per condition. Reassertion is a new occurrence;
 // the immutable command stream remains replayable even after a local clear.
 export function reconcile(s: State, old: Alarm[], active: Alarm[]): State {

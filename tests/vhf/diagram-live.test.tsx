@@ -193,3 +193,8 @@ it("displays configuration without signal as distinct from an active VoIP transp
   expect(edge("sip:rrc")).toHaveAttribute("data-state", "live");
   expect(node("rcmsEvent")).toHaveTextContent("ON");
 });
+
+it("withholds numeric SWR on an idle antenna even with a high SWR alarm", () => {
+  render(mount(initial({ faults: { highSwr: true } })));
+  expect(node("txAnt")).toHaveTextContent("SWR —");
+});

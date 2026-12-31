@@ -49,6 +49,21 @@ export type Dme320MonitorParameter =
   | "erpDb"
   | "identCode";
 
+export const DME320_PARAMETER_LABELS: Record<Dme320MonitorParameter, string> = {
+  timeDelayUs: "Time Delay",
+  replyEfficiencyPct: "Reply Efficiency",
+  transmissionRatePps: "Transmission Rate",
+  pulseRiseUs: "Pulse Rise Time",
+  pulseDurationUs: "Pulse Duration",
+  pulseDecayUs: "Pulse Decay Time",
+  pulseSpacingUs: "Pulse Spacing",
+  frequencyMhz: "Radio Frequency",
+  peakPowerWatts: "Peak Power Output",
+  vswr: "Antenna VSWR",
+  erpDb: "Effective Radiated Power",
+  identCode: "IDENT Code",
+};
+
 export const DME320_MONITOR_PARAMETERS = [
   "timeDelayUs",
   "replyEfficiencyPct",
@@ -474,6 +489,8 @@ export type Dme320LogCategory =
   | "maintenance";
 
 export interface Dme320LogEntry {
+  /** Missing on legacy records: no evidence of PMDT capture. */
+  capturedByPmdt?: boolean;
   sequence: number;
   timestampMs: number;
   category: Dme320LogCategory;
@@ -504,7 +521,9 @@ export interface Dme320SimulationState {
   calibration: Dme320CalibrationState;
   lastManualTest: Dme320ManualTestResult | null;
   lastCertification: Dme320CertificationResult | null;
+  /** Equipment history, including records predating PMDT connection. */
   logs: Dme320LogEntry[];
+  pmdtConnected?: boolean;
   parameterChangeLogs: SimulatorParameterChangeLogEntry[];
   parameterEvidence?: NativeParameterEvidence;
 }

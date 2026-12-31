@@ -1,3 +1,4 @@
+import { replayLegacyAlarm } from "./engine-control";
 import { controlled, owner, snapshot, transition, type Command, type Event, type State } from "./engine";
 import { portBanks } from "./rack-ports";
 import {
@@ -267,8 +268,8 @@ export const samples: VsatScenarioDefinition[] = [
     "basic",
     "Mất tín hiệu đường thu",
     "Downlink signal loss",
-    "Kiểm tra LNB, khôi phục nguồn cấp rồi xác nhận khóa tại CDM.",
-    "Inspect LNB, restore its power supply and check lock at the CDM.",
+    "Tuyến SCPC mất khóa thu. Khoanh vùng nguyên nhân, khôi phục đường thu và xác nhận đã khóa lại.",
+    "The SCPC downlink has lost receive lock. Isolate the cause, restore reception and verify lock.",
     "CDM §10.3.1.1.2.2.1 / §10.3.1.2.2 · PDF 409, 412",
     { lnbPower: false },
     [inspect("lnb"), set("lnbPower", true), inspect("cdm")],
@@ -279,8 +280,8 @@ export const samples: VsatScenarioDefinition[] = [
     "intermediate",
     "Mất dịch vụ E1",
     "E1 service interruption",
-    "Kiểm tra MP4100, khôi phục kết nối E1 rồi nối chéo. Đối chiếu dịch vụ.",
-    "Inspect MP4100, reconnect E1, restore the cross-connect and verify service.",
+    "Dịch vụ E1 bị gián đoạn trên tuyến SCPC. Khoanh vùng sự cố, khôi phục và kiểm tra lại dịch vụ.",
+    "E1 service is interrupted on the SCPC circuit. Isolate the faults, restore service and verify operation.",
     "MP4100 · TS Assignment · PDF 328–333",
     { crossConnect: false },
     [
@@ -297,8 +298,8 @@ export const samples: VsatScenarioDefinition[] = [
     "intermediate",
     "Mất đồng bộ TDMA",
     "TDMA sync loss",
-    "Kiểm tra CEL, đưa trạm về mạng Star, khôi phục đồng bộ rồi kiểm tra hub.",
-    "Inspect CEL, return the terminal to the Star network, restore sync and check the hub.",
+    "Trạm TDMA mất đồng bộ. Xác định nguyên nhân, khôi phục theo cấu hình mạng TST và kiểm tra liên lạc với hub.",
+    "The TDMA terminal is out of sync. Diagnose the loss, restore the TST network configuration and verify communication with the hub.",
     "CEL TDM/TDMA §2.3 · PDF 14–16",
     { profile: "Mesh", tdmaSync: false },
     [inspect("cel"), set("profile", "Star"), set("tdmaSync", true), inspect("hub")],
@@ -310,8 +311,8 @@ export const samples: VsatScenarioDefinition[] = [
     "advanced",
     "Nghẽn lưu lượng ưu tiên",
     "Priority traffic congestion",
-    "Kiểm tra CEL. Sửa định tuyến, VLAN 100 rồi MIR 2048 kb/s của TST. Xác minh hàng đợi và dịch vụ.",
-    "Inspect CEL. Restore routing, VLAN 100 and then the TST MIR of 2048 kb/s. Verify the queue and service.",
+    "Lưu lượng ưu tiên bị nghẽn. Khoanh vùng nguyên nhân, khôi phục dịch vụ theo chuẩn TST và kiểm tra hàng đợi.",
+    "Priority traffic is congested. Identify the cause, restore service to the TST standard and verify the queue.",
     "CEL TDM/TDMA §2.4 · PDF 16–18 · QoS: TST",
     { routing: false, vlan: 101, mir: 512 },
     [inspect("cel"), set("routing", true), set("vlan", 100), set("mir", 2048), inspect("lan")],
@@ -688,7 +689,13 @@ function reconstitute(
     const before = advance(state, raw.at, visit);
     if (!nativeCommand(raw.command, before)) return null;
     state = transition(before, raw.command);
-    const e = state.events.at(-1);
+    let e = state.events.at(-1);
+    if (e?.reason === "denied" && !matches(raw, e)) {
+      const legacy = replayLegacyAlarm(before, raw.command);
+      if (!legacy) return null;
+      state = legacy;
+      e = state.events.at(-1);
+    }
     if (!e || e.reason === "invalid" || !matches(raw, e)) return null;
     visit?.(before, state, e);
   }

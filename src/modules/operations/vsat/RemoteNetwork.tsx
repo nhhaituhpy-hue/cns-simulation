@@ -1,3 +1,4 @@
+import { indicated } from './engine-alarms';
 import { useState } from 'react';
 import type { PanelProps } from './panel';
 import { object } from './objects';
@@ -31,19 +32,17 @@ function NodeButton({ id, context, props }: { id: string; context: string; props
   const { lang, selected, view, select } = props;
   const vi = lang === 'vi';
   const name = nodeName(id, vi);
-  const blocked = (context !== 'RX' && id === view.stopTx) || (context !== 'TX' && id === view.stopRx);
-  const count = view.alarms.filter((a) => a.unit === id).length;
+  const count = view.alarms.filter((a) => indicated(a) && a.unit === id).length;
   return (
     <button
       type="button"
       aria-label={`${context} · ${name}`}
       aria-pressed={selected === id}
-      data-issue={blocked || count > 0}
+      data-issue={count > 0}
       onClick={() => select(id)}
     >
       {name}
       {view.backup[id] && ' · B'}
-      {blocked && ' · STOP'}
       {count > 0 && ` [${count}]`}
     </button>
   );
@@ -150,7 +149,7 @@ function Topology(props: PanelProps) {
 // RADview EMS v3.30, figures 3-17 and 7-5: docked event list and repository.
 function EventBrowser({ view, state, lang, open }: PanelProps) {
   const [history, setHistory] = useState(false);
-  const rows = history ? state.history : view.alarms;
+  const rows = (history ? state.history : view.alarms).filter(indicated);
   const vi = lang === 'vi';
   return (
     <section aria-label="Event Browser" className={s.dock}>

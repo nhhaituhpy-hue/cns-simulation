@@ -52,7 +52,7 @@ describe("CNS module routing", () => {
     render(<Dvor1150StudentDashboard />);
 
     expect(screen.getByRole("heading", { name: "Thực hành xử lý sự cố DVOR 1150" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Bắt đầu bài DVOR 1150: TX1 Low Carrier and 9960 Hz Modulation" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Bắt đầu bài DVOR 1150: Suy giảm công suất sóng mang và điều chế 9960 Hz" })).toHaveAttribute(
       "href",
       "/student/dvor-1150/session?id=carrier-9960",
     );

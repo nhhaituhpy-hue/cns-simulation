@@ -146,19 +146,15 @@ it.each([
   expect(sent).not.toHaveBeenCalled();
 });
 
-it('shows BUC faults from the engine and preserves ACK, jump, NMS and operator events', () => {
+it('shows BUC faults from the engine and keeps ACK at NMS and separates command history', () => {
   const { sent, open } = setup({ faults: { bucHot: true } });
   tab('Status');
   expect(screen.getByText('FAULT')).toBeVisible();
   page('Status');
   expect(screen.getByText('Heatsink Temperature')).toBeVisible();
   page('Events');
-  fireEvent.click(screen.getByRole('button', { name: 'ACK · Thermal protection' }));
-  expect(sent).toHaveBeenCalledWith({ type: 'ack', key: 'thermal', source: 'web' });
-  expect(screen.getByRole('button', { name: 'ACK · Thermal protection' })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
+  expect(screen.queryByRole('button', { name: /ACK|Clear ·/ })).toBeNull();
+  expect(sent).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Thermal protection' }));
   expect(open).toHaveBeenCalledWith('diagram', 'buc');
   fireEvent.click(screen.getByRole('button', { name: 'Manage alarms in NMS' }));

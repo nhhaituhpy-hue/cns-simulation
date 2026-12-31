@@ -58,6 +58,7 @@ export type State = {
   selectedBackup: Flags;
   acknowledged: Flags;
   history: Alarm[];
+  cdmLog: { at: number; kind: 'Fault' | 'Clear'; title: 'Demod Lock' }[];
   feedbackAt: number | null;
 };
 export type Alarm = {

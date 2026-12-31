@@ -1,11 +1,13 @@
+import { hasSameJsonShape } from "@/lib/simulator-config/shape";
 import { SELEX_DVOR_TRAINING_ACCOUNTS } from "@/lib/simulator-training-accounts";
 import { certifyMonitor, completeMaintenance, idleMaintenance, limitRmsLogs, rmsConditionLogs, startOperationalSummary, updateOperationalSummary, type MaintenanceJob, type MaintenanceState, type PendingRmsCondition } from "@/lib/dvor1150/maintenance";
-import { dvor1150AdStatus } from "@/lib/dvor1150/engine";
+import { dvor1150AdStatus, faultSample, selectAntenna } from "@/lib/dvor1150/engine";
+import { tryDvor1150Trip } from "@/lib/dvor1150/scenario";
 import {
   applyDvor1150ConfigPatches,
   buildDvor1150Snapshot,
   cloneDvor1150Config,
-  configurationForDvor1150Scenario,
+  previewDvor1150Scenario,
   createDefaultDvor1150ScenarioDefinition,
   defaultDvor1150Config,
   getDvor1150ScenarioProtectedFieldChanges,
@@ -153,7 +155,7 @@ export interface Dvor1150PmdtStoreState {
 
 export interface Dvor1150PmdtStoreActions {
   setMode: (mode: Dvor1150PmdtMode) => void;
-  initializeStudentScenario: (definition: Dvor1150ScenarioDefinition) => boolean;
+  initializeStudentScenario: (definition: Dvor1150ScenarioDefinition, context?: Dvor1150Attempt) => boolean;
   openLogin: (connection?: Dvor1150ConnectionType) => void;
   cancelLogin: () => void;
   openModem: () => void;
@@ -206,6 +208,28 @@ export interface Dvor1150PmdtStoreActions {
 }
 
 export type Dvor1150PmdtStore = Dvor1150PmdtStoreState & Dvor1150PmdtStoreActions;
+
+export interface Dvor1150Attempt {
+  userId: string;
+  sessionKey: string;
+  revisionKey: string;
+  restart?: boolean;
+}
+
+// Instrument history only. Never hydrate credentials, configuration, credit
+// or a diagnosis from tab storage. Route and indications come from the engine.
+function readFaultMemory(key: string, reference: Dvor1150FaultSample) {
+  try {
+    const value = JSON.parse(sessionStorage.getItem(key) ?? "null") as {
+      startedAt: string; history: Dvor1150Snapshot["data"]["faultHistory"];
+    } | null;
+    const validSample = (sample: Dvor1150FaultSample) => sample && (sample.antenna === "tx1" || sample.antenna === "tx2") && hasSameJsonShape(sample,
+      { ...reference, main: sample.main === null ? null : "tx1", antenna: "tx1" });
+    if (value && typeof value.startedAt === "string" && Array.isArray(value.history) && value.history.length <= 3
+      && value.history.every(row => validSample(row.alarm) && (!row.preAlarm || validSample(row.preAlarm)))) return value;
+  } catch { /* Invalid or unavailable browser storage. */ }
+  return null;
+}
 
 export interface Dvor1150PmdtStoreOptions {
   now?: () => Date;
@@ -308,21 +332,26 @@ const onAirSubsystems = new Set<string>(["Logon / RMM", "Power Supplies", "Monit
 
 function finishDiagnostic(state: Dvor1150PmdtStoreState): Dvor1150DiagnosticState {
   const run = state.diagnosticState;
-  const diagnosis = state.scenario.definition?.diagnosis;
-  const scenarioFault = diagnosis?.disposition === "replace-module" ? diagnosis : null;
+  // Training model: carrier loss cannot distinguish PA from synthesizer;
+  // report a signal path, never the examiner's LRU or repair instructions.
+  const transmitters = Object.values(state.derived.effectiveTransmitters).filter((tx) => tx.enabled);
+  const carrierLoss = transmitters.filter((tx) => tx.outputPower === 0);
+  const sidebandLoss = transmitters.some((tx) => tx.outputPower > 0 && tx.sidebandPower.some((power) => power === 0));
   const data = state.derived.data;
   const supplyAlert = [...data.adDataByTransmitter.tx1, ...data.adDataByTransmitter.tx2, ...data.temperatureData]
     .some((row) => dvor1150AdStatus(row) === "red");
   const rows: Dvor1150DiagnosticRow[] = run.rows.map((row) => {
     if (row.result === "Not run") return row;
-    const failed = row.subsystem === scenarioFault?.diagnosticSubsystem
+    const failed = (row.subsystem === "Power Amplifier" && carrierLoss.length > 0)
+      || (row.subsystem === "Distribution" && sidebandLoss)
       || (row.subsystem === "Power Supplies" && supplyAlert)
-      || (row.subsystem === "Monitor" && data.monitorIntegral.alarm);
+      || (row.subsystem === "Monitor" && state.derived.monitorAnnunciation.alarm);
     return { ...row, status: failed ? "fault" : "pass", progress: 100, result: failed ? "FAULT INDICATED" : "PASS" };
   });
   const failed = rows.filter((row) => row.status === "fault");
-  const result = failed.some((row) => row.subsystem === scenarioFault?.diagnosticSubsystem) && scenarioFault
-    ? scenarioFault.diagnosticResult : failed.length ? failed.map((row) => row.subsystem).join(", ") : "NO FAULT FOUND";
+  const result = failed.map((row) => row.subsystem === "Power Amplifier"
+    ? `${carrierLoss.map((tx) => tx.id.toUpperCase()).join("/")} carrier path (Synthesizer / CSB Power Amplifier)`
+    : row.subsystem).join(", ") || "NO FAULT FOUND";
   return { ...run, rows, result, running: false, completed: true };
 }
 
@@ -353,36 +382,12 @@ function copyTransmitterRoutes(source: Dvor1150Config, target: Dvor1150Config): 
   return next;
 }
 
-function selectAntenna(config: Dvor1150Config, target: Dvor1150TransmitterId) {
-  for (const id of ["tx1", "tx2"] as const) {
-    if (id === target) config.transmitters[id].enabled = true;
-    config.transmitters[id].onAir = id === target;
-    config.transmitters[id].load = id !== target && config.transmitters[id].enabled;
-  }
-}
-
-function faultSample(config: Dvor1150Config, snapshot: Dvor1150Snapshot): Dvor1150FaultSample {
-  return {
-    timestamp: snapshot.data.timestamp,
-    monitors: snapshot.monitors,
-    monitorLogic: config.monitor.votingLogic,
-    bypass: config.simulation.integralMonitorBypass,
-    identEnabled: config.monitor.identMonitoringEnabled,
-    notchEnabled: config.monitor.notch.enabled,
-    notchIndicator: snapshot.data.maintenanceAlerts.find((row) => row.label === "Notch Monitor")?.indicator ?? "gray",
-    vswrExecutive: config.monitor.sidebandVswrExecutiveAlarm,
-    vswrIndicator: snapshot.data.maintenanceAlerts.find((row) => row.label === "Sideband Antenna VSWR")?.indicator ?? "gray",
-    main: snapshot.mainTransmitter,
-    antenna: snapshot.activeTransmitter,
-    on: { tx1: snapshot.effectiveTransmitters.tx1.enabled, tx2: snapshot.effectiveTransmitters.tx2.enabled },
-  };
-}
-
 export function createDvor1150PmdtStore(
   options: Dvor1150PmdtStoreOptions = {},
 ): UseBoundStore<StoreApi<Dvor1150PmdtStore>> {
   const now = options.now ?? (() => new Date());
-  return create<Dvor1150PmdtStore>()((set, get) => {
+  let memoryKey: string | null = null;
+  const store = create<Dvor1150PmdtStore>()((set, get) => {
     let accounts = initialAccounts();
     let lastActivityAt = now().getTime();
     let identMode: Dvor1150IdentMode = "Normal";
@@ -428,6 +433,7 @@ export function createDvor1150PmdtStore(
     };
 
     const resetOperation = () => {
+      memoryKey = null;
       onAirSince = now().getTime();
       alarmSince = shutdownAt = null;
       attemptedRestart = triedStandby = false;
@@ -495,29 +501,19 @@ export function createDvor1150PmdtStore(
         return { derived: snapshot };
       }
 
-      snapshot.data.faultHistory = [{ preAlarm, alarm: faultSample(config, snapshot) }, ...snapshot.data.faultHistory].slice(0, 3);
+      const alarm = faultSample(config, snapshot);
+      const { scenario } = get();
+      const transfer = tryDvor1150Trip(scenario.active ? scenario.definition : null, config, snapshot, active, triedStandby);
+      if (!transfer) return { derived: snapshot };
+      snapshot.data.faultHistory = [{ preAlarm, alarm }, ...snapshot.data.faultHistory].slice(0, 3);
       alarmSince = null;
-      const standby = active === "tx1" ? "tx2" : "tx1";
-      if (!triedStandby && config.station.transmitterConfig === "Dual Transmitters" && config.transmitters[standby].enabled) {
+      if (transfer.phase === "transferred") {
         triedStandby = true;
         onAirSince = ms;
-        selectAntenna(config, standby);
-        config.transmitters[active].load = false;
-        config.transmitters[active].enabled = false;
-        return logTransition({
-          cause: "monitor-alarm", phase: "transferred", from: active, to: standby,
-          message: `Automatic monitor transfer to ${standby.toUpperCase()}`,
-        }, "yellow");
+        return logTransition(transfer, "yellow");
       }
       shutdownAt = ms;
-      for (const id of ["tx1", "tx2"] as const) {
-        config.transmitters[id].enabled = config.transmitters[id].onAir = config.transmitters[id].load = false;
-      }
-      return logTransition({
-        cause: "monitor-alarm", phase: "shutdown", from: active, to: null,
-        message: config.station.transmitterConfig === "Dual Transmitters"
-          ? "Automatic monitor shutdown: both transmitters off" : "Automatic monitor shutdown: transmitter off",
-      }, "red");
+      return logTransition(transfer, "red");
     };
 
     const parameterProof = (state: Dvor1150PmdtStoreState, after: Dvor1150Config,
@@ -531,6 +527,20 @@ export function createDvor1150PmdtStore(
       return { parameterChangeLogs: recorded.logs, parameterEvidence: recorded.evidence };
     };
 
+    const scenarioStart = (definition: Dvor1150ScenarioDefinition, current: Dvor1150Config) => {
+      resetOperation();
+      const at = now();
+      const { config, snapshot } = previewDvor1150Scenario(definition, {
+        ...current, simulation: { ...current.simulation, timestamp: formatDvor1150Timestamp(at) },
+      });
+      if (snapshot.transfer.cause === "monitor-alarm") {
+        settledTransfer = snapshot.transfer;
+        triedStandby = true;
+        if (!snapshot.activeTransmitter) shutdownAt = at.getTime();
+      }
+      return { config, derived: snapshot };
+    };
+
     const applyScenarioBaseline = (
       definition: Dvor1150ScenarioDefinition,
       command: string,
@@ -538,10 +548,7 @@ export function createDvor1150PmdtStore(
     ) => {
       const state = get();
       const storedDefinition = structuredClone(definition);
-      const config = configurationForDvor1150Scenario(storedDefinition, state.config);
-      resetOperation();
-      const derived = recompute(config, state.derived, storedDefinition.startPolicy.mainTransmitterId);
-      derived.data.faultHistory = [];
+      const { config, derived } = scenarioStart(storedDefinition, state.config);
       derived.data.logs = [...derived.data.logs, {
         timeTag: config.simulation.timestamp,
         user: state.authenticatedUserId ?? "SYSTEM",
@@ -576,16 +583,38 @@ export function createDvor1150PmdtStore(
     return {
       ...initial,
       setMode: (mode) => set({ mode }),
-      initializeStudentScenario: (definition) => {
+      initializeStudentScenario: (definition, context) => {
         const issues = validateDvor1150ScenarioDefinition(definition);
         if (issues.length > 0) {
           set({ lastCommand: `Student scenario initialization failed: ${issues[0]}` });
           return false;
         }
         const studentState = buildInitialState(now);
-        resetOperation();
-        const config = configurationForDvor1150Scenario(definition, studentState.config);
-        const derived = buildDvor1150Snapshot(config, now());
+        const start = scenarioStart(definition, studentState.config);
+        const config = start.config;
+        let derived = start.derived;
+        if (context?.userId && context.sessionKey && context.revisionKey) {
+          memoryKey = `cns-training:dvor1150:history:${JSON.stringify([context.userId, context.sessionKey, context.revisionKey, definition.id])}`;
+        }
+        const saved = memoryKey && !context?.restart ? readFaultMemory(memoryKey, faultSample(config, derived)) : null;
+        if (saved) {
+          // An already qualified Local fault must not restart the delay on
+          // refresh. Re-evaluate the assigned fault rather than trusting a
+          // cached route or treating the protection as a manual command.
+          for (const { alarm } of [...saved.history].reverse()) {
+            const active = derived.activeTransmitter;
+            if (!config.simulation.local || config.simulation.integralMonitorBypass || !active
+              || !derived.data.monitorIntegral.alarm || active !== alarm.antenna) continue;
+            const transfer = tryDvor1150Trip(definition, config, derived, active, triedStandby);
+            if (!transfer) break;
+            settledTransfer = transfer;
+            triedStandby = true;
+            derived = recompute(config, derived, derived.mainTransmitter, settledTransfer);
+            if (!derived.activeTransmitter) shutdownAt = now().getTime();
+          }
+          derived.data.faultHistory = saved.history;
+          for (const log of derived.data.logs) log.timeTag = saved.startedAt;
+        }
         set({
           ...studentState,
           mode: "student",
@@ -596,7 +625,7 @@ export function createDvor1150PmdtStore(
           scenario: {
             active: true,
             definition: structuredClone(definition),
-            startedAt: config.simulation.timestamp,
+            startedAt: saved?.startedAt ?? config.simulation.timestamp,
           },
           scenarioDraft: structuredClone(definition),
           parameterEvidence: createNativeParameterEvidence("dvor-1150", definition.id, now().getTime()),
@@ -1217,6 +1246,14 @@ export function createDvor1150PmdtStore(
       },
     };
   });
+  store.subscribe((state, previous) => {
+    const history = state.derived.data.faultHistory;
+    if (!memoryKey || !state.scenario.active || history === previous.derived.data.faultHistory) return;
+    try {
+      sessionStorage.setItem(memoryKey, JSON.stringify({ startedAt: state.scenario.startedAt, history }));
+    } catch { /* PMDT remains usable when browser storage is blocked. */ }
+  });
+  return store;
 }
 
 export const useDvor1150PmdtStore = createDvor1150PmdtStore();

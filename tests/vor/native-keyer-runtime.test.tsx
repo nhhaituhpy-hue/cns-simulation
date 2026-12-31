@@ -165,6 +165,17 @@ describe("native keyer explicit runtime observation", () => {
       expect(seen.every(state => state.observations === undefined && !state.tx1Shutdown && !state.tx2Restart)).toBe(true);
       expect(after.scenario.runId).not.toBe(before.scenario.runId);
       const expected = buildDvor1150aSnapshot(after.config, undefined, after.derived.mainTransmitter ?? undefined);
+      // A new Local exercise has its own RMS history, not the factory display logs.
+      expected.data.alarmLogs = [];
+      expected.data.rmsCommandLogs = [];
+      expected.data.rmsParameterLogs = [];
+      expected.data.maintenanceLogs = [{
+        type: "General", alert: "Local Mode", state: "Alert",
+        timeTag: new Date(after.scenario.startedAt!).toLocaleString("en-GB", {
+          timeZone: "UTC", day: "2-digit", month: "2-digit", year: "2-digit",
+          hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false,
+        }).replace(",", ""),
+      }];
       expect(after.derived).toEqual(expected);
       expect(after.derived.monitors).toEqual(before.derived.monitors);
       expect(after.derived.effectiveTransmitters).toEqual(before.derived.effectiveTransmitters);

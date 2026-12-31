@@ -2,25 +2,11 @@ import type { MopiensVisualTone } from "@/modules/operations/mopiens-pmdt";
 import type {
   Dme320AlarmPhase,
   Dme320MonitorLimit,
-  Dme320MonitorParameter,
   Dme320OverallStatus,
   Dme320SimulationState,
 } from "../domain/types";
 
-export const DME320_PARAMETER_LABELS: Record<Dme320MonitorParameter, string> = {
-  timeDelayUs: "Time Delay",
-  replyEfficiencyPct: "Reply Efficiency",
-  transmissionRatePps: "Transmission Rate",
-  pulseRiseUs: "Pulse Rise Time",
-  pulseDurationUs: "Pulse Duration",
-  pulseDecayUs: "Pulse Decay Time",
-  pulseSpacingUs: "Pulse Spacing",
-  frequencyMhz: "Radio Frequency",
-  peakPowerWatts: "Peak Power Output",
-  vswr: "Antenna VSWR",
-  erpDb: "Effective Radiated Power",
-  identCode: "IDENT Code",
-};
+export { DME320_PARAMETER_LABELS } from "../domain/types";
 
 export function toneForServiceStatus(
   status: Dme320SimulationState["serviceStatus"],

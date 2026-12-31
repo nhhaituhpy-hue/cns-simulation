@@ -36,7 +36,7 @@ import {
 import { createDefaultDvor1150aConfig, testGeneratorDvor1150aCalibration, defaultDvorTestGenerator } from "./defaults";
 import { projectDvorKeyer } from "./keyer";
 
-const monitorParameterLabels: Record<DvorMonitorParameter, string> = {
+export const monitorParameterLabels: Record<DvorMonitorParameter, string> = {
   azimuth: "Azimuth",
   hz30Modulation: "30 Hz Modulation",
   hz9960Modulation: "9960 Hz Modulation",
@@ -1109,10 +1109,21 @@ export function buildDvor1150aSnapshot(
     ...(parameter === "notchMonitor" || parameter === "sidebandVswr" ? { isCheckbox: true, checked: routing.primary || routing.secondary } : {}),
     }));
   data.systemPowerStatus = buildSystemPowerRows(data.systemPowerStatus, config, effectiveTransmitters);
+  // Discrete indications only: do not invent voltages for a failed supply.
+  const incident = config.simulation.incident;
+  if (incident === "lvps1" || incident === "bcps2") {
+    data.alert = true;
+    data.systemPowerStatus = data.systemPowerStatus.map(row => {
+      if (incident === "lvps1" && row.name === "LVPS") return { ...row, tx1: "red" };
+      if (incident === "bcps2" && row.name === "BCPS PS") return { ...row, tx2: "red" };
+      return row;
+    });
+  }
   // Fig. 3-10: individual monitor indications, not the LCU transfer vote.
   // Never copy unrelated File System / Backplane faults from the sample screen.
   // projectDvorMonitorTests overlays real integrity/communication events later.
   data.generalAlerts = data.generalAlerts.map(row => {
+    if (row.id === "rms-digital-io" && (incident === "lvps1" || incident === "bcps2")) return { ...row, checked: true };
     if (row.id === "local-mode") return { ...row, checked: data.local };
     if (row.id === "standby-tx") return { ...row, checked: standbyOnAir };
     return row;
@@ -1160,7 +1171,7 @@ export function buildDvor1150aSnapshot(
     localControlMode: config.simulation.local,
     // The LCU maintenance lamp is not a copy of every sidebar pre-alarm
     // or manual antenna selection (notably during an LCU reset).
-    maintenanceAlert: config.simulation.alert || agen1 || agen2 || !systemHealthy,
+    maintenanceAlert: config.simulation.alert || agen1 || agen2 || !systemHealthy || incident === "lvps1" || incident === "bcps2",
     remoteControlEnabled: config.simulation.connected,
     rcsuConnectionEnabled: config.simulation.connected,
     rcsuCommunicationError: !config.simulation.connected,

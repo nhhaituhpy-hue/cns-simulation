@@ -238,7 +238,13 @@ describe("DME 1119A physical LCU controls", () => {
     let ms = Date.parse("2026-11-30T08:00:00Z");
     const store = createDmePmdtStore({ now: () => new Date(ms) });
     const baseline = structuredClone(store.getState().data);
-    injectLowPower(store);
+    // A dual-MON low-power vote now transfers before Silence. Use a single
+    // monitor alarm under AND to keep a real audible condition on antenna.
+    const injectAlarm = () => store.setState({ data: applyDme1119aScenarioFaults(baseline, [{
+      id: "local-delay", kind: "monitor-offset", monitor: 1, measurement: "integral", parameter: "Delay Offset", value: 1.2,
+    }]) });
+    injectAlarm();
+    expect(store.getState().data.monitors.integral.priAlarm).toBe(false);
     const currentMonitorKeys = () => store.getState().lcuMonitors.activeAlarmKeys ?? [];
     expect(currentMonitorKeys()).toEqual([]);
     expect(store.getState().lcuCommand("silence")).toBe(true);
@@ -260,7 +266,7 @@ describe("DME 1119A physical LCU controls", () => {
 
     store.setState({ data: structuredClone(baseline) });
     expect(store.getState().lcuSilencedKeys).toEqual([]);
-    injectLowPower(store);
+    injectAlarm();
     ms += 8_000;
     store.getState().refreshClock();
     expect(currentMonitorKeys()).toEqual(keys);

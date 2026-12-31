@@ -38,7 +38,7 @@ function summarize({ now, history }: StatsProps, unit: Alarm["unit"]) {
     if (alarm.severity === "alert") {
       if (status === "active") alerts++;
     } else if (status === "active") {
-      if (!active.size) start = at;
+      if (!active.size) start = Math.max(0, at);
       incidents++;
       active.add(alarm.id);
     } else if (active.delete(alarm.id) && !active.size) {

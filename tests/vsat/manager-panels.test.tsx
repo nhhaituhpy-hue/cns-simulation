@@ -42,3 +42,15 @@ it('renders live CEL interface state and links directly from the overview to the
   expect(navigate).toHaveBeenCalledWith('profiles');
   expect(p.send).not.toHaveBeenCalled();
 });
+
+it('does not localize a receive failure from simulator-only inputs in RADview', () => {
+  for (const options of [{ values: { lnbPower: false } }, { faults: { lnbDrift: true } }]) {
+    const state = initial(options);
+    const page = render(<Network {...station('scpc')} state={state} view={snapshot(state)} />);
+    const events = screen.getByRole('region', { name: 'Event Browser' });
+    expect(events).toHaveTextContent('No receive lock');
+    expect(events).not.toHaveTextContent(/No LNB power|LO offset/);
+    expect(page.container.textContent).not.toContain('LNB · STOP');
+    page.unmount();
+  }
+});

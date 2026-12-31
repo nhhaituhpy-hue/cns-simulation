@@ -151,9 +151,9 @@ function noiBaiTrainingSite(sensorId: string): Scenario["sites"] {
 export const DEFAULT_SCENARIOS: readonly Scenario[] = [
   {
     id: "seed-sa-enable-cat21",
-    title: "Khôi phục đầu ra ADS-B CAT21",
+    title: "Gián đoạn dữ liệu giám sát ADS-B",
     description:
-      "Quản trị viên hệ thống cần bật lại đầu ra CAT21 trên cảm biến bị ảnh hưởng.",
+      "Giám sát vẫn liên lạc được với cảm biến nhưng không nhận dữ liệu giám sát. Xác định và khôi phục dịch vụ.",
     difficulty: "easy",
     createdAt: "2026-01-01T00:00:00.000Z",
     sites: singleSite(
@@ -169,9 +169,9 @@ export const DEFAULT_SCENARIOS: readonly Scenario[] = [
   },
   {
     id: "seed-ma-restore-gps",
-    title: "Khôi phục xử lý GPS",
+    title: "Bất thường đồng bộ thời gian",
     description:
-      "Nhân viên bảo trì cần bật lại GPS sau khi cảm biến mất đồng bộ.",
+      "Cảm biến vẫn gửi dữ liệu nhưng trạm báo suy giảm. Xác định bất thường và kiểm tra lại sau xử lý.",
     difficulty: "medium",
     createdAt: "2026-01-02T00:00:00.000Z",
     sites: singleSite(

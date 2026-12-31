@@ -28,7 +28,8 @@ describe("G21 diagnostics lifecycle", () => {
     expect(done.status).toBe("completed");
     expect(done.completed).toBe(true);
     expect(done.subsystem).toBe("Audio Generator");
-    expect(done.result).toContain("1A3A2");
+    expect(done.result).toContain("Audio Generator 1");
+    expect(done.result).not.toContain("1A3A2");
   });
 
   it("rejects a second run while diagnostics are in progress", () => {
@@ -80,4 +81,22 @@ describe("G21 diagnostics lifecycle", () => {
     expect(failed.completed).toBe(false);
     expect(failed.result).toContain("aborted");
   });
+});
+
+it("uses the physical indication rather than a hidden diagnosis as its result and failed row", () => {
+  const {s}=station(); const d=createAudioGeneratorTx1FaultScenario();
+  d.diagnosis!.diagnosticResult="CONTROL"; d.diagnosis!.diagnosticSubsystem="Monitor";
+  expect(s().startReviewScenario(d)).toBe(true);
+  expect(s().runDiagnostics("full")).toBe(true);s().advanceMonitorTime(61);
+  expect(s().diagnosticState.result).not.toContain("CONTROL");
+  expect(s().diagnosticState.subsystem).toBe("Audio Generator");
+});
+
+it("does not diagnose an amplifier from zero power alone or display the examiner text on healthy equipment", () => {
+  const {s}=station();const d=createAudioGeneratorTx1FaultScenario();
+  delete d.incident;
+  expect(s().startReviewScenario(d)).toBe(true);
+  expect(s().runDiagnostics("full")).toBe(true);s().advanceMonitorTime(60);
+  expect(s().diagnosticState.subsystem).toBeNull();
+  expect(s().diagnosticState.result).not.toContain("1A3A2");
 });

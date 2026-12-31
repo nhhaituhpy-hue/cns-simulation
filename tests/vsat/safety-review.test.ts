@@ -47,7 +47,8 @@ it("retains a boot-time RF violation even when the next command immediately rest
   s = transition(s, { type: "inspect", source: "diagram", key: "service" });
   expect(s.history.some((a) => a.id === "overdrive")).toBe(true);
   expect(grade(d, s).checks.filter((c) => !c.passed).map((c) => c.id)).toEqual(["safety"]);
-  s = transition(s, { type: "clear", source: "web", key: "overdrive" });
+  s = transition(s, { type: "access", source: "nms", key: "nms", value: "control" });
+  s = transition(s, { type: "clear", source: "nms", key: "overdrive" });
   expect(s.history.some((a) => a.id === "overdrive")).toBe(false);
   expect(grade(d, s).checks.find((c) => c.id === "safety")?.passed).toBe(false);
 });

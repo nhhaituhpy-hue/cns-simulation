@@ -32,17 +32,13 @@ function DiagnosticsModelNote() {
 
 function PowerUpResults() {
   const timestamp = useVorPmdtStore((state) => state.data.timestamp);
-  const healthy = useVorPmdtStore((state) => state.derived.voting.systemHealthy);
-  const scenario = useVorPmdtStore((state) => state.scenario);
+  const incident = useVorPmdtStore(state => state.config.simulation.incident);
+  const monitors = useVorPmdtStore(state => state.derived.monitors);
   const diagnosticState = useVorPmdtStore((state) => state.diagnosticState);
-  const failedSubsystem = scenario.definition?.diagnosis?.diagnosticSubsystem ?? null;
-
   function columnHealthy(column: (typeof powerUpColumns)[number]) {
-    if (!diagnosticState.completed || !failedSubsystem) return healthy;
-    if (failedSubsystem === "Audio Generator") return !column.startsWith("Audio Gen");
-    if (failedSubsystem === "Monitor") return !column.startsWith("Monitor");
-    if (failedSubsystem === "Power Supplies") return column !== "RMS";
-    return healthy;
+    if (column === "Monitor 1") return monitors.mon1.enabled;
+    if (column === "Monitor 2") return monitors.mon2.enabled;
+    return !(incident === "audio1" && column === "Audio Gen 1");
   }
 
   return (
@@ -91,20 +87,7 @@ function FaultIsolation() {
   const runDiagnostics = useVorPmdtStore((state) => state.runDiagnostics);
   const cancelDiagnostics = useVorPmdtStore((state) => state.cancelDiagnostics);
   const diagnosis = scenario.definition?.diagnosis;
-  const faultRow = diagnosis?.diagnosticSubsystem === "Power Supplies"
-    ? "Power Supplies"
-    : diagnosis?.diagnosticSubsystem === "Audio Generator"
-      ? "Audio Generator"
-      : diagnosis?.diagnosticSubsystem === "Synthesizer"
-        ? "Synthesizer"
-        : diagnosis?.diagnosticSubsystem === "Distribution"
-          ? "Distribution"
-          : diagnosis?.diagnosticSubsystem === "Monitor"
-            ? "Monitor"
-            : diagnosis?.diagnosticSubsystem === "Power Amplifier"
-              ? "Power Amplifier"
-              : null;
-
+  const faultRow = diagnosticState.subsystem;
   const fullAllowed = securityLevel >= 3 && local && (!diagnosis || diagnosis.diagnosticRun === "full");
   const onAirAllowed = securityLevel >= 3 && local && (!diagnosis || diagnosis.diagnosticRun === "on-air");
   const running = diagnosticState.status === "running";

@@ -8,6 +8,7 @@ import {
   type ScenarioEvidenceStats,
 } from "@/lib/scenario-evidence";
 import type { DmeAttemptEvent, DmePmdtData, DmeStudentAnswer } from "@/lib/dme-types";
+import type { StoredIncident } from "@/lib/dvor1150a/incident-history";
 import type { VorAttemptEvent, VorStudentAnswer } from "@/lib/vor-types";
 import type { Dvor1150aConfig } from "@/lib/dvor1150a";
 import type { DmeScenarioDiagnosticState, DmeScenarioStage } from "@/stores/dme-pmdt-store";
@@ -104,6 +105,11 @@ export function VorScenarioSessionPersistence() {
   const scenarioHardwareInspected = useVorPmdtStore((state) => state.scenarioHardwareInspected);
   const scenarioHardwareReasoning = useVorPmdtStore((state) => state.scenarioHardwareReasoning);
   const scenarioHardwareDispositionConfirmed = useVorPmdtStore((state) => state.scenarioHardwareDispositionConfirmed);
+  const faultEvents = useVorPmdtStore(s => s.faultHistory.events);
+  const alarmLogs = useVorPmdtStore(s => s.data.alarmLogs);
+  const maintenanceLogs = useVorPmdtStore(s => s.data.maintenanceLogs);
+  const rmsCommandLogs = useVorPmdtStore(s => s.data.rmsCommandLogs);
+  const parameterLogs = useVorPmdtStore(s => s.parameterChangeLogs);
   const config = useVorPmdtStore((state) => state.config);
   const mainTransmitter = useVorPmdtStore((state) => {
     const definition = state.scenario.definition;
@@ -138,6 +144,7 @@ export function VorScenarioSessionPersistence() {
       needBackup: boolean;
       scenarioStage: DvorScenarioStage;
       mainTransmitter?: "tx1" | "tx2";
+      incidentHistory?: StoredIncident;
       diagnosticState: VorDiagnosticState;
       scenarioId?: string;
       scenarioRunId?: string;
@@ -168,6 +175,7 @@ export function VorScenarioSessionPersistence() {
       needBackup: boolean;
       scenarioStage: DvorScenarioStage;
       mainTransmitter?: "tx1" | "tx2";
+      incidentHistory?: StoredIncident;
       diagnosticState: VorDiagnosticState;
       scenarioId?: string;
       scenarioRunId?: string;
@@ -189,6 +197,9 @@ export function VorScenarioSessionPersistence() {
       checkpoint: {
         config: structuredClone(config),
         ...(mainTransmitter ? { mainTransmitter } : {}),
+        incidentHistory: { events: faultEvents, alarmLogs, maintenanceLogs, rmsCommandLogs,
+          parameters: parameterLogs.slice(0, 100).map(({ id, timeTag, userName, file, parameter, state }) =>
+            ({ id, timeTag, userName, file, parameter, state })) },
         configDraft: structuredClone(configDraft),
         configurationBackup: structuredClone(configurationBackup),
         configDirty,
@@ -207,7 +218,7 @@ export function VorScenarioSessionPersistence() {
     } catch {
       setStorageError("Không thể lưu phiên làm bài: bộ nhớ trình duyệt đã đầy hoặc bị chặn. Bài vẫn chạy nhưng reload có thể mất tiến độ.");
     }
-  }, [actionHistory, answer, config, configDirty, configDraft, configurationBackup, diagnosticState, evidenceStats, key, mainTransmitter, needBackup, revisionKey, scenarioHardwareDispositionConfirmed, scenarioHardwareInspected, scenarioHardwareReasoning, scenarioHardwareSelection, scenarioId, scenarioRunId, scenarioStartedAt, scenarioStage, sessionKey, userId, attemptEvents]);
+  }, [actionHistory, answer, config, configDirty, configDraft, configurationBackup, diagnosticState, evidenceStats, faultEvents, alarmLogs, maintenanceLogs, rmsCommandLogs, parameterLogs, key, mainTransmitter, needBackup, revisionKey, scenarioHardwareDispositionConfirmed, scenarioHardwareInspected, scenarioHardwareReasoning, scenarioHardwareSelection, scenarioId, scenarioRunId, scenarioStartedAt, scenarioStage, sessionKey, userId, attemptEvents]);
 
   return <SessionStorageStatus message={storageError} />;
 }

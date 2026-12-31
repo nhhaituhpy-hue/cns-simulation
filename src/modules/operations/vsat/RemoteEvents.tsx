@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { indicated } from './engine-alarms';
+import { cdmIndication } from './rack-status';
 import { params, reasonText, type Alarm, type Command, type Event } from './engine';
 import type { PanelProps } from './panel';
 import type { ManagedUnit } from './RemoteAccess';
@@ -34,9 +36,9 @@ export function Alarms(props: Props) {
   const { lang, unit, state, view, disabled, send, open } = props;
   const vi = lang === 'vi';
   const [filter, setFilter] = useState('');
-  const active = view.alarms.filter((a) => belongs(unit, a.unit));
-  const past = state.history.filter((a) => belongs(unit, a.unit));
-  const source = unit === 'nms' ? 'nms' : 'web';
+  const active = view.alarms.filter((a) => unit === 'cdm' ? cdmIndication(a) : indicated(a) && belongs(unit, a.unit));
+  const past = state.history.filter((a) => indicated(a) && belongs(unit, a.unit));
+  const source = 'nms';
   const locked = disabled || state.access[unit] !== 'control';
   function list(alarms: Alarm[], title: string) {
     const rows = alarms.filter((a) => !filter || a.severity === filter);
@@ -57,7 +59,7 @@ export function Alarms(props: Props) {
                 <button type="button" className={s.jump} onClick={() => open('diagram', a.unit)}>
                   {name}
                 </button>
-                {unit === 'nms' || !locked ? (
+                {unit === 'nms' && (
                   <div className={s.line}>
                     <button
                       type="button"
@@ -77,8 +79,6 @@ export function Alarms(props: Props) {
                       {clear}
                     </button>
                   </div>
-                ) : (
-                  a.ack && <span>{vi ? 'Đã nhận' : 'Acked'}</span>
                 )}
               </li>
             );
@@ -113,7 +113,7 @@ export function Alarms(props: Props) {
         </button>
       )}
       {list(active, vi ? 'Đang báo' : 'Active alarms')}
-      {list(past, vi ? 'Đã hết lỗi' : 'Returned to normal')}
+      {unit === 'nms' && list(past, vi ? 'Đã hết lỗi' : 'Returned to normal')}
     </>
   );
 }
@@ -144,6 +144,13 @@ export function Events({ lang, state, unit }: Props) {
   const vi = lang === 'vi';
   const [rejected, setRejected] = useState(false);
   const [limit, setLimit] = useState(25);
+  if (unit === 'cdm') return (
+    <ol className={s.events}>
+      {state.cdmLog.map((row, index) => (
+        <li key={index}><span>{row.at} ms</span><b>{row.kind} · {row.title}</b></li>
+      ))}
+    </ol>
+  );
   const events = state.events.filter((e) => {
     const { source, key } = e.command;
     if (rejected && e.accepted) return false;

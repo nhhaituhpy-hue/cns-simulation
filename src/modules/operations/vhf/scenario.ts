@@ -22,6 +22,7 @@ export type VhfBrief = {
   description: string;
   descriptionEn: string;
   difficulty: "basic" | "intermediate" | "advanced";
+  handover?: "standby";
   accessProfile?: "TST-A" | "TST-B";
   reference: string;
   values: Values;
@@ -137,10 +138,11 @@ const briefKeys = [
   "allowed",
 ];
 function keysFor(x: Record<string, unknown>) {
-  return [...briefKeys, ...["accessProfile", "allowedPanels"].filter((key) => Object.hasOwn(x, key))];
+  return [...briefKeys, ...["accessProfile", "allowedPanels", "handover"].filter((key) => Object.hasOwn(x, key))];
 }
 function isBrief(x: Record<string, unknown>): x is Record<string, unknown> & VhfBrief {
   return (
+    (!("handover" in x) || x.handover === "standby") &&
     (!("allowedPanels" in x) || validWorkstations(x.allowedPanels)) &&
     (!("accessProfile" in x) || x.accessProfile === "TST-A" || x.accessProfile === "TST-B") &&
     x.moduleId === "vhf" &&
@@ -197,6 +199,7 @@ export function scenarioBrief(def: VhfScenarioDefinition): VhfBrief {
     connections,
     faults,
     allowed,
+    ...(def.handover ? { handover: def.handover } : {}),
     ...(def.allowedPanels ? { allowedPanels: [...def.allowedPanels] } : {}),
     ...(def.accessProfile ? { accessProfile: def.accessProfile } : {}),
   };
@@ -311,7 +314,7 @@ export function parseVhfScenarioDefinition(x: unknown): VhfScenarioDefinition | 
 // Public training combinations only; not credentials, never entered into a source or event.
 export const simulationCodes = { "TST-A": "7001", "TST-B": "7002" };
 export function startScenario(d: VhfBrief, runId: string): State {
-  return initial({
+  const state = initial({
     pin: d.accessProfile ? simulationCodes[d.accessProfile] : undefined,
     values: d.values,
     connections: d.connections,
@@ -321,6 +324,17 @@ export function startScenario(d: VhfBrief, runId: string): State {
     runId,
     scenarioId: d.id,
   });
+  // Rev. 21 p.175: only a wired, eligible main can transfer. Anchor the
+  // existing TST delay to the handover boundary, never advance other clocks
+  // or inject a learner command. Unmarked v1 briefs keep their pending edge.
+  if (d.handover) state.handover = d.handover;
+  if (d.handover === "standby" && state.backupAt !== null) {
+    const delay = state.backupAt;
+    // The paired radio may already be relaying the same alarm (p.55).
+    state.history = state.history.map((entry) => ({ ...entry, at: -delay }));
+    state.backupAt = 0;
+  }
+  return state;
 }
 
 function exercise(
@@ -382,8 +396,8 @@ export const samples: VhfScenarioDefinition[] = [
     "squelch",
     "Có tín hiệu nhưng mất tiếng thu",
     "Signal present but no RX audio",
-    "Khôi phục tiếng thu khi mức RF là 18 dBµV. Giữ SQ ở chế độ RSSI với ngưỡng TST từ 8 đến 12 dBµV.",
-    "Restore audio at 18 dBµV RF input. Keep RSSI squelch enabled with a TST threshold of 8–12 dBµV.",
+    "Máy thu có tín hiệu nhưng không nghe được thoại. Tìm nguyên nhân, khôi phục tiếng thu theo chuẩn TST và kiểm tra lại.",
+    "The receiver detects a signal but no speech is heard. Identify the cause, restore audio to the TST standard and verify reception.",
     "§11.3.4.2 · PDF 206–207",
     "basic",
     { squelch: true, sqMode: "RSSI", rssi: 18, rssiThreshold: 35 },
@@ -408,19 +422,22 @@ export const samples: VhfScenarioDefinition[] = [
     {},
     { highSwr: true },
   ),
-  exercise(
-    "standby",
-    "Chuyển sang máy dự phòng",
-    "Standby takeover",
-    "Máy chính báo AL. Khoanh vùng bằng BITE, xác nhận cảnh báo và kiểm tra máy dự phòng tiếp quản.",
-    "The main TX shows AL. Locate the problem in BITE, acknowledge it and verify backup takeover.",
-    "§11.2.4.1, §12.4 · PDF 175, 222–223",
-    "advanced",
-    { txMain: true, backupEnabled: true },
-    [step("inspect", "pa"), step("ack", "pa"), step("state", "txStandby"), step("state", "backup")],
-    { alarm: true, select: true },
-    { pa: true },
-  ),
+  {
+    ...exercise(
+      "standby",
+      "Chuyển sang máy dự phòng",
+      "Standby takeover",
+      "Máy chính báo AL. Khoanh vùng bằng BITE, xác nhận cảnh báo và kiểm tra máy dự phòng tiếp quản.",
+      "The main TX shows AL. Locate the problem in BITE, acknowledge it and verify backup takeover.",
+      "§11.2.4.1, §12.4 · PDF 175, 222–223",
+      "advanced",
+      { txMain: true, backupEnabled: true },
+      [step("inspect", "pa"), step("ack", "pa"), step("state", "txStandby"), step("state", "backup")],
+      { alarm: true, select: true },
+      { pa: true },
+    ),
+    handover: "standby",
+  },
   exercise(
     "supply",
     "Mất nguồn chính và dự phòng",
@@ -490,8 +507,8 @@ export const samples: VhfScenarioDefinition[] = [
     "mic",
     "Không phát được từ micro",
     "Local microphone cannot transmit",
-    "Cấu hình lại nguồn âm thanh rồi nguồn kích phát cho micro tại chỗ. Thử PTT và tiếng hồi.",
-    "Set the audio source then the key source for a local microphone. Test PTT and sidetone.",
+    "Không phát được từ micro tại chỗ. Tìm nguyên nhân, khôi phục khả năng phát và kiểm tra tiếng hồi.",
+    "The local microphone cannot transmit. Identify the cause, restore transmission and verify sidetone.",
     "§5.1, §11.2.4.2 · PDF 75, 177–179",
     "basic",
     { keySource: "Line", audioSource: "Line" },
@@ -619,7 +636,7 @@ export function stepLabel(s: VhfStep, lang: "vi" | "en", panels?: readonly Works
     case "inspect":
       return `${vi ? "Mặt máy" : "Front panel"} › BITE › Alarms / Alerts › ${s.key === "highSwr" ? "PA · High SWR" : s.key === "pa" ? "PA · PA output power error" : s.key}`;
     case "ack":
-      return `${location || "RCMS"} › ${vi ? "Xác nhận" : "Acknowledge"}: ${deviceName(s.key, lang)}`;
+      return `${usable?.includes("rack") && !usable.includes("rcms") ? `${workstationName("rack", lang)} · TST` : "RCMS"} › ${vi ? "Xác nhận" : "Acknowledge"}: ${deviceName(s.key, lang)}`;
     case "press":
       if (s.key === "offline" && panels)
         return vi ? "Khi cả hai LAN mất kết nối, nhấn PTT trên TX" : "With both LANs offline, press TX PTT";

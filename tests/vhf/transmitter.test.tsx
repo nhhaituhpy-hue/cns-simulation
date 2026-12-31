@@ -138,7 +138,11 @@ it("isolates local TX practice and verifies recall, actual PTT output, release a
   item("Alarms");
   item("PA");
   expect(lcd()).toHaveTextContent("High SWR");
+  expect(lcd()).not.toHaveTextContent("ACK");
   key("C");
+  check();
+  expect(screen.getByRole("alert")).toHaveTextContent("Not complete");
+  click("TST · Acknowledge · High SWR");
   expect(light("AL")).toBe("red");
   expect(light("SWR")).toBe("red");
   check();
@@ -176,6 +180,7 @@ it("rejects a wrong-channel test and disallows PTT before acknowledging an alarm
   item("Alarms");
   item("PA");
   key("C");
+  click("TST · Acknowledge · High SWR");
   click("Check attempt");
   expect(screen.getByRole("alert")).toHaveTextContent("Not complete");
   click("Restart");

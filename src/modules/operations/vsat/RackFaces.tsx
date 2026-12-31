@@ -1,5 +1,6 @@
 import type { PanelProps } from './panel';
 import { portBanks } from './rack-ports';
+import { faults } from './rack-status';
 import s from './rack.module.css';
 
 export function Stamp({ rad = false }: { rad?: boolean }) {
@@ -50,9 +51,7 @@ export function MpFace(props: PanelProps) {
   const { lang, view, open, selected } = props;
   const led = lamp(lang);
   const supply = view.power.mp || props.state.bootUntil.mp > props.state.now;
-  const alarm = view.alarms.some(
-    (a) => ['mp', 'card', 'e1'].includes(a.unit) && ['major', 'critical'].includes(a.severity),
-  );
+  const alarm = faults(props, 'mp').some((a) => ['major', 'critical'].includes(a.severity));
   return (
     <button
       type="button"

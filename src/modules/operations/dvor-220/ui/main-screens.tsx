@@ -9,7 +9,7 @@ import {
   MopiensTable,
   type MopiensVisualTone,
 } from "@/modules/operations/mopiens-pmdt";
-import { classifyDvor220Reading } from "../domain/engine";
+import { classifyDvor220Reading, DVOR220_PARAMETER_LABELS as parameterLabels } from "../domain/engine";
 import {
   DVOR220_RF_OUTPUT_IDS,
   DVOR220_TRANSMITTER_IDS,
@@ -33,18 +33,6 @@ export interface Dvor220MainScreenProps {
   openDialog: (dialog: Dvor220DialogId) => void;
   navigate: (screenId: Dvor220ScreenId) => void;
 }
-
-const parameterLabels: Record<Dvor220MonitorParameter, string> = {
-  bearingError: "Azimuth",
-  fmIndex: "FM Index",
-  am30Hz: "30 Hz AM",
-  am9960Hz: "9960 Hz AM",
-  ident1020Hz: "1020 Hz IDENT",
-  rfLevel: "RF Level",
-  distortion9960Hz: "9960 Hz Distortion",
-  carrierFrequency: "Carrier Frequency",
-  subcarrierFrequency: "Subcarrier Frequency",
-};
 
 const channelByScreen: Partial<Record<Dvor220ScreenId, Dvor220MonitorChannelId>> = {
   "monitor-cha": "cha",

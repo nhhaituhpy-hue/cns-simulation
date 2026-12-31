@@ -127,7 +127,8 @@ describe('Front panel menus' , () => {
     select();
     expect(sent).toHaveBeenCalledWith({ type: 'inspect', unit: 'tx', source: 'front', key: 'pa' });
     soft('C');
-    expect(snapshot(read()).alarms.find(a => a.id === 'pa')?.ack).toBe(true);
+    expect(snapshot(read()).alarms.find(a => a.id === 'pa')?.ack).toBe(false);
+    expect(sent).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'ack' }));
     expect(read().faults.pa).toBe(true);
   });
 

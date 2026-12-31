@@ -332,7 +332,7 @@ it('reports automatic protection in the operator log without revealing the train
   expect(screen.queryByText(/trainer|cdmMain/i)).toBeNull();
 });
 
-it('acknowledges a native BUC alarm via the BUC control session without modifying the root fault', () => {
+it('does not grant RADview ACK to a native BUC control session', () => {
   let state = initial({ faults: { bucHot: true } });
   state = transition(state, { type: 'access', key: 'buc', source: 'web', value: 'control' });
   const panel = () => (
@@ -348,13 +348,11 @@ it('acknowledges a native BUC alarm via the BUC control session without modifyin
   const { rerender } = render(panel());
   click('Status');
   click('Events');
-  click('ACK · Thermal protection');
+  expect(screen.queryByRole('button', { name: /ACK ·/ })).toBeNull();
+  state = transition(state, { type: 'ack', source: 'web', key: 'thermal' });
   rerender(panel());
-  expect(state.events.at(-1)).toMatchObject({
-    accepted: true,
-    command: { source: 'web', type: 'ack', key: 'thermal' },
-  });
-  expect(snapshot(state).alarms.find((a) => a.id === 'thermal')?.ack).toBe(true);
+  expect(state.events.at(-1)?.accepted).toBe(false);
+  expect(snapshot(state).alarms.find((a) => a.id === 'thermal')?.ack).toBe(false);
   expect(snapshot(state).tx).toBe(false);
 });
 

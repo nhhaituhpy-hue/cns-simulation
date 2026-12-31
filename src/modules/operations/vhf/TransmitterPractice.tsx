@@ -51,10 +51,11 @@ const trials: VhfScenarioDefinition[] = [
     difficulty: "intermediate",
     reference: "§3.1, §12.4 · PDF 30, 222–223",
     description:
-      "Máy phát báo AL. Đọc chi tiết trong BITE và xác nhận báo động. Không thử phát khi còn lỗi.",
+      "Máy phát báo AL. Đọc chi tiết trong BITE và xác nhận trong bài tập TST. Không thử phát khi còn lỗi.",
     descriptionEn:
-      "AL is lit. Inspect the fault in BITE and acknowledge it. Do not transmit into a fault.",
+      "AL is lit. Read the BITE detail and acknowledge it in the TST exercise. Do not transmit into a fault.",
     allowed: [...base.allowed],
+    allowedPanels: ["rack"],
     faults: { highSwr: true },
     steps: [
       step("inspect", "highSwr"),

@@ -113,9 +113,9 @@ describe("LogWindow", () => {
   });
 
   it.each([
-    ["green", "heartbeat OK"],
+    ["green", "SNMP communication OK"],
     ["red", "no SNMP response"],
-    ["orange", "temperature warning"],
+    ["orange", "DEGRADED"],
     ["yellow", "no surveillance data"],
   ] as const)("auto-generates %s sensor events", (status, message) => {
     const events = generateScenarioEvents(makeScenario(status));
@@ -186,4 +186,21 @@ describe("ReplayDialog", () => {
     await user.click(screen.getByRole("button", { name: "PAUSE" }));
     expect(screen.getByText("Status: Replay paused")).toBeVisible();
   });
+});
+
+it("uses GPS evidence, not the orange status as a temperature sensor", () => {
+  const d=makeScenario("orange"); const m=d.sites[0].sensorA!.monitoring!;
+  m.gpsStatus="unsynchronized";m.temperatureC=20;
+  const log=generateScenarioEvents(d);
+  expect(log.some(e=>/GPS.*unsynchronized/i.test(e.message))).toBe(true);
+  expect(log.some(e=>/temperature|trap received/.test(e.message))).toBe(false);
+  expect(log.every(e=>e.timestamp==="09:00:00")).toBe(true);
+  m.gpsStatus="synchronized";
+  expect(generateScenarioEvents(d).some(e=>/unsynchronized/.test(e.message))).toBe(false);
+});
+
+it("does not invent a clock or assume a disconnected GPS is reporting live", () => {
+  const d = makeScenario("red"); d.createdAt="practice:1"; d.sites[0].sensorA!.monitoring!.gpsStatus="unsynchronized";
+  const rows = generateScenarioEvents(d);
+  expect(rows).toHaveLength(2);expect(rows.every(r => r.timestamp === "—" && !r.message.includes("GPS"))).toBe(true);
 });

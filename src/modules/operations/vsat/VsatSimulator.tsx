@@ -17,6 +17,7 @@ import {
   type State,
   type Command,
 } from "./engine";
+import { indicated } from "./engine-alarms";
 import { Rack } from "./Rack";
 import { Remote } from "./Remote";
 import { Fields } from "./Fields";
@@ -245,6 +246,7 @@ export function VsatSimulator({
   const view = snapshot(state),
     lang = language ?? preferred ?? "vi",
     en = lang === "en";
+  const alarmCount = view.alarms.filter(indicated).length;
   const emit = useEffectEvent((next: State) => onState?.(next));
   useEffect(() => {
     if (!disabled) emit(state);
@@ -338,10 +340,10 @@ export function VsatSimulator({
         )}
         <button
           type="button"
-          className={view.alarms.length ? s.warn : undefined}
+          className={alarmCount ? s.warn : undefined}
           onClick={() => open("nms")}
         >
-          {view.alarms.length} {en ? "alarms" : "cảnh báo"}
+          {alarmCount} {en ? "alarms" : "cảnh báo"}
         </button>
         <button type="button" onClick={() => languageSet(en ? "vi" : "en")}>
           {en ? "VI" : "EN"}

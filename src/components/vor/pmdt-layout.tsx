@@ -26,7 +26,7 @@ import { Dvor1150aSecurityClock } from "./dvor1150a-security-clock";
 import { ChangePasswordDialog } from "./change-password-dialog";
 import { Dvor1150aTrainingHud } from "./dvor1150a-training-hud";
 import { Dvor1150aHardwareStage } from "./dvor1150a-hardware-stage";
-import { csbRepairBlock, evaluateDvor1150aScenario } from "@/lib/dvor1150a";
+import { csbHistoryRequired, csbRepairBlock, evaluateDvor1150aScenario } from "@/lib/dvor1150a";
 import { DisabledScreen } from "./screens/disabled-screen";
 import { HomeScreen } from "./screens/home-screen";
 import { MonitorConfigLayout } from "./screens/monitor-config-layout";
@@ -169,7 +169,7 @@ export function PmdtLayout({
   const inspected = attemptEvents.some(e => e.viewId === "tx-data-main");
   const installed = config.simulation.csbTx1 === "installed";
   const isolation = repair && !installed && !scenario.definition?.startPolicy.startMonitorBypassed
-    ? csbRepairBlock(config, actionHistory) : undefined;
+    ? csbRepairBlock(config, actionHistory, csbHistoryRequired(scenario.definition!)) : undefined;
   const twoStageScenario = storeMode === "student" && scenario.active && scenario.definition?.diagnosis?.disposition === "replace-module";
   const setScenarioStage = useVorPmdtStore((state) => state.setScenarioStage);
   const setScenarioParametersOpen = useVorPmdtStore((state) => state.setScenarioParametersOpen);
@@ -218,7 +218,7 @@ export function PmdtLayout({
       hardware={repair ? {
         label: installed ? "Đã thay khối/card" : "Thay khối/card",
         available: inspected && !installed && !isolation,
-        reason: !inspected ? "Kiểm tra Transmitter Data trước khi thay." : isolation ? "Kiểm tra TX1 ở tải giả rồi tắt TX1 trước khi thay." : undefined,
+        reason: !inspected || isolation ? "Chưa đủ căn cứ hoặc chưa cô lập máy phát." : undefined,
         onOpen: () => setScenarioStage("hardware"),
       } : twoStageScenario ? {
         available: Boolean(scenarioEvaluation?.pmdtComplete),

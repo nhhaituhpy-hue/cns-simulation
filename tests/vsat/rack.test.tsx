@@ -172,22 +172,36 @@ it('keeps MP supervision separate from its unmodified face; navigates TS with te
   expect(screen.queryByRole('button', { name: 'Confirm' })).toBeNull();
 });
 
-it('distinguishes alarm acknowledgement from clearing history after recovery', () => {
+it('clears MP ALARM with E1 sync even when the cross-connect still needs repair', () => {
+  const p = bench({ connections: { e1: false }, values: { crossConnect: false } });
+  const page = render(<Rack {...p} mode="mp" />);
+  press('3. Monitoring');
+  press('1. System');
+  press('1. Active Alarms (ON)');
+  expect(screen.getByRole('img', { name: 'ALARM: red · flashing' })).toBeVisible();
+  const state = transition(p.state, { type: 'connect', key: 'e1', source: 'rear', value: true });
+  const view = snapshot(state);
+  expect(view.service).toBe(false);
+  expect(view.alarms.map((a) => a.id)).toContain('cross-connect');
+  page.rerender(<Rack {...p} mode="mp" state={state} view={view} />);
+  expect(screen.getByText('No alarms')).toBeVisible();
+  expect(screen.getByRole('img', { name: 'ALARM: off' })).toBeVisible();
+});
+
+it('keeps RADview ACK out of MP monitoring while retaining history after recovery', () => {
   const p = bench({ connections: { e1: false } });
   const page = render(<Rack {...p} mode="mp" />);
   expect(screen.getByRole('img', { name: 'ALARM: red · flashing' })).toBeVisible();
   press('3. Monitoring');
   press('1. System');
   press('1. Active Alarms (ON)');
-  expect(button(/^Acknowledge/)).toBeDisabled();
+  expect(screen.queryByRole('button', { name: /^Acknowledge/ })).toBeNull();
   fireEvent.change(screen.getByLabelText('Access level'), { target: { value: 'tech' } });
   press('3. Monitoring');
   press('1. System');
   press('1. Active Alarms (ON)');
-  press(/^Acknowledge/);
-  const ack = transition(p.state, p.send.mock.lastCall![0]);
-  expect(snapshot(ack).alarms.find((a) => a.unit === 'e1')?.ack).toBe(true);
-  const healthy = transition(ack, { type: 'connect', key: 'e1', source: 'rear', value: true });
+  expect(screen.queryByRole('button', { name: /^Acknowledge/ })).toBeNull();
+  const healthy = transition(p.state, { type: 'connect', key: 'e1', source: 'rear', value: true });
   page.rerender(<Rack {...p} mode="mp" state={healthy} view={snapshot(healthy)} />);
   press('CLEAR');
   press('4. History Alarms');
@@ -288,4 +302,42 @@ it('walks All sequentially, exits on CLEAR and applies the typed modulation only
   expect(button(/VFD/)).toHaveTextContent('FEC rate');
   press('CLEAR');
   expect(button(/VFD/)).toHaveTextContent('CONFIG:');
+});
+
+it('keeps STORED EVENT lit through LNB recovery and recurrence while UNIT STATUS tracks lock', () => {
+  const p = bench();
+  const page = render(<Rack {...p} mode="cdm" />);
+  expect(screen.getByRole('img', { name: 'STORED EVENT: off' })).toBeVisible();
+  let state = p.state;
+  for (const value of [false, true, false]) {
+    state = transition(state, { type: 'set', key: 'lnbPower', value, source: 'front' });
+    page.rerender(<Rack {...p} mode="cdm" state={state} view={snapshot(state)} />);
+    expect(screen.getByRole('img', { name: `UNIT STATUS: ${value ? 'green' : 'amber'}` })).toBeVisible();
+    expect(screen.getByRole('img', { name: 'STORED EVENT: amber' })).toBeVisible();
+  }
+  expect(state.cdmLog.map((row) => row.kind)).toEqual(['Fault', 'Clear', 'Fault']);
+  state = transition(state, { type: 'connect', key: 'cdmPower', value: false, source: 'rear' });
+  page.rerender(<Rack {...p} mode="cdm" state={state} view={snapshot(state)} />);
+  expect(screen.getByRole('img', { name: 'STORED EVENT: off' })).toBeVisible();
+});
+
+it('keeps the CDM VFD and its event menu independent of RADview', () => {
+  const p = bench({ values: { lnbPower: false } });
+  const page = render(<Rack {...p} mode="cdm" />);
+  press('ENTER');
+  press('Monitor');
+  press('Alarms');
+  expect(button(/VFD/)).toHaveTextContent('No receive lock');
+  expect(screen.queryByRole('button', { name: /Acknowledge|No LNB power/ })).toBeNull();
+  press('CLEAR');
+  press('Event');
+  expect(button(/VFD/)).toHaveTextContent('Fault · Demod Lock');
+  let state = p.state;
+  for (const value of [true, false]) state = transition(state, { type: 'set', key: 'lnbPower', value, source: 'front' });
+  page.rerender(<Rack {...p} mode="cdm" state={state} view={snapshot(state)} />);
+  press('UP');
+  expect(button(/VFD/)).toHaveTextContent('Clear · Demod Lock');
+  press('UP');
+  expect(button(/VFD/)).toHaveTextContent('Fault · Demod Lock');
+  expect(p.send.mock.calls.map(([cmd]) => cmd.type)).toEqual(['inspect', 'inspect']);
 });

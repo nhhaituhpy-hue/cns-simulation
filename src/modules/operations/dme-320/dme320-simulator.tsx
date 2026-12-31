@@ -9,6 +9,7 @@ import { ScenarioParametersRouteLoader } from "@/components/scenario/scenario-pa
 import { getDme320GuideStep } from "@/lib/scenarios/guide-mopiens-dme320";
 import { PracticeWorkspace } from "@/components/scenario/practice-workspace";
 import { useScenarioExamResultReader, useScenarioExamSnapshot } from "@/components/scenario-exams/scenario-exam-snapshot-context";
+import { dme320PmdtHistory } from "./domain/engine";
 import { evaluateDme320Scenario } from "./domain/scenario";
 import {
   MopiensConnectionDialog,
@@ -202,7 +203,10 @@ export function Dme320Simulator({
     setPreloadedScenario(definition);
     setActiveDialog("simulation-parameters");
   }, []);
-  const [connected, setConnected] = useState(false);
+  const connected = simulation.pmdtConnected === true;
+  function setConnected(value: boolean) {
+    store.setState(({ simulation: current }) => ({ simulation: { ...current, pmdtConnected: value } }));
+  }
   const [connectionOpen, setConnectionOpen] = useState(true);
   const [selectedProfileId, setSelectedProfileId] = useState(connectionProfiles[0].id);
   const [loginOpen, setLoginOpen] = useState(false);
@@ -218,6 +222,9 @@ export function Dme320Simulator({
   const dispatch = useCallback(
     (command: Dme320Command): Dme320CommandResult => {
       const result = store.getState().dispatch(command);
+      if (result.accepted && ["apply-scenario", "restart-scenario", "end-scenario"].includes(command.type)) {
+        setHiddenBeforeSequence(0);
+      }
       setCommandError(result.accepted ? null : result.message);
       return result;
     },
@@ -430,13 +437,14 @@ export function Dme320Simulator({
     });
   }
 
-  const visibleLogs = simulation.logs
+  const pmdtLogs = dme320PmdtHistory(simulation);
+  const visibleLogs = pmdtLogs
     .filter(
       (row) => row.sequence >= hiddenBeforeSequence && logMatchesFilter(row.category, outputFilter),
     )
     .slice(-100)
     .reverse();
-  const logCount = (filterId: string) => simulation.logs.filter(
+  const logCount = (filterId: string) => pmdtLogs.filter(
     (row) => row.sequence >= hiddenBeforeSequence && logMatchesFilter(row.category, filterId),
   ).length;
   const outputFilters: MopiensOutputFilter[] = [
@@ -481,7 +489,7 @@ export function Dme320Simulator({
       onRestart={() => {
         const result = dispatch({ type: "apply-scenario", scenario: store.getState().simulation.scenario.definition! });
         if (!result.accepted) return false;
-        store.setState(({ simulation: restarted }) => ({ simulation: { ...restarted, logs: [], parameterChangeLogs: [] } }));
+        store.setState(({ simulation: restarted }) => ({ simulation: { ...restarted, parameterChangeLogs: [] } }));
         return true;
       }} hardware={{ available: false, reason: "Kịch bản DME 320 hiện xử lý trong PMDT/LMI; chưa có bước chọn phần cứng native." }}>
     <div className={styles.simulatorRoot} data-view-mode={viewMode}>
@@ -520,7 +528,7 @@ export function Dme320Simulator({
         </div>
         {simulation.scenario.active ? (
           <span className={styles.scenarioActiveBadge} role="status">
-            Scenario Active · {simulation.scenario.definition?.name} · {scenarioEvaluation.solved ? "SOLVED" : "IN PROGRESS"} · Profile Save disabled
+            Scenario Active · {scenarioEvaluation.solved ? "SOLVED" : "IN PROGRESS"} · Profile Save disabled
           </span>
         ) : null}
 
@@ -583,7 +591,7 @@ export function Dme320Simulator({
           onTabClose={closeTab}
           onOutputFilterChange={setOutputFilter}
           onOutputClear={() => setHiddenBeforeSequence(
-            Math.max(0, ...simulation.logs.map((row) => row.sequence)) + 1,
+            (pmdtLogs.at(-1)?.sequence ?? 0) + 1,
           )}
         >
           <Dme320ScreenHost

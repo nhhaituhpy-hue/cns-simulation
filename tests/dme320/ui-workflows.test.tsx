@@ -1,3 +1,4 @@
+import { createPulseSpacingDme320Scenario } from "@/modules/operations/dme-320/domain/scenario";
 import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -238,4 +239,28 @@ describe("MOPIENS DME 320 PMDT workflows", () => {
     expect(within(resetTx2Ident).getByRole("radio", { name: "On" })).toBeChecked();
     expect(store.getState().simulation.equipmentResetRevision).toBe(1);
   });
+});
+
+it("keeps pre-connection events in LMI only and records connected events even before login", async () => {
+  const user = userEvent.setup();
+  const store = createDme320Store({ initialNowMs: 90_000 });
+  const scenario = createPulseSpacingDme320Scenario();
+  scenario.runtime.startMonitorBypassed = false;
+  scenario.name = "Private instructor title";
+  store.getState().dispatch({ type: "apply-scenario", scenario });
+  render(<Dme320Simulator store={store} />);
+  const connect = screen.getByRole("dialog", { name: "Connection List" });
+  await user.click(within(connect).getByRole("button", { name: "Connect" }));
+  act(() => { store.getState().dispatch({ type: "set-ac-available", available: false }); });
+  await user.click(within(screen.getByRole("dialog", { name: "Login" })).getByRole("button", { name: "Login" }));
+  expect(screen.queryByText(/Private instructor title/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/Automatic changeover/)).not.toBeInTheDocument();
+  expect(screen.getByText(/AC mains failed/)).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "History Log" }));
+  await user.click(screen.getByRole("button", { name: "PMDT History Log" }));
+  expect(screen.queryByText(/Automatic changeover/)).not.toBeInTheDocument();
+  expect(screen.getAllByText(/AC mains failed/)).toHaveLength(2);
+  await user.click(screen.getByRole("button", { name: "LMI History Log" }));
+  expect(screen.getByText(/Automatic changeover/)).toBeInTheDocument();
+  expect(screen.getAllByText(/AC mains failed/)).toHaveLength(2);
 });

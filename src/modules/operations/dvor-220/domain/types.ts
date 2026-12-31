@@ -472,6 +472,8 @@ export type Dvor220MonitorSampleBuffers = Record<
 >;
 
 export interface Dvor220MonitorAveragingState {
+  /** Last measured alarms survive an averaging reset until fresh samples arrive. */
+  activeAlarms?: string[];
   nextSampleAtMs: number;
   buffers: Dvor220MonitorSampleBuffers;
 }

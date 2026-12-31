@@ -1,10 +1,17 @@
+import { indicated } from './engine-alarms';
 import type { PanelProps } from './panel';
 import type { Menu } from './rack-menu';
 
 export type Unit = 'mp' | 'cdm';
-const alarmUnits = { mp: ['mp', 'card', 'e1'], cdm: ['cdm', 'ifTx', 'ifRx', 'buc', 'lnb', 'carrier'] };
+export function cdmIndication(a: PanelProps['view']['alarms'][number]) {
+  return a.unit === 'cdm' && ['unlock', 'carrier-off'].includes(a.id);
+}
+const mpUnits = ['mp', 'card', 'e1'];
 export function faults(p: PanelProps, unit: Unit, past = false) {
-  return (past ? p.state.history : p.view.alarms).filter((a) => alarmUnits[unit].includes(a.unit));
+  // CDM-570AL pp.143–145: receive unlock outranks secondary RX faults.
+  // Do not turn a simulated cable/LO cause into a modem indication.
+  if (unit === 'cdm') return past ? [] : p.view.alarms.filter(cdmIndication);
+  return (past ? p.state.history : p.view.alarms).filter((a) => indicated(a) && mpUnits.includes(a.unit));
 }
 export function summary(p: PanelProps, unit: Unit, node: Menu, index: number) {
   const { state, view: v } = p;
@@ -12,6 +19,10 @@ export function summary(p: PanelProps, unit: Unit, node: Menu, index: number) {
   switch (node.read) {
     case 'alarms':
     case 'history': {
+      if (unit === 'cdm' && node.read === 'history') {
+        const row = state.cdmLog[index] ?? state.cdmLog[0];
+        return row ? [`Log ${state.cdmLog.indexOf(row) + 1} · ${row.at} ms`, `${row.kind} · ${row.title}`] : [node.label, 'None'];
+      }
       const list = faults(p, unit, node.read === 'history');
       const item = list[index] ?? list[0];
       return [

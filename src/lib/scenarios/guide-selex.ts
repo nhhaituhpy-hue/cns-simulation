@@ -5,7 +5,7 @@ import { getDmeParameterValue } from "@/lib/dme1119a/config";
 import { dme1119aConfigurationTargetFields, dme1119aScenarioAllowedFieldIds, dmeAcceptedActionControlIds, evaluateDme1119aScenario } from "@/lib/dme1119a/scenario";
 import { defaultDvor1150aConfig } from "@/lib/dvor1150a/defaults";
 import { getDvorConfigValue } from "@/lib/dvor1150a/config-utils";
-import { csbRepairBlock, dvor1150aConfigurationTargetFields, dvor1150aConfigurationViewId, dvor1150aScenarioAllowedFieldIds, evaluateDvor1150aScenario } from "@/lib/dvor1150a/scenario";
+import { csbHistoryRequired, csbRepairBlock, dvor1150aConfigurationTargetFields, dvor1150aConfigurationViewId, dvor1150aScenarioAllowedFieldIds, evaluateDvor1150aScenario } from "@/lib/dvor1150a/scenario";
 import { DVOR_1150_BLOCKS } from "@/modules/devices/dvor-1150/block-diagram-data";
 import { DVOR_BLOCKS } from "@/modules/devices/dvor-1150a/block-diagram-data";
 import { DME_1119A_BLOCKS } from "@/modules/devices/dme-1119a/block-diagram-data";
@@ -171,7 +171,7 @@ export function guideDvor1150a(s: VorPmdtStore, scope: VorPmdtStore["scenario"])
   if (d.practiceRepair && !d.startPolicy.startMonitorBypassed && s.securityLevel >= 3 && !result.solved) {
     if (s.config.simulation.csbTx1 === "failed") {
       if (s.derived.voting.transferRequested) return { id: "repair:transfer", text: "Chờ TX2 tiếp quản, rồi kiểm tra Monitor 1 → Fault History." };
-      const block = csbRepairBlock(s.config, s.actionHistory);
+      const block = csbRepairBlock(s.config, s.actionHistory, csbHistoryRequired(d));
       if (block) return { id: `repair:${block}`, text: block };
     } else if (s.config.simulation.local && s.derived.voting.activeTransmitter !== "tx1") {
       return !s.config.simulation.integralMonitorBypass ? {id:"repair:bypass",text:"Bật Integral Monitor Bypass."}

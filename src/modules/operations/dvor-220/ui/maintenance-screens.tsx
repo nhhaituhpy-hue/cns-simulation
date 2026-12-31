@@ -774,5 +774,5 @@ export function Dvor220MaintenanceScreen(props: Dvor220MaintenanceScreenProps) {
   if (props.screenId === "flight-check") return <FlightInspectionScreen {...props} />;
   if (props.screenId === "flight-results") return <FlightResultsScreen {...props} />;
   if (props.screenId === "history-parameter-change") return <ParameterChangeHistoryScreen device={props.device} />;
-  return <HistoryScreen key={props.screenId} {...props} />;
+  return <HistoryScreen key={`${props.screenId}:${props.device.parameterEvidence?.runId ?? "free"}`} {...props} />;
 }

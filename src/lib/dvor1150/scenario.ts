@@ -1,5 +1,5 @@
 import { cloneDvor1150Config, defaultDvor1150Config, migrateDvor1150NegativeRail } from "./defaults";
-import { buildDvor1150Snapshot } from "./engine";
+import { buildDvor1150Snapshot, faultSample, tripDvor1150 } from "./engine";
 import {
   dvor1150ConfigFieldCatalog,
   getDvor1150ConfigValue,
@@ -214,8 +214,8 @@ export function createDefaultDvor1150ScenarioDefinition(): Dvor1150ScenarioDefin
 export function createLowCarrierAnd9960Scenario(): Dvor1150ScenarioDefinition {
   const scenario = createDefaultDvor1150ScenarioDefinition();
   scenario.id = "tx1-low-carrier-9960";
-  scenario.name = "TX1 Low Carrier and 9960 Hz Modulation";
-  scenario.description = "TX1 starts with low carrier power, causing low RF level and 9960 Hz modulation. Restore nominal output power through PMDT Transmitter Configuration, then release Monitor Bypass to prove Normal operation.";
+  scenario.name = "Suy giảm công suất sóng mang và điều chế 9960 Hz";
+  scenario.description = "Kiểm tra hiện trạng, xác định nguyên nhân và khôi phục hoạt động bình thường.";
   scenario.difficulty = "intermediate";
   scenario.startPolicy.startLocal = true;
   scenario.startPolicy.startMonitorBypassed = true;
@@ -241,8 +241,8 @@ export function createLowCarrierAnd9960Scenario(): Dvor1150ScenarioDefinition {
 export function createReferenceModulationScenario(): Dvor1150ScenarioDefinition {
   const scenario = createDefaultDvor1150ScenarioDefinition();
   scenario.id = "tx1-low-reference-modulation";
-  scenario.name = "TX1 Low Reference Modulation";
-  scenario.description = "TX1 30 Hz reference modulation is below nominal. Correct the Transmitter Nominal reference modulation and release Monitor Bypass after the Monitor is Normal.";
+  scenario.name = "Điều chế tín hiệu chuẩn 30 Hz thấp";
+  scenario.description = "Kiểm tra hiện trạng, xác định nguyên nhân và khôi phục hoạt động bình thường.";
   scenario.difficulty = "basic";
   scenario.startPolicy.startLocal = true;
   scenario.startPolicy.startMonitorBypassed = true;
@@ -268,8 +268,8 @@ export function createReferenceModulationScenario(): Dvor1150ScenarioDefinition 
 export function createSidebandVswrScenario(): Dvor1150ScenarioDefinition {
   const scenario = createDefaultDvor1150ScenarioDefinition();
   scenario.id = "tx1-sideband-vswr-executive-alarm";
-  scenario.name = "TX1 Sideband VSWR Executive Alarm";
-  scenario.description = "Sideband RF scaling creates elevated antenna VSWR and an executive alarm. Correct the affected TX1 Sideband RF Scales, then release Monitor Bypass to confirm the alarm clears.";
+  scenario.name = "Cảnh báo VSWR biên tần";
+  scenario.description = "Kiểm tra hiện trạng, xác định nguyên nhân và khôi phục hoạt động bình thường.";
   scenario.difficulty = "advanced";
   scenario.startPolicy.startLocal = true;
   scenario.startPolicy.startMonitorBypassed = true;
@@ -299,8 +299,8 @@ export function createSidebandVswrScenario(): Dvor1150ScenarioDefinition {
 export function createSystemAlarmFieldDetectorScenario(): Dvor1150ScenarioDefinition {
   const scenario = withScenarioStart(createDefaultDvor1150ScenarioDefinition());
   scenario.id = "system-alarm-field-detector";
-  scenario.name = "System Alarm - Field Detector Signal Path";
-  scenario.description = "A system alarm is present. Use the monitor data and On-Air Fault Isolation to separate a field signal path fault from a PMDT configuration error, then identify the Field Detector assembly.";
+  scenario.name = "Cảnh báo hệ thống tại đài";
+  scenario.description = "Kiểm tra hiện trạng và đối chiếu các chỉ báo trên thiết bị. Khoanh vùng nguyên nhân và xác định phần cứng liên quan.";
   scenario.difficulty = "advanced";
   scenario.configuration.monitor.offsets.mon1.rfLevel = 5;
   scenario.diagnosis = createHardwareDiagnosis({
@@ -322,8 +322,8 @@ export function createSystemAlarmFieldDetectorScenario(): Dvor1150ScenarioDefini
 export function createRmsFaultScenario(): Dvor1150ScenarioDefinition {
   const scenario = withScenarioStart(createDefaultDvor1150ScenarioDefinition());
   scenario.id = "rms-cpu-fault";
-  scenario.name = "RMS / CPU Fault (1A13)";
-  scenario.description = "RMS A/D evidence and Full Fault Isolation point to the Remote Maintenance System processor. Identify the 1A13 CPU CCA rather than changing monitor limits.";
+  scenario.name = "Bất thường hệ thống giám sát từ xa";
+  scenario.description = "Kiểm tra hiện trạng và đối chiếu các chỉ báo trên thiết bị. Khoanh vùng nguyên nhân và xác định phần cứng liên quan.";
   scenario.difficulty = "advanced";
   scenario.configuration.rms.adLimits.tx1.plus28V = { low: 29, preLow: 29.5, preHigh: 30, high: 31 };
   scenario.diagnosis = createHardwareDiagnosis({
@@ -344,8 +344,8 @@ export function createRmsFaultScenario(): Dvor1150ScenarioDefinition {
 export function createTx1FaultScenario(): Dvor1150ScenarioDefinition {
   const scenario = withScenarioStart(createDefaultDvor1150ScenarioDefinition());
   scenario.id = "transmitter-1-fault";
-  scenario.name = "Transmitter 1 Fault - CSB Power Amplifier (1A3)";
-  scenario.description = "TX1 has a carrier-path fault. Confirm the TX1 data and Full Fault Isolation result, transfer service to TX2, and identify the TX1 CSB Power Amplifier assembly.";
+  scenario.name = "Máy phát 1 báo lỗi";
+  scenario.description = "Kiểm tra hiện trạng và đối chiếu các chỉ báo trên thiết bị. Khoanh vùng nguyên nhân và xác định phần cứng liên quan.";
   scenario.difficulty = "advanced";
   scenario.configuration.transmitters.tx1.nominal.outputPower = 0;
   scenario.diagnosis = createHardwareDiagnosis({
@@ -367,8 +367,8 @@ export function createTx1FaultScenario(): Dvor1150ScenarioDefinition {
 export function createMonitor1FaultScenario(): Dvor1150ScenarioDefinition {
   const scenario = withScenarioStart(createDefaultDvor1150ScenarioDefinition());
   scenario.id = "monitor-1-fault";
-  scenario.name = "Monitor 1 Fault (1A8)";
-  scenario.description = "Monitor 1 reports an integrity fault while the transmitter path remains available. Use Monitor Data and On-Air Fault Isolation to identify the 1A8 Monitor CCA.";
+  scenario.name = "Bất thường đường giám sát 1";
+  scenario.description = "Kiểm tra hiện trạng và đối chiếu các chỉ báo trên thiết bị. Khoanh vùng nguyên nhân và xác định phần cứng liên quan.";
   scenario.difficulty = "advanced";
   scenario.configuration.monitor.offsets.mon1.rfLevel = 5;
   scenario.diagnosis = createHardwareDiagnosis({
@@ -390,8 +390,8 @@ export function createMonitor1FaultScenario(): Dvor1150ScenarioDefinition {
 export function createTx2FaultScenario(): Dvor1150ScenarioDefinition {
   const scenario = withScenarioStart(createDefaultDvor1150ScenarioDefinition());
   scenario.id = "transmitter-2-fault";
-  scenario.name = "Transmitter 2 Fault - CSB Power Amplifier (1A19)";
-  scenario.description = "TX2 has a carrier-path fault. Select TX2 as the PMDT main path, verify the diagnostic result and transfer service to TX1 before identifying the TX2 amplifier.";
+  scenario.name = "Máy phát 2 báo lỗi";
+  scenario.description = "Kiểm tra hiện trạng và đối chiếu các chỉ báo trên thiết bị. Khoanh vùng nguyên nhân và xác định phần cứng liên quan.";
   scenario.difficulty = "advanced";
   scenario.startPolicy.mainTransmitterId = "tx2";
   scenario.configuration.transmitters.tx2.nominal.outputPower = 0;
@@ -414,8 +414,8 @@ export function createTx2FaultScenario(): Dvor1150ScenarioDefinition {
 export function createMonitor2FaultScenario(): Dvor1150ScenarioDefinition {
   const scenario = withScenarioStart(createDefaultDvor1150ScenarioDefinition());
   scenario.id = "monitor-2-fault";
-  scenario.name = "Monitor 2 Fault (1A24)";
-  scenario.description = "Monitor 2 reports an integrity fault while Monitor 1 remains available. Use the two-monitor data and On-Air Fault Isolation to identify the 1A24 Monitor CCA.";
+  scenario.name = "Bất thường đường giám sát 2";
+  scenario.description = "Kiểm tra hiện trạng và đối chiếu các chỉ báo trên thiết bị. Khoanh vùng nguyên nhân và xác định phần cứng liên quan.";
   scenario.difficulty = "advanced";
   scenario.configuration.monitor.offsets.mon2.rfLevel = 5;
   scenario.diagnosis = createHardwareDiagnosis({
@@ -437,8 +437,8 @@ export function createMonitor2FaultScenario(): Dvor1150ScenarioDefinition {
 export function createBcpsPowerFailureScenario(): Dvor1150ScenarioDefinition {
   const scenario = withScenarioStart(createDefaultDvor1150ScenarioDefinition());
   scenario.id = "bcps-power-failure";
-  scenario.name = "BCPS Power Failure (1A33)";
-  scenario.description = "RMS power readings indicate a BCPS fault. Verify the DC rail evidence and Full Fault Isolation before identifying the main Battery Charger Power Subsystem.";
+  scenario.name = "Nguồn dự phòng bất thường";
+  scenario.description = "Kiểm tra hiện trạng và đối chiếu các chỉ báo trên thiết bị. Khoanh vùng nguyên nhân và xác định phần cứng liên quan.";
   scenario.difficulty = "advanced";
   scenario.configuration.rms.adLimits.tx1.plus28V = { low: 29, preLow: 29.5, preHigh: 30, high: 31 };
   scenario.diagnosis = createHardwareDiagnosis({
@@ -459,8 +459,8 @@ export function createBcpsPowerFailureScenario(): Dvor1150ScenarioDefinition {
 export function createNoCarrierPowerScenario(): Dvor1150ScenarioDefinition {
   const scenario = withScenarioStart(createDefaultDvor1150ScenarioDefinition());
   scenario.id = "no-carrier-power-output";
-  scenario.name = "No Carrier Power Output - Synthesizer (1A4)";
-  scenario.description = "Carrier power is absent. Use the manual isolation sequence to check BCPS, CSB amplifier and carrier-frequency output before identifying the TX1 Frequency Synthesizer.";
+  scenario.name = "Mất công suất sóng mang";
+  scenario.description = "Kiểm tra hiện trạng và đối chiếu các chỉ báo trên thiết bị. Khoanh vùng nguyên nhân và xác định phần cứng liên quan.";
   scenario.difficulty = "advanced";
   scenario.configuration.transmitters.tx1.nominal.outputPower = 0;
   scenario.diagnosis = createHardwareDiagnosis({
@@ -481,8 +481,8 @@ export function createNoCarrierPowerScenario(): Dvor1150ScenarioDefinition {
 export function createNoUpperSidebandScenario(): Dvor1150ScenarioDefinition {
   const scenario = withScenarioStart(createDefaultDvor1150ScenarioDefinition());
   scenario.id = "no-upper-sideband-output";
-  scenario.name = "No Upper Sideband Output - Generator (1A6)";
-  scenario.description = "The upper sideband path is absent. Correlate the 9960 Hz reading and sideband data with Full Fault Isolation, then identify the TX1 SB3/SB4 generator.";
+  scenario.name = "Mất biên tần trên";
+  scenario.description = "Kiểm tra hiện trạng và đối chiếu các chỉ báo trên thiết bị. Khoanh vùng nguyên nhân và xác định phần cứng liên quan.";
   scenario.difficulty = "advanced";
   scenario.configuration.transmitters.tx1.offsets.sideband3RfLevelScale = 0;
   scenario.configuration.transmitters.tx1.offsets.sideband4RfLevelScale = 0;
@@ -504,8 +504,8 @@ export function createNoUpperSidebandScenario(): Dvor1150ScenarioDefinition {
 export function createNoLowerSidebandScenario(): Dvor1150ScenarioDefinition {
   const scenario = withScenarioStart(createDefaultDvor1150ScenarioDefinition());
   scenario.id = "no-lower-sideband-output";
-  scenario.name = "No Lower Sideband Output - Generator (1A5)";
-  scenario.description = "The lower sideband path is absent. Correlate the 9960 Hz reading and sideband data with Full Fault Isolation, then identify the TX1 SB1/SB2 generator.";
+  scenario.name = "Mất biên tần dưới";
+  scenario.description = "Kiểm tra hiện trạng và đối chiếu các chỉ báo trên thiết bị. Khoanh vùng nguyên nhân và xác định phần cứng liên quan.";
   scenario.difficulty = "advanced";
   scenario.configuration.transmitters.tx1.offsets.sideband1RfLevelScale = 0;
   scenario.configuration.transmitters.tx1.offsets.sideband2RfLevelScale = 0;
@@ -573,12 +573,45 @@ export function configurationForDvor1150Scenario(
   return next;
 }
 
-export function previewDvor1150Scenario(definition: Dvor1150ScenarioDefinition): {
+// Legacy drills may have no required actions beyond restoring service.
+// Check the prospective route before committing a trip or its history.
+export function tryDvor1150Trip(
+  definition: Dvor1150ScenarioDefinition | null, config: Dvor1150Config,
+  snapshot: Dvor1150Snapshot, active: Dvor1150TransmitterId, triedStandby: boolean,
+) {
+  if (!definition || definition.diagnosis) return tripDvor1150(config, snapshot, active, triedStandby);
+  const candidate = cloneDvor1150Config(config);
+  const transfer = tripDvor1150(candidate, snapshot, active, triedStandby);
+  const next = buildDvor1150Snapshot(candidate, undefined, snapshot.mainTransmitter, transfer);
+  const runtime = { active: true, definition, startedAt: null };
+  if (evaluateDvor1150Scenario(runtime, next).solved && !evaluateDvor1150Scenario(runtime, snapshot).solved) return null;
+  config.transmitters = candidate.transmitters;
+  return transfer;
+}
+
+export function previewDvor1150Scenario(definition: Dvor1150ScenarioDefinition, current = defaultDvor1150Config): {
   config: Dvor1150Config;
   snapshot: Dvor1150Snapshot;
 } {
-  const config = configurationForDvor1150Scenario(definition, defaultDvor1150Config);
-  return { config, snapshot: buildDvor1150Snapshot(config) };
+  const config = configurationForDvor1150Scenario(definition, current);
+  const main = definition.startPolicy.mainTransmitterId;
+  let snapshot = buildDvor1150Snapshot(config, undefined, main);
+  // Remote incidents are handed over after protection. Local or bypassed
+  // setups are live maintenance exercises; their clocks start in the store.
+  if (!config.simulation.local && !config.simulation.integralMonitorBypass) {
+    while (snapshot.activeTransmitter && snapshot.data.monitorIntegral.alarm) {
+      const alarm = faultSample(config, snapshot);
+      const transfer = tryDvor1150Trip(definition, config, snapshot, snapshot.activeTransmitter, snapshot.activeTransmitter !== main);
+      if (!transfer) break;
+      const next = buildDvor1150Snapshot(config, undefined, main, transfer);
+      // No pre-fault configuration is provided by the legacy schema.
+      next.data.faultHistory = [{ preAlarm: null, alarm }, ...snapshot.data.faultHistory];
+      next.data.logs = [...snapshot.data.logs, { timeTag: alarm.timestamp, user: "Op System",
+        message: transfer.message, severity: transfer.to ? "yellow" : "red", kind: "command" }];
+      snapshot = next;
+    }
+  }
+  return { config, snapshot };
 }
 
 /** Maintenance commands remain separate from editable configuration fields. */

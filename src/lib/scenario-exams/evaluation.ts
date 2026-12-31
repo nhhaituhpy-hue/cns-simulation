@@ -76,13 +76,17 @@ export function evaluateScenarioExamResult(moduleId: ScenarioParametersModuleId,
         || typeof checkpoint.scenarioStartedAt !== "string" || !Number.isFinite(Date.parse(checkpoint.scenarioStartedAt)))) return { ...unverified, solved: false };
       const config = checkpoint.config as unknown as Dvor1150aConfig;
       if (validateDvorConfig(config).length) return unverified;
+      if (config.simulation.incident !== undefined && config.simulation.incident !== definition.incident) return unverified;
+      // Old checkpoints have no transient stimulus. Only the assignment can supply it.
+      const effectiveConfig = definition.incident
+        ? { ...config, simulation: { ...config.simulation, incident: definition.incident } } : config;
       if (definition.practiceRepair ? !["failed", "installed"].includes(config.simulation.csbTx1 ?? "")
         : config.simulation.csbTx1 !== undefined) return unverified;
       const nativeEvidence: Dvor1150aScenarioEvidence = { ...observed,
         runId: typeof checkpoint.scenarioRunId === "string" ? checkpoint.scenarioRunId : undefined,
         actionHistory: payload.actionHistory as Dvor1150aScenarioEvidence["actionHistory"],
         evidenceStats: payload.evidenceStats as Dvor1150aScenarioEvidence["evidenceStats"] };
-      return summary(evaluateDvor1150aScenario({ active: true, definition, scenarioId: typeof checkpoint.scenarioId === "string" ? checkpoint.scenarioId : undefined, runId: nativeEvidence.runId, startedAt: typeof checkpoint.scenarioStartedAt === "string" ? checkpoint.scenarioStartedAt : null }, buildDvor1150aSnapshot(config), config, nativeEvidence));
+      return summary(evaluateDvor1150aScenario({ active: true, definition, scenarioId: typeof checkpoint.scenarioId === "string" ? checkpoint.scenarioId : undefined, runId: nativeEvidence.runId, startedAt: typeof checkpoint.scenarioStartedAt === "string" ? checkpoint.scenarioStartedAt : null }, buildDvor1150aSnapshot(effectiveConfig), effectiveConfig, nativeEvidence));
     }
     if (moduleId === "dvor-1150") {
       const definition = parseScenarioParameters(moduleId, definitionValue);

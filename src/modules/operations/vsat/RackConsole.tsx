@@ -46,7 +46,7 @@ function CdmLights(p: ConsoleProps) {
   const led = lamp(lang);
   const failed = state.faults[view.backup.cdm ? 'cdmStandby' : 'cdmMain'];
   const active = faults(p, 'cdm').length > 0;
-  const stored = faults(p, 'cdm', true).length > 0;
+  const stored = state.cdmLog.length > 0;
   return (
     <button
       type="button"
@@ -148,7 +148,9 @@ export function RackConsole(p: ConsoleProps) {
     disabled || !active || (node.action !== 'access' && (readOnly || locked(p, node.action ?? '')));
   const readings = summary(p, unit, node, index);
   const history = node.read === 'history';
+  const stored = history && !mp;
   const alarms = faults(p, unit, history);
+  const rowCount = stored ? state.cdmLog.length : alarms.length;
   const event = state.events.at(-1);
   const alarmPage = history || node.read === 'alarms';
   const severity = { critical: 'Nghiêm trọng', major: 'Nặng', minor: 'Nhẹ', warning: 'Cảnh báo' };
@@ -255,7 +257,7 @@ export function RackConsole(p: ConsoleProps) {
       if (key === 'ENTER') return index === 1 ? confirm() : back();
       if (!blocked) setIndex(1 - index);
     } else if (key === 'ENTER') back();
-    else if (alarms.length) setIndex(cycle(index + delta, alarms.length));
+    else if (rowCount) setIndex(cycle(index + delta, rowCount));
   }
   function keydown(event: KeyboardEvent) {
     if (event.altKey || event.ctrlKey || event.metaKey || disabled || !active || expired) return;
@@ -525,7 +527,17 @@ export function RackConsole(p: ConsoleProps) {
                       )}
                     </div>
                   )}
-                  {alarmPage && (
+                  {stored && (
+                    <div className={s.alarmList}>
+                      {state.cdmLog.map((row, i) => (
+                        <button type="button" key={i} disabled={disabled} aria-pressed={i === index}
+                          onClick={() => { setIndex(i); setLastKey(state.now); }}>
+                          {row.at} ms · {row.kind} · {row.title}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {alarmPage && !stored && (
                     <div className={s.alarmList}>
                       {!alarms.length && <b>{vi ? 'Không có cảnh báo' : 'No alarms'}</b>}
                       {alarms.map((a, i) => (
@@ -543,25 +555,15 @@ export function RackConsole(p: ConsoleProps) {
                             {vi ? severity[a.severity] : a.severity.toUpperCase()} · {vi ? a.vi : a.title} ·
                             PDF {a.page}
                           </button>
-                          <button
-                            type="button"
-                            disabled={disabled || (mp ? role === 'monitor' : remote) || (!history && a.ack)}
-                            onClick={() => {
-                              setLastKey(state.now);
-                              send({ type: history ? 'clear' : 'ack', source: 'front', key: a.id });
-                            }}
-                          >
-                            {history
-                              ? vi
-                                ? 'Xóa'
-                                : 'Clear'
-                              : a.ack
-                                ? 'ACK'
-                                : vi
-                                  ? 'Xác nhận'
-                                  : 'Acknowledge'}{' '}
-                            · {vi ? a.vi : a.title}
-                          </button>
+                          {mp && history && (
+                            <button type="button" disabled={disabled || role === 'monitor'}
+                              onClick={() => {
+                                setLastKey(state.now);
+                                send({ type: 'clear', source: 'front', key: a.id });
+                              }}>
+                              {vi ? 'Xóa' : 'Clear'} · {vi ? a.vi : a.title}
+                            </button>
+                          )}
                         </div>
                       ))}
                     </div>

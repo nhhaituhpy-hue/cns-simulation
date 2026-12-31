@@ -333,3 +333,59 @@ it("lists the required access and maintenance screen for the transfer and persis
   expect(next).toContain("Maintenance");
   expect(next).toContain("Control");
 });
+
+it("retains CDM Fault/Clear/Fault separately from RADview and learner commands across replay", () => {
+  const d = training.samples[4];
+  const initial = training.startScenario(d, "run");
+  let state = initial;
+  for (const value of [true, false]) {
+    state = transition(state, { type: "tick", source: "system", ms: 200 });
+    state = transition(state, { type: "set", key: "lnbPower", source: "front", value });
+  }
+  expect(state.events).toHaveLength(2);
+  expect(state.cdmLog?.map(({ at, kind, title }) => [at, kind, title])).toEqual([
+    [0, "Fault", "Demod Lock"], [200, "Clear", "Demod Lock"], [400, "Fault", "Demod Lock"],
+  ]);
+  expect(initial.cdmLog).toHaveLength(1);
+  expect(training.replayScenario(training.scenarioBrief(d), training.makePayload(state))).toEqual(state);
+  expect(training.gradeScenario(d, state).solved).toBe(false);
+  expect(training.startScenario(training.samples[6], "another").cdmLog).toEqual([]);
+  for (let i = 0; i < 260; i++) {
+    state = transition(state, { type: "set", key: "lnbPower", source: "front", value: i % 2 === 0 });
+  }
+  expect(state.cdmLog).toHaveLength(255);
+  expect(state.cdmLog.at(-1)?.kind).toBe("Fault");
+});
+
+it("keeps diagnosis tasks bilingual without naming repair targets, retaining setup and safety instructions", () => {
+  for (const index of [4, 5, 6, 7]) {
+    const d = training.scenarioBrief(training.samples[index]);
+    expect([d.name, d.title, d.titleEn, d.description, d.descriptionEn].join(" "))
+      .not.toMatch(/LNB|MP4100|cấp nguồn|power supply|cross-connect|nối chéo|Star|VLAN|2048|MIR/i);
+  }
+  expect(training.samples[3].descriptionEn).toContain("Leave protection engaged");
+  expect(training.samples[9].descriptionEn).toContain("before transferring");
+});
+
+it("recomputes legacy front ACK exactly without using it as a repair or CDM event", () => {
+  const d = training.samples[4];
+  const start = training.startScenario(d, runId);
+  const command = { type: "ack", key: "unlock", source: "front" } as const;
+  const legacy = { seq: 1, at: 0, runId, scenarioId: d.id, command, accepted: true, reason: "ok", before: false, after: true };
+  const payload = { ...training.makePayload(start), events: [legacy] };
+  const resumed = training.replayScenario(d, payload)!;
+  expect(resumed.cdmLog).toEqual(start.cdmLog);
+  expect(training.gradeScenario(d, resumed).solved).toBe(false);
+  expect(training.replayScenario(d, { ...payload, events: [{ ...legacy, before: true }] })).toBeNull();
+  const nms = transition(start, { type: "access", source: "nms", key: "nms", value: "control" });
+  const acked = transition(nms, { ...command, source: "nms" });
+  expect(acked.acknowledged.unlock).toBe(true);
+  expect(acked.cdmLog).toEqual(start.cdmLog);
+  const fixed = transition(acked, { type: "set", key: "lnbPower", source: "front", value: true });
+  const removed = transition(fixed, { type: "clear", source: "nms", key: "unlock" });
+  expect(removed.history.some(a => a.id === "unlock")).toBe(false);
+  expect(removed.cdmLog.map(e => e.kind)).toEqual(["Fault", "Clear"]);
+  const again = transition(removed, { type: "set", key: "lnbPower", source: "front", value: false });
+  expect(again.acknowledged.unlock).toBeUndefined();
+  expect(training.replayScenario(d, training.makePayload(again))).toEqual(again);
+});

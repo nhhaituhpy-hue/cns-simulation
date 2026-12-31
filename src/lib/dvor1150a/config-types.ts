@@ -190,6 +190,7 @@ export interface Dvor1150aConfig {
   simulation: {
     /** Transient TST exercise, never an authored station parameter. */
     csbTx1?: "failed" | "installed";
+    incident?: import("./indications").DvorIncident;
     connected: boolean;
     local: boolean;
     integralMonitorBypass: boolean;
