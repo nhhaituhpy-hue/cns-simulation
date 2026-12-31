@@ -384,6 +384,8 @@ export interface Dme320ScenarioDefinition {
     requireMonitorChannelsNormal: boolean;
     requireNoPrimaryAlarm: boolean;
     requireNoActiveFaults: boolean;
+    /** Explicit recovery contract for the assigned main. Absent in legacy v1 exercises. */
+    requireMainPowerRecovery?: boolean;
   };
 }
 

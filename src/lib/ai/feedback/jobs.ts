@@ -84,6 +84,12 @@ export async function readAttemptFeedback(pool: Pool, actorId: string, target: F
       }
       if (!isScenarioParametersModuleId(module_id)) return { status: "failed" };
       if (isJournalModule(module_id) && payload_json && (!snapshot.run_id || payload_json.runId !== snapshot.run_id)) return { status: "failed" };
+      if (module_id === "dme-320" && column === "exam_item_id") {
+        const frozen = readFrozenTechnicalSummary(snapshot.result_summary_json, module_id);
+        // Without a valid saved verdict, avoid grading a closed item under new limits.
+        return { status: "completed", feedback: analyzeAttemptEvidence(module_id, definition_json,
+          frozen ? payload_json : null, frozen ? assessment_rubric_json : null, frozen ?? undefined) };
+      }
       if (isJournalModule(module_id) && column === "exam_item_id" && payload_json) {
         const frozen = readFrozenTechnicalSummary(snapshot.result_summary_json, module_id);
         if (!frozen) return { status: "failed" };

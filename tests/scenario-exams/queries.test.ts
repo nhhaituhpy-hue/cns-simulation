@@ -138,7 +138,7 @@ describe("getScenarioExamSubmissionReview", () => {
     expect(mocks.cookieGet).not.toHaveBeenCalled();
   });
 
-  it.each(["dme-1119a", "dvor-220"])("keeps the server's frozen %s verdict, never an embedded candidate claim", async moduleId => {
+  it.each(["dme-1119a", "dvor-220", "dme-320"])("keeps the server's frozen %s verdict, never an embedded candidate claim", async moduleId => {
     const check = { id: "legacy", label: "Assigned criteria", passed: true, detail: "Recorded at submission" };
     const frozen = { status: "SOLVED", solved: true, checks: [check], blockers: [] };
     const snapshot = { ...result, moduleId, payload: { technicalSummary: { status: "IN_PROGRESS" } } };

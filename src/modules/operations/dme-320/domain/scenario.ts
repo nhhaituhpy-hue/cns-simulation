@@ -1,5 +1,6 @@
 import { hasSameJsonShape } from "@/lib/simulator-config/shape";
 import { createDefaultDme320Config } from "./defaults";
+import { classifyDme320Reading, deriveDme320MonitorReadings } from "./measurements";
 import { DME320_FAULT_CATALOG } from "./faults";
 import {
   DME320_MONITOR_PARAMETERS,
@@ -71,6 +72,7 @@ export function createDefaultDme320ScenarioDefinition(): Dme320ScenarioDefinitio
       requireMonitorChannelsNormal: true,
       requireNoPrimaryAlarm: true,
       requireNoActiveFaults: true,
+      requireMainPowerRecovery: false,
     },
   };
 }
@@ -80,9 +82,10 @@ export function createLowPowerDme320Scenario(): Dme320ScenarioDefinition {
   scenario.id = "tx1-low-power";
   scenario.name = "TX1 Low Power / ERP";
   scenario.description =
-    "Restore TX1 output to 100% through Transponder Setup. The existing engine derives Peak Power and ERP from that setting.";
+    "Restore TX1 to 100% on antenna with the assigned protection settings and both monitors in Auto. Verify Peak Power and ERP.";
   scenario.difficulty = "intermediate";
   scenario.configuration.transmitters.tx1.outputPowerPercent = 40;
+  scenario.successCriteria.requireMainPowerRecovery = true;
   return scenario;
 }
 
@@ -229,6 +232,15 @@ export function validateDme320ScenarioDefinition(value: unknown): string[] {
       if (!["primary", "secondary"].includes(config.monitor.limits[parameter].classification))
         issues.push(`${parameter}: Invalid alarm classification.`);
     }
+    if (isRecord(value.successCriteria) && value.successCriteria.requireMainPowerRecovery === true) {
+      const watts = config.station.powerOutputWatts;
+      const expected = { peakPowerWatts: watts, erpDb: 10 * Math.log10(watts / 1_000) };
+      if (watts <= 0 || (["peakPowerWatts", "erpDb"] as const).some(key =>
+        classifyDme320Reading({ value: expected[key], valid: true, masked: false, updatedAtMs: 0 },
+          config.monitor.limits[key]) !== "normal")) {
+        issues.push("Main power recovery requires rated output within the assigned Peak Power and ERP limits.");
+      }
+    }
     if (!/^[a-z]{0,4}$/i.test(String(config.monitor.limits.identCode.nominal)))
       issues.push("Monitor IDENT nominal must contain at most four letters.");
   }
@@ -307,6 +319,10 @@ export function validateDme320ScenarioDefinition(value: unknown): string[] {
       overrideKeys.add(key);
     }
   }
+  // Only the new optional flag can be omitted; keep legacy JSON byte-shape on read.
+  if (isRecord(value.successCriteria) && !Object.hasOwn(value.successCriteria, "requireMainPowerRecovery")) {
+    delete reference.successCriteria.requireMainPowerRecovery;
+  }
   if (!hasSameJsonShape(value.successCriteria, reference.successCriteria))
     issues.push("Success criteria must contain boolean values.");
   else if (!Object.values(value.successCriteria as object).some(Boolean))
@@ -327,6 +343,24 @@ export function parseDme320ScenarioDefinition(value: unknown): Dme320ScenarioDef
   }
 }
 
+/** Frozen limits are grading references, not a replacement for the live PMDT settings. */
+export function changedDme320Limits(state: Dme320SimulationState) {
+  const assigned = state.scenario.definition?.configuration.monitor.limits;
+  if (!assigned) return [];
+  return DME320_MONITOR_PARAMETERS.filter(parameter => {
+    const limit = assigned[parameter];
+    const current = state.config.running.monitor.limits[parameter];
+    return (Object.keys(limit) as Array<keyof typeof limit>).some(key => limit[key] !== current[key]);
+  });
+}
+
+export function changedDme320MonitorSettings(state: Dme320SimulationState) {
+  const assigned = state.scenario.definition?.configuration.monitor;
+  if (!assigned) return [];
+  return (["votingLogic", "monitorActionDelayMs", "postChangeoverHoldoffMs", "identFaultDelayMs",
+    "selfTestHoldoffMs", "powerOnHoldoffMs"] as const).filter(key => state.config.running.monitor[key] !== assigned[key]);
+}
+
 export function evaluateDme320Scenario(state: Dme320SimulationState): Dme320ScenarioEvaluation {
   const definition = state.scenario.definition;
   if (!state.scenario.active || !definition)
@@ -337,26 +371,44 @@ export function evaluateDme320Scenario(state: Dme320SimulationState): Dme320Scen
       : [];
   // A cold standby is intentionally unpowered; absent/faulty executive monitors
   // still fail instead of being silently excluded from the exercise.
-  const channels = DME320_SCENARIO_MONITORS.flatMap((id) =>
-    DME320_SCENARIO_CHANNELS.filter(
-      (channel) => channel === "executive" || state.config.running.station.standbyMode === "hot",
-    ).map((channel) => ({ monitor: state.monitors[id], channel: state.monitors[id].channels[channel] })),
+  const assigned = definition.configuration;
+  const limits = assigned.monitor.limits;
+  const powerRecovery = definition.successCriteria.requireMainPowerRecovery === true;
+  const main = definition.runtime.mainTransponder;
+  const channels = DME320_SCENARIO_MONITORS.flatMap(id =>
+    DME320_SCENARIO_CHANNELS.filter(kind => kind === "executive" || assigned.station.standbyMode === "hot")
+      .map(kind => {
+        const monitor = state.monitors[id];
+        const channel = monitor.channels[kind];
+        // Recompute from the equipment, not the candidate's alarm labels or edited limits.
+        const measured = deriveDme320MonitorReadings(state, id, kind);
+        const consistent = channel.sourceTransponder === measured.sourceTransponder;
+        const normal = (primaryOnly: boolean) => consistent && DME320_MONITOR_PARAMETERS.every(key => {
+          if (primaryOnly && limits[key].classification !== "primary") return true;
+          const sample = channel.readings[key];
+          const actual = measured.readings[key];
+          const status = classifyDme320Reading(actual, limits[key]);
+          return sample.valid === true && sample.masked === false && actual.valid && sample.value === actual.value
+            && status === "normal";
+        });
+        return { monitor, channel, normal, kind, measured };
+      }),
   );
   const monitorsNormal = channels.every(
-    ({ monitor, channel }) =>
+    ({ monitor, channel, normal }) =>
       monitor.present &&
-      !monitor.hardwareFault &&
+      !monitor.hardwareFault && normal(false) &&
       channel.overallStatus === "normal" &&
-      Object.values(channel.readings).every((reading) => reading.valid && !reading.masked) &&
-      Object.values(channel.alarms).every((alarm) => alarm.phase === "normal"),
+      DME320_MONITOR_PARAMETERS.every(key => channel.alarms[key].phase === "normal"),
   );
   const noPrimaryAlarm = channels.every(
-    ({ monitor, channel }) =>
+    ({ monitor, channel, normal }) =>
       monitor.present &&
-      !monitor.hardwareFault &&
-      Object.values(channel.alarms).every(
-        (alarm) => alarm.classification !== "primary" || alarm.phase === "normal",
-      ),
+      !monitor.hardwareFault && normal(true) &&
+      DME320_MONITOR_PARAMETERS.every(key => {
+        const alarm = channel.alarms[key];
+        return alarm.phase === "normal" || (alarm.classification !== "primary" && limits[key].classification !== "primary");
+      }),
   );
   const check = (id: string, label: string, passed: boolean, detail: string) => ({
     id,
@@ -364,7 +416,28 @@ export function evaluateDme320Scenario(state: Dme320SimulationState): Dme320Scen
     passed,
     detail,
   });
+  const running = state.config.running;
   const checks = [
+    ...(powerRecovery ? [
+      check("main-power", "Main transponder output",
+        state.mainTransponder === main && state.transmitters[main].route === "antenna"
+          && state.transmitters[main === "tx1" ? "tx2" : "tx1"].route === "load"
+          && running.transmitters[main].outputPowerPercent === 100
+          && running.station.powerOutputWatts === assigned.station.powerOutputWatts
+          && assigned.station.powerOutputWatts > 0
+          && channels.every(({ kind, measured }) => kind !== "executive" ||
+            (measured.sourceTransponder === main && measured.readings.peakPowerWatts.value === assigned.station.powerOutputWatts)),
+        "Assigned RF path and rated power"),
+      check("protection", "Assigned protection",
+        state.serviceStatus === "normal" && !changedDme320Limits(state).length
+          && running.station.standbyMode === assigned.station.standbyMode
+          && !changedDme320MonitorSettings(state).length && monitorsNormal,
+        "Monitor setup and readings"),
+      check("monitor-auto", "Monitor protection active",
+        (state.keylock === "LOCAL" || state.keylock === "REM")
+          && DME320_SCENARIO_MONITORS.every(id => state.monitors[id].mode === "auto"),
+        "Monitor operating modes"),
+    ] : []),
     ...(definition.successCriteria.requireServiceNormal
       ? [
           check(

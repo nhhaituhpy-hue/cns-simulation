@@ -39,7 +39,7 @@ it("requires bypass for a TX2 draft and never applies an unrelated field", () =>
   expect(getDme320GuideStep(state)?.text).toContain("Bypass Both");
   for (const monitorId of ["mon1", "mon2"] as const) state = run(state, { type: "set-monitor-mode", monitorId, mode: "bypass" });
   const before = structuredClone(state);
-  expect(getDme320GuideStep(state)?.text).toMatch(/Transponder Setup.*TX2.*Output Power.*100 %/);
+  expect(getDme320GuideStep(state)?.text).toMatch(/Transponder Setup.*TX2.*Power Output.*100 %/);
   expect(state).toEqual(before);
   const config = structuredClone(state.config.running);
   config.transmitters.tx2.outputPowerPercent = 100;

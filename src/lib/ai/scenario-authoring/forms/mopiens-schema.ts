@@ -21,6 +21,7 @@ export function mopiensScalarSchema(moduleId: MopiensModule, path: string, value
   const schema = { ...inferValueSchema(value, label, help), required: true };
   const friendly: Record<string, string> = {
     startMonitorBypassed:"Bắt đầu với giám sát bị bỏ qua (Monitor Bypass)",
+    requireMainPowerRecovery:"Máy chính phát 100% ra anten, giữ giới hạn ban đầu và cả hai Monitor ở Auto",
     requireServiceNormal:"Trạng thái phục vụ trở về bình thường",
     requireEnabledMonitorChannelsNormal:"Các kênh giám sát đang bật đều bình thường",
     requireMonitorChannelsNormal:"Các kênh giám sát đều bình thường",

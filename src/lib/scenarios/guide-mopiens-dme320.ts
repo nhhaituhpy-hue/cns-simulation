@@ -3,7 +3,7 @@ import { getDme320ChannelAllocation } from "@/modules/operations/dme-320/domain/
 import { createDefaultDme320Config } from "@/modules/operations/dme-320/domain/defaults";
 import { executeDme320Command } from "@/modules/operations/dme-320/domain/engine";
 import { DME320_FAULT_CATALOG } from "@/modules/operations/dme-320/domain/faults";
-import { DME320_SCENARIO_TRANSPONDERS, evaluateDme320Scenario } from "@/modules/operations/dme-320/domain/scenario";
+import { changedDme320Limits, changedDme320MonitorSettings, DME320_SCENARIO_TRANSPONDERS, evaluateDme320Scenario } from "@/modules/operations/dme-320/domain/scenario";
 import type { Dme320Config, Dme320SimulationState } from "@/modules/operations/dme-320/domain/types";
 import { DME320_PARAMETER_LABELS, formatStatus } from "@/modules/operations/dme-320/ui/presentation";
 import { bypass, nextSetupEdit, solved, type Edit } from "./guide-mopiens";
@@ -24,7 +24,7 @@ function setupEdits(assigned: Dme320Config): Edit<Dme320Config>[] {
   const station = "Setup → Station Setup";
   for (const id of DME320_SCENARIO_TRANSPONDERS) {
     const target = defaults.transmitters[id].outputPowerPercent;
-    edits.push({ id: `${id}.outputPowerPercent`, text: `Setup → Transponder Setup → ${id.toUpperCase()} → Output Power: đặt ${target} %.`,
+    edits.push({ id: `${id}.outputPowerPercent`, text: `Setup → Transponder Setup → ${id.toUpperCase()} → Power Output: đặt ${target} %.`,
       write: c => { c.transmitters[id].outputPowerPercent = target; } });
   }
   return [...edits,
@@ -94,6 +94,10 @@ export function getDme320GuideStep(state: Dme320SimulationState, connection?: {
   if (!state.session.userId) return { id: "login", text: `File → Login: đăng nhập PMDT Local Level ${level}${level === 2 ? " hoặc 3" : ""}.` };
   if (maintenance && state.keylock !== "MAINT") return { id: "maint", text: "Tools → Keylock → MAINT để mở quyền Maintenance và Bypass cả hai monitor." };
   if (!maintenance && state.keylock !== "LOCAL") return local;
+  if (definition.successCriteria.requireMainPowerRecovery && !result.blockers.length
+    && result.checks.every(item => item.passed || item.id === "monitor-auto")) {
+    return { id: "monitor-auto", text: "Tools → Monitor Bypass → Set Both Auto để đưa cả hai Monitor về Auto." };
+  }
   if (Object.values(state.monitors).some(m => m.mode !== "bypass")) return bypass;
   if (maintenance) return maintenance;
   const { running, draft, draftDirty } = state.config;
@@ -105,11 +109,49 @@ export function getDme320GuideStep(state: Dme320SimulationState, connection?: {
     if (tx.dcPower === "off") return { id: `${id}.dc`, text: `${path} DC power: chọn DC ON.` };
     if (!tx.rfEnabled && !tx.interlocked) return { id: `${id}.rf`, text: `${path} RF output: chọn RF ON.` };
   }
-  const step = nextSetupEdit(running, draft, draftDirty, setupEdits(definition.configuration), config => {
+  const edits = setupEdits(definition.configuration).filter(edit => !definition.successCriteria.requireMainPowerRecovery || edit.id !== "station.powerOutputWatts");
+  if (definition.successCriteria.requireMainPowerRecovery) {
+    const assigned = definition.configuration;
+    const stationPower = assigned.station.powerOutputWatts;
+    const main = definition.runtime.mainTransponder;
+    if (state.mainTransponder !== main) return { id: "main", text: `Tools → Main TXP Selection → Select ${main.toUpperCase()} Main.` };
+    if (state.transmitters[main].route !== "antenna" && running.transmitters[main].outputPowerPercent === 100
+      && state.monitors.mon1.channels.standby.overallStatus === "normal" && state.monitors.mon2.channels.standby.overallStatus === "normal") {
+      return { id: "route", text: `Tools → Change Over: đưa ${main.toUpperCase()} trở lại anten.` };
+    }
+    edits.push({ id: "standby", text: `Setup → Station Setup → Standby Mode: ${assigned.station.standbyMode}.`,
+      write: c => { c.station.standbyMode = assigned.station.standbyMode; } });
+    const labels = { votingLogic: "MON Voting Logic", monitorActionDelayMs: "Monitor Action Delay",
+      postChangeoverHoldoffMs: "Post-changeover Holdoff", identFaultDelayMs: "IDENT Fault Delay",
+      selfTestHoldoffMs: "Self-Test Holdoff", powerOnHoldoffMs: "Power-On Holdoff" };
+    for (const key of changedDme320MonitorSettings(state)) {
+      edits.push({ id: `monitor.${key}`, text: `Setup → Monitor Setup → ${labels[key]}: ${assigned.monitor[key]}${key === "votingLogic" ? "" : " ms"}.`,
+        write: c => { Object.assign(c.monitor, { [key]: assigned.monitor[key] }); } });
+    }
+    edits.unshift({ id: "station.assignedPower", text: `Setup → Station Setup → Power Output: đặt ${stationPower} W.`,
+      write: c => { c.station.powerOutputWatts = stationPower; } });
+  }
+  for (const parameter of changedDme320Limits(state)) {
+    const limit = definition.configuration.monitor.limits[parameter];
+    edits.unshift({ id: `limits.${parameter}`, text: `Setup → Monitor Limit Setup → ${DME320_PARAMETER_LABELS[parameter]}: khôi phục Alarm / Warning / Nominal / Warning / Alarm: ${[limit.alarmLow, limit.warningLow, limit.nominal, limit.warningHigh, limit.alarmHigh].map(v => v ?? "—").join(" / ")}; ${limit.classification}, ${limit.alarmDelayMs / 1000} s.`,
+      write: c => { c.monitor.limits[parameter] = structuredClone(limit); } });
+  }
+  const step = nextSetupEdit(running, draft, draftDirty, edits, config => {
     const edited = executeDme320Command(state, { type: "set-draft-config", config });
     if (!edited.accepted) return false;
     const applied = executeDme320Command(edited.state, { type: "apply-draft" });
-    return applied.accepted && evaluateDme320Scenario(applied.state).solved;
+    if (!applied.accepted) return false;
+    let projected = applied.state;
+    // Verify a possible changeover only on a detached copy. Never command live RF from the guide.
+    const main = definition.runtime.mainTransponder;
+    if (definition.successCriteria.requireMainPowerRecovery && projected.transmitters[main].route !== "antenna") {
+      const transfer = executeDme320Command(projected, { type: "changeover" });
+      if (!transfer.accepted) return false;
+      projected = transfer.state;
+    }
+    const evaluation = evaluateDme320Scenario(projected);
+    return !evaluation.blockers.length && evaluation.checks.length > 0
+      && evaluation.checks.every(item => item.passed || item.id === "monitor-auto");
   }, "Restore Draft");
   if (step) return step;
   return { id: "blocked", text: `Báo giảng viên: ${result.checks.find(c => !c.passed)?.detail ?? "Thiếu tiêu chí"}. Chưa xác minh được cách sửa qua PMDT.` };

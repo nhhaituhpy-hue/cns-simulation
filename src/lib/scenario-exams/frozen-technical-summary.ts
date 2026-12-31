@@ -33,7 +33,7 @@ export function readFrozenTechnicalSummary(value: unknown, moduleId?: string): S
 export async function freezeActivePmdtDrafts(client: PoolClient, sessionId: string) {
   const drafts = await client.query(`select id, module_id, scenario_id, library_revision_number, definition_snapshot_json, result_json
     from public.scenario_exam_session_items where session_id=$1 and status='in_progress'
-      and module_id in ('dme-1119a','dvor-220','vhf','vsat') and result_json is not null order by id for update`, [sessionId]);
+      and module_id in ('dme-1119a','dme-320','dvor-220','vhf','vsat') and result_json is not null order by id for update`, [sessionId]);
   for (const row of drafts.rows) {
     const result = parseCandidateScenarioExamResult(row.result_json);
     if (!result || result.sessionItemId !== row.id || result.moduleId !== row.module_id

@@ -55,6 +55,7 @@ const criteriaLabels: Record<keyof Dme320ScenarioDefinition["successCriteria"], 
   requireMonitorChannelsNormal: "Require monitor channels Normal",
   requireNoPrimaryAlarm: "Require primary alarms clear",
   requireNoActiveFaults: "Require all injected faults clear",
+  requireMainPowerRecovery: "Require main on antenna at 100%, original limits and both monitors Auto",
 };
 
 function Field({
@@ -307,7 +308,7 @@ function OverviewTab({
         {(Object.keys(criteriaLabels) as Array<keyof typeof criteriaLabels>).map((key) => (
           <Check
             key={key}
-            checked={scenario.successCriteria[key]}
+            checked={scenario.successCriteria[key] ?? false}
             onChange={(value) =>
               update((next) => {
                 next.successCriteria[key] = value;

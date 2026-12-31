@@ -2,6 +2,13 @@
 
 Ứng dụng web phục vụ xây dựng kịch bản, thực hành chẩn đoán sự cố kỹ thuật và sát hạch/đánh giá kỹ thuật viên trên các nhóm thiết bị bảo đảm hoạt động bay (CNS): **VOR**, **DME**, **ADS-B**, **VHF** và **VSAT**.
 
+## DME 320 — đối chiếu phục hồi công suất
+
+- Mẫu Low Power dùng tiêu chí huấn luyện `requireMainPowerRecovery`: máy chính của đề phát 100% trên anten, đúng công suất trạm đã giao, kiểm tra số đo thật của mô phỏng, chế độ dự phòng, giới hạn, phân loại, thời gian và voting, hai MON Auto. Đây là đích bài tập, không phải quy định 100% cho mọi trạm. Không tự đổi đề đã lưu chưa có cờ này, không tính lại kết quả đã đóng.
+- Khi yêu cầu kênh Normal hoặc hết Primary, kiểm cả số đo dựng lại theo giới hạn của đề. Không dùng giới hạn vừa chỉnh hoặc chuyển Hot → Cold để bỏ qua kênh. Giữ thao tác Setup/Apply trên PMDT; bỏ Bypass là bước riêng sau khắc phục. Đối chiếu 310/320 DME Tech Manual PDF 183, 215–216 (Hình 4-93, Bảng 4-21); PMDT Cam Ranh tr. 6.
+- Khi nộp toàn phiên hoặc hết giờ, chỉ chốt lại nháp DME 320 đang mở. Xem lại và nhận xét bài thi đã đóng dùng kết luận máy chủ đã lưu; nếu thiếu hoặc sai định dạng thì báo chưa xác minh, không chấm lại theo tiêu chí mới. Không chỉnh điểm giám khảo. Kiểm PostgreSQL cô lập cho cả hai đường kết thúc phiên.
+- Đối chứng PMDT và hàm chấm bằng `tests/dme320/scenario.test.ts` (nới ngưỡng khi 400 W, 90%, sai tuyến, đổi trạm, số đo cũ, Bypass, TX2 và ca đạt). Kiểm kèm `tests/components/guide-mopiens-dme320.test.ts`, `tests/components/guided-model.test.ts`.
+
 ## Kịch bản — tải theo thiết bị
 
 - Danh sách PMDT và nguồn ADS-B sử dụng `GET /api/scenario-parameters?moduleId=…`. Lọc theo thiết bị và quyền trước khi đọc JSON; giữ GET không lọc cho tab cũ và GET theo `id` cho chi tiết. Khi tải lỗi, dùng **Thử lại**, không coi là danh sách trống hay hiển thị số lượng thư viện bằng 0.

@@ -1,3 +1,6 @@
+import { evaluateScenarioExamResult } from "@/lib/scenario-exams/evaluation";
+import { sanitizeScenarioExamPayload } from "@/lib/scenario-exams/results";
+import { getDme320GuideStep } from "@/lib/scenarios/guide-mopiens-dme320";
 import { describe, expect, it } from "vitest";
 import {
   advanceDme320Simulation,
@@ -75,6 +78,8 @@ describe("DME 320 scenario lifecycle and recovery", () => {
     config.transmitters.tx1.outputPowerPercent = 100;
     state = run(state, { type: "set-draft-config", config });
     state = run(state, { type: "apply-draft" });
+    expect(evaluateDme320Scenario(state).solved).toBe(false);
+    state = auto(state);
     expect(evaluateDme320Scenario(state).solved).toBe(true);
     expect(state.config.flash).toEqual(flash);
     expect(executeDme320Command(state, { type: "save-running-to-flash" })).toMatchObject({
@@ -87,6 +92,134 @@ describe("DME 320 scenario lifecycle and recovery", () => {
       expect.objectContaining({ nativeFieldId: "transmitters.tx1.outputPowerPercent", before: initialPower,
         after: 100, phase: "apply", moduleId: "dme-320", scenarioId: state.scenario.definition!.id }),
     ]));
+  });
+
+  function apply(state: Dme320SimulationState, change: (c: Dme320SimulationState["config"]["running"]) => void) {
+    const config = structuredClone(state.config.running);
+    change(config);
+    return run(run(state, { type: "set-draft-config", config }), { type: "apply-draft" });
+  }
+
+  function expectGrade(state: Dme320SimulationState, expected: boolean) {
+    const payload = sanitizeScenarioExamPayload({ simulation: state }) as Record<string, unknown>;
+    const grade = evaluateScenarioExamResult("dme-320", state.scenario.definition, payload);
+    expect([evaluateDme320Scenario(state).solved, grade.status]).toEqual([expected, expected ? "SOLVED" : "IN_PROGRESS"]);
+  }
+
+  function auto(state: Dme320SimulationState) {
+    for (const monitorId of ["mon1", "mon2"] as const) state = run(state, { type: "set-monitor-mode", monitorId, mode: "auto" });
+    return state;
+  }
+
+  it("rejects widening Peak Power and ERP at 400 W on PMDT and server, even for a renamed copy", () => {
+    const scenario = createLowPowerDme320Scenario();
+    scenario.id = "renamed";
+    scenario.name = "Ca trực";
+    let state = run(operator(), { type: "apply-scenario", scenario });
+    state = apply(state, c => {
+      Object.assign(c.monitor.limits.peakPowerWatts, { alarmLow: 200, warningLow: 300 });
+      Object.assign(c.monitor.limits.erpDb, { alarmLow: -6, warningLow: -5 });
+    });
+    expect(state.serviceStatus).toBe("normal");
+    expect(state.monitors.mon1.channels.executive.readings.peakPowerWatts.value).toBe(400);
+    expectGrade(state, false);
+    expectGrade(auto(state), false);
+    expect(getDme320GuideStep(state)?.text).toContain("Monitor Limit Setup");
+    const full = apply(state, c => { c.transmitters.tx1.outputPowerPercent = 100; });
+    expectGrade(auto(full), false);
+    expectGrade(auto(apply(full, c => { c.monitor.limits = structuredClone(scenario.configuration.monitor.limits); })), true);
+  });
+
+  it("checks assigned power and actual readings, not only absence of alarm or the selected TX", () => {
+    const scenario = createLowPowerDme320Scenario();
+    let state = run(operator(), { type: "apply-scenario", scenario });
+    state = apply(state, c => { c.transmitters.tx1.outputPowerPercent = 90; });
+    expect(state.serviceStatus).toBe("normal");
+    expectGrade(auto(state), false);
+    expect(getDme320GuideStep(state)?.text).toContain("100 %");
+    const full = apply(state, c => { c.transmitters.tx1.outputPowerPercent = 100; });
+    expectGrade(full, false);
+    expect(getDme320GuideStep(full)?.text).toContain("Set Both Auto");
+    const one = run(full, { type: "set-monitor-mode", monitorId: "mon1", mode: "auto" });
+    expectGrade(one, false);
+    expect(getDme320GuideStep(one)?.text).toContain("Set Both Auto");
+    const recovered = auto(full);
+    expectGrade(recovered, true);
+    expect(getDme320GuideStep(recovered)?.solved).toBe(true);
+    expectGrade(run(recovered, { type: "changeover" }), false);
+    const swapped = run(state, { type: "changeover" });
+    expect(getDme320GuideStep(swapped)?.text).toContain("100 %");
+    expect(swapped.transmitters.tx2.route).toBe("antenna");
+    const repairedOnLoad = apply(swapped, c => { c.transmitters.tx1.outputPowerPercent = 100; });
+    expect(getDme320GuideStep(repairedOnLoad)?.text).toContain("Change Over");
+    const stale = structuredClone(recovered);
+    stale.config.running.transmitters.tx1.outputPowerPercent = 40;
+    expectGrade(stale, false);
+    const changedBase = apply(state, c => { c.station.powerOutputWatts = 1100; c.transmitters.tx1.outputPowerPercent = 100; });
+    expectGrade(auto(changedBase), false);
+  });
+
+  it("applies frozen limits to pre-existing definitions even without the new exercise targets", () => {
+    const scenario = createDefaultDme320ScenarioDefinition();
+    scenario.configuration.transmitters.tx2.outputPowerPercent = 40;
+    const state = run(operator(), { type: "apply-scenario", scenario });
+    const widened = apply(state, c => {
+      Object.assign(c.monitor.limits.peakPowerWatts, { alarmLow: 200, warningLow: 300 });
+      Object.assign(c.monitor.limits.erpDb, { alarmLow: -6, warningLow: -5 });
+    });
+    expectGrade(widened, false);
+    expectGrade(apply(state, c => { c.station.standbyMode = "cold"; }), false);
+    expectGrade(apply(state, c => { c.transmitters.tx2.outputPowerPercent = 100; }), true);
+  });
+
+  it("uses the assigned main TX2, rejects stale monitor values and protection edits", () => {
+    const d = createLowPowerDme320Scenario();
+    d.runtime.mainTransponder = "tx2";
+    d.configuration.transmitters.tx1.outputPowerPercent = 100;
+    d.configuration.transmitters.tx2.outputPowerPercent = 40;
+    const state = run(operator(), { type: "apply-scenario", scenario: d });
+    const fixed = apply(state, c => { c.transmitters.tx2.outputPowerPercent = 100; });
+    expectGrade(auto(fixed), true);
+    const mismatch = auto(fixed);
+    mismatch.monitors.mon2.channels.executive.readings.peakPowerWatts.value = 400;
+    expectGrade(mismatch, false);
+    expectGrade(auto(apply(fixed, c => { c.monitor.monitorActionDelayMs += 100; })), false);
+    expectGrade(auto(apply(fixed, c => { c.monitor.limits.erpDb.classification = "primary"; })), false);
+  });
+
+  it("preserves legacy criteria, rejecting invalid or unknown flags", () => {
+    const invalidPower = createLowPowerDme320Scenario();
+    invalidPower.configuration.station.powerOutputWatts = 0;
+    expect(parseDme320ScenarioDefinition(invalidPower)).toBeNull();
+    const d = createDefaultDme320ScenarioDefinition();
+    delete d.successCriteria.requireMainPowerRecovery;
+    expect(parseDme320ScenarioDefinition(d)).toStrictEqual(d);
+    expectGrade(previewDme320Scenario(d), true);
+    for (const patch of [{ requireMainPowerRecovery: "yes" }, { requireMainPowerRecovery: null }, { requireOther: false }]) {
+      expect(parseDme320ScenarioDefinition({ ...d, successCriteria: { ...d.successCriteria, ...patch } })).toBeNull();
+    }
+  });
+
+  it("does not turn a client claim of healthy readings into a successful server evaluation", () => {
+    const d = createLowPowerDme320Scenario();
+    const state = run(operator(), { type: "apply-scenario", scenario: d });
+    const fixed = auto(apply(state, c => { c.transmitters.tx1.outputPowerPercent = 100; }));
+    const payload = sanitizeScenarioExamPayload({ simulation: fixed }) as { simulation: Dme320SimulationState };
+    payload.simulation.config.running.transmitters.tx1.outputPowerPercent = 90;
+    payload.simulation.scenario.definition = createDefaultDme320ScenarioDefinition();
+    expect(evaluateScenarioExamResult("dme-320", d, payload).solved).toBe(false);
+  });
+
+  it("keeps an assigned primary warning visible even when all live warning bands are widened", () => {
+    const d = createDefaultDme320ScenarioDefinition();
+    d.successCriteria = { requireServiceNormal: false, requireMonitorChannelsNormal: false,
+      requireNoPrimaryAlarm: true, requireNoActiveFaults: false };
+    d.configuration.station.delayOffsetUs = 0.3;
+    const state = run(operator(), { type: "apply-scenario", scenario: d });
+    const relaxed = apply(state, c => { c.monitor.limits.timeDelayUs.warningHigh = 50.35; });
+    expect(relaxed.monitors.mon1.channels.executive.alarms.timeDelayUs.phase).toBe("normal");
+    expectGrade(relaxed, false);
+    expectGrade(apply(state, c => { c.station.delayOffsetUs = 0; }), true);
   });
 
   it("requires real correction rather than Bypass or switching to a healthy standby", () => {

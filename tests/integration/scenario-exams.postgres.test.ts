@@ -458,6 +458,54 @@ describe.skipIf(!testUrl)("Scenario Exam actions against real PostgreSQL", () =>
     }
   });
 
+  it.each(["finish", "expire"])("freezes a DME 320 draft on %s and preserves a closed DME 320 verdict", async phase => {
+    const { createLowPowerDme320Scenario } = await import("@/modules/operations/dme-320/domain/scenario");
+    const { previewDme320Scenario } = await import("@/modules/operations/dme-320/domain/engine");
+    const { readAttemptFeedback } = await import("@/lib/ai/feedback/jobs");
+    const d = createLowPowerDme320Scenario();
+    d.id = `qa320-${randomUUID()}`;
+    const source = await queryDatabase(`insert into public.simulator_scenario_parameters
+      (module_id, scenario_id, name, description, difficulty, schema_version, definition_json, created_by)
+      values ('dme-320',$1,$1,'','basic',1,$2,$3) returning id`, [d.id,d,admin.id]);
+    const member = await queryDatabase(`insert into public.simulator_scenario_library_memberships
+      (module_id,scenario_parameters_id,library_kind,revision_number,scenario_id,name,description,difficulty,schema_version,definition_json,published_by,sort_order)
+      values ('dme-320',$1,'exam',1,$2,$2,'','basic',1,$3,$4,1) returning id`, [source.rows[0].id,d.id,d,admin.id]);
+    try {
+      const examId = await openExam();
+      const code = await issueCode(examId, ["dme-320"]);
+      vi.mocked(getCurrentProfile).mockResolvedValue(student);
+      expect((await redeemScenarioExamCodeAction(examId, code.code)).ok).toBe(true);
+      const session = (await getCandidateScenarioExamSession())!;
+      const { item } = await startWithResult(session.subjects[0].id);
+      const result = buildCandidateScenarioExamResult(item, { simulation: previewDme320Scenario(d) });
+      expect((await saveScenarioExamItemAction(item.id, result)).ok).toBe(true);
+      const historical = { status: "SOLVED", solved: true, checks: [{ id: "old", label: "Original", passed: true, detail: "Saved" }], blockers: [] };
+      const writeSummary = (value: unknown) => queryDatabase("update public.scenario_exam_session_items set result_summary_json=$2 where id=$1", [item.id,value]);
+      await writeSummary(historical);
+      if (phase === "finish") expect((await submitScenarioExamSessionAction()).ok).toBe(true);
+      else {
+        await queryDatabase("update public.scenario_exam_sessions set started_at=now()-interval '2 hours',deadline_at=now()-interval '1 hour' where id=$1", [session.id]);
+        expect((await getCandidateScenarioExamSession())?.status).toBe("timed_out");
+      }
+      vi.mocked(getCurrentProfile).mockResolvedValue(admin);
+      const review = async () => (await getScenarioExamSubmissionReview(examId, code.id))!.subjects[0];
+      const feedback = () => readAttemptFeedback(pool!, student.id, { examItemId: item.id });
+      const stored = (await queryDatabase("select result_summary_json from public.scenario_exam_session_items where id=$1", [item.id])).rows[0];
+      expect(stored.result_summary_json).toMatchObject({ status: "IN_PROGRESS", solved: false });
+      expect((await review()).technicalSummary?.solved).toBe(false);
+      expect(await feedback()).toMatchObject({ feedback: { solved: false } });
+      // Isolated database: simulate a verdict saved by the older grading implementation.
+      await writeSummary(historical);
+      expect((await review()).technicalSummary).toEqual(historical);
+      expect(await feedback()).toMatchObject({ feedback: { status: "SOLVED", solved: true } });
+      await writeSummary({ ...historical, solved: false });
+      expect((await review()).technicalSummary?.status).toBe("UNVERIFIED");
+      expect(await feedback()).toMatchObject({ feedback: { status: "UNVERIFIED", solved: null } });
+    } finally {
+      await queryDatabase("update public.simulator_scenario_library_memberships set archived_at=now() where id=$1", [member.rows[0].id]);
+    }
+  });
+
   it.each(["finish", "expire"])("does not promote stale technical credit from an active DME draft on %s", async phase => {
     const { examId, code, session } = await enterExam();
     const first = await startWithResult(session.subjects[0].id);

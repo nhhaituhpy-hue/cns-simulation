@@ -208,11 +208,11 @@ export async function getScenarioExamSubmissionReview(examIdValue: string, codeI
     const result = parsed && parsed.sessionItemId === row.item_id && parsed.moduleId === moduleId
       && parsed.scenarioId === row.scenario_id && parsed.revision === number(row.library_revision_number) ? parsed : null;
     const closed = row.status === "submitted" || row.status === "timed_out";
-    const frozen = result && (moduleId === "dme-1119a" || moduleId === "dvor-220" || isJournalModule(moduleId))
+    const frozen = result && (moduleId === "dme-1119a" || moduleId === "dme-320" || moduleId === "dvor-220" || isJournalModule(moduleId))
       && row.submitted_at && closed
       ? readFrozenTechnicalSummary(row.result_summary_json, moduleId) : null;
-    // A missing closed VSAT verdict is not permission to regrade with today's engine.
-    const evidence = moduleId === "vsat" && closed ? null : result?.payload ?? null;
+    // A missing closed verdict is not permission to regrade with today's engine.
+    const evidence = (moduleId === "vsat" || moduleId === "dme-320") && closed ? null : result?.payload ?? null;
     return { subjectId: string(row.subject_id), moduleId, status: string(row.status) as ScenarioExamReviewSubject["status"],
       itemId: nullableString(row.item_id), scenarioName: nullableString(row.scenario_name),
       revision: row.library_revision_number == null ? null : number(row.library_revision_number),

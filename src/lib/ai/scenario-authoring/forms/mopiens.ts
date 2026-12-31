@@ -20,7 +20,13 @@ const sections: AuthoringSection[] = [metadataSection, ...[
   ["success-criteria", "Điều kiện đạt", "Tiêu chí của engine, không phải bài chẩn đoán SELEX."],
 ].map(([id, title, help]) => ({ id, title, help }))];
 function factory(moduleId: MopiensModule): Definition { return moduleId === "dvor-220" ? createDefaultDvor220ScenarioDefinition() : createDefaultDme320ScenarioDefinition(); }
+function withDme320Defaults(definition: ScenarioParametersDefinition): ScenarioParametersDefinition {
+  const d = definition as ReturnType<typeof createDefaultDme320ScenarioDefinition>;
+  if (!d.successCriteria || Object.hasOwn(d.successCriteria, "requireMainPowerRecovery")) return d;
+  return { ...d, successCriteria: { ...d.successCriteria, requireMainPowerRecovery: false } };
+}
 function makeFields(moduleId: MopiensModule, definition: ScenarioParametersDefinition): AuthoringField[] {
+  if (moduleId === "dme-320") definition = withDme320Defaults(definition);
   assertMopiensShape(definition, factory(moduleId));
   const fields = metadataFields(definition);
   function visit(value: JsonValue, id: string) {
@@ -74,7 +80,8 @@ function makeAdapter(moduleId: MopiensModule): NativeAuthoringAdapter {
     apply(definition, changes) {
       assertSafeJson(definition); assertSafeJson(changes);
       const fields = new Map(makeFields(moduleId, definition).map(f => [f.id, f]));
-      const result = structuredClone(definition);
+      const result = structuredClone(moduleId === "dme-320" && changes.some(c => c.fieldId === "successCriteria.requireMainPowerRecovery")
+        ? withDme320Defaults(definition) : definition);
       const seen = new Set<string>();
       for (const change of changes) {
         if (Object.keys(change).some(key => !["fieldId", "value"].includes(key)) || seen.has(change.fieldId)) throw new Error("Thay đổi trùng hoặc không hợp lệ.");

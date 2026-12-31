@@ -56,3 +56,22 @@ it("does not mistake the DVOR 220 default Bypass for an authored failure", () =>
   g.changes = { name: "Tình huống trống", description: "Kiểm tra trạm." };
   expect(() => resolveGuide(g)).toThrow(/đã đạt|sự cố/);
 });
+
+it("keeps the DME 320 power recovery requirement after copying a template, without treating Bypass as a fault", () => {
+  const g = startGuide("dme-320", undefined, "low-power");
+  const { definition } = resolveGuide(g);
+  expect(definition).toMatchObject({ successCriteria: { requireMainPowerRecovery: true } });
+  g.changes["configuration.transmitters.tx1.outputPowerPercent"] = 100;
+  expect(() => resolveGuide(g)).toThrow(/đã đạt ngay/);
+});
+
+it("edits an old DME 320 exercise without silently adding new grading requirements", () => {
+  const d = createTemplateDefinition("dme-320", "low-power");
+  if (!("successCriteria" in d && "requireMainPowerRecovery" in d.successCriteria)) throw Error("Expected DME 320");
+  delete d.successCriteria.requireMainPowerRecovery;
+  const edit = startGuide("dme-320", d);
+  edit.changes.name = "Legacy DME";
+  expect(resolveGuide(edit).definition).toStrictEqual({ ...d, name: "Legacy DME" });
+  edit.changes["successCriteria.requireMainPowerRecovery"] = true;
+  expect(resolveGuide(edit).definition).toMatchObject({ successCriteria: { requireMainPowerRecovery: true } });
+});

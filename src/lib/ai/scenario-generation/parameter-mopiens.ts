@@ -48,6 +48,13 @@ function native(moduleId: ScenarioParametersModuleId, definition: ScenarioParame
     safe(definition);
     const parsed = moduleId === "dvor-220" ? parseDvor220ScenarioDefinition(definition) : moduleId === "dme-320" ? parseDme320ScenarioDefinition(definition) : null;
     if (!parsed) invalid("Unsupported module or invalid native scenario.");
+    if (moduleId === "dme-320") {
+      const dme = parsed as ReturnType<typeof createDefaultDme320ScenarioDefinition>;
+      if (!Object.hasOwn(dme.successCriteria, "requireMainPowerRecovery")) {
+        dme.successCriteria.requireMainPowerRecovery = false;
+        definition = dme;
+      }
+    }
     const reference = moduleId === "dvor-220" ? createDefaultDvor220ScenarioDefinition() : createDefaultDme320ScenarioDefinition();
     if (!sameShape(moduleId === "dme-320" ? { ...definition, configuration: reference.configuration } : definition, reference)) invalid("Unsupported native scenario fields.");
     if (new Set(parsed.runtime.faults.map((fault) => fault.id)).size !== parsed.runtime.faults.length) invalid("Duplicate native fault IDs.");
@@ -252,7 +259,7 @@ export const mopiensParameterAdapter: ScenarioParameterAdapter = {
       const desired = target as typeof d;
       let state = previewDme320Scenario(d);
       const initial = evaluateDme320Scenario(state);
-      if (initial.solved || !initial.checks.some((check) => !check.passed)) throw new Error("Scenario must begin with a meaningful failed native check.");
+      if (initial.solved || !initial.checks.some((check) => !check.passed && check.id !== "monitor-auto")) throw new Error("Scenario must begin with a meaningful failed native check.");
       if (!initial.correctable) throw new Error(initial.blockers.join(" "));
       const run = (command: Dme320Command) => {
         const result = executeDme320Command(state, command);
@@ -273,13 +280,13 @@ export const mopiensParameterAdapter: ScenarioParameterAdapter = {
         if (effective !== value) throw new Error(`Native recovery did not apply ${spec.id}.`);
       }
       run({ type: "set-keylock", mode: "LOCAL" });
-      for (const monitorId of ["mon1", "mon2"] as const) run({ type: "set-monitor-mode", monitorId, mode: d.runtime.startMonitorBypassed ? "bypass" : "auto" });
+      for (const monitorId of ["mon1", "mon2"] as const) run({ type: "set-monitor-mode", monitorId, mode: d.runtime.startMonitorBypassed && !d.successCriteria.requireMainPowerRecovery ? "bypass" : "auto" });
       const monitor = state.config.running.monitor;
       const settle = Math.max(1000, monitor.powerOnHoldoffMs, monitor.postChangeoverHoldoffMs, monitor.identFaultDelayMs, ...Object.values(monitor.limits).map((limit) => limit.alarmDelayMs));
       state = advanceDme320Simulation(state, state.nowMs + settle + monitor.monitorActionDelayMs);
       const recovered = evaluateDme320Scenario(state);
       if (!recovered.solved) throw new Error("Native DME evaluation remains unsolved after requested recovery.");
-      return { mode: "native-action-replay", initial: [{ id: "initial-unsolved", passed: !initial.solved && initial.checks.some((check) => !check.passed), detail: initial.checks.map((check) => `${check.id}: ${check.passed ? "normal" : "failed"} (${check.detail})`).join("; ") }, { id: "initial-correctable", passed: initial.correctable, detail: "Native evaluation reports no forced-measurement blockers." }], recovered: [...recovered.checks, ...requested.map(({ spec, value }) => ({ id: spec.id, passed: true, detail: `Native command applied ${String(value)} ${spec.unit ?? ""}` }))], recoveryVerified: true, notes: [...notes, ...requested.slice(0, 6).map(({ spec, value }) => `${spec.id}: ${String(fieldValue(source, spec))} → ${String(value)} ${spec.unit ?? ""}`)] };
+      return { mode: "native-action-replay", initial: [{ id: "initial-unsolved", passed: !initial.solved && initial.checks.some((check) => !check.passed), detail: initial.checks.map((check) => `${check.id}: ${check.passed ? "normal" : "failed"}`).join("; ") }, { id: "initial-correctable", passed: initial.correctable, detail: "Native evaluation reports no forced-measurement blockers." }], recovered: [...recovered.checks, ...requested.map(({ spec, value }) => ({ id: spec.id, passed: true, detail: `Native command applied ${String(value)} ${spec.unit ?? ""}` }))], recoveryVerified: true, notes: [...notes, ...requested.slice(0, 6).map(({ spec, value }) => `${spec.id}: ${String(fieldValue(source, spec))} → ${String(value)} ${spec.unit ?? ""}`)] };
     } catch (error) {
       throw new AiScenarioError("INVALID_RECOVERY", error instanceof Error ? error.message : "Native recovery rejected.");
     }

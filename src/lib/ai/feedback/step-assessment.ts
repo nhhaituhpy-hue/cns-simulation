@@ -114,9 +114,9 @@ export function assessAttemptSteps(
   definition: unknown,
   payload: Record<string, unknown> | null,
   rubric: ScenarioRubric,
+  technical = evaluateScenarioExamResult(moduleId, definition, payload),
 ): AttemptStepAssessment {
   rubric = validateScenarioRubric(rubric, moduleId);
-  const technical = evaluateScenarioExamResult(moduleId, definition, payload);
   const pmdt = presentPmdtResult(payload ? { ...payload, events: payload.attemptEvents ?? payload.events } : null);
   const actions = (Array.isArray(payload?.actionHistory) ? payload.actionHistory.filter(isScenarioActionEvent) : [])
     .filter(action => action.actor === "student");

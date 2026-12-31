@@ -63,7 +63,7 @@ export function analyzeAttemptEvidence(
   definitionValue: unknown,
   rawPayload: Record<string, unknown> | null,
   rubric?: ScenarioRubric | null,
-  frozenJournalSummary?: ScenarioExamTechnicalSummary,
+  frozenSummary?: ScenarioExamTechnicalSummary,
 ): AttemptFeedbackReport {
   if (!isScenarioParametersModuleId(moduleId)) {
     throw new Error("INVALID_INPUT");
@@ -75,9 +75,9 @@ export function analyzeAttemptEvidence(
   const payload = rawPayload && isRecord(rawPayload)
     ? (sanitizeScenarioExamPayload(rawPayload) as Record<string, unknown>)
     : null;
-  const technical = isJournalModule(moduleId) && frozenJournalSummary
-    ? frozenJournalSummary : evaluateScenarioExamResult(moduleId, definition, payload);
-  const stepAssessment = !isJournalModule(moduleId) && rubric ? assessAttemptSteps(moduleId, definition, payload, rubric) : undefined;
+  const technical = (isJournalModule(moduleId) || moduleId === "dme-320") && frozenSummary
+    ? frozenSummary : evaluateScenarioExamResult(moduleId, definition, payload);
+  const stepAssessment = !isJournalModule(moduleId) && rubric ? assessAttemptSteps(moduleId, definition, payload, rubric, technical) : undefined;
 
   const whatToAchieve: string[] = [];
   const correctActions: string[] = [];
