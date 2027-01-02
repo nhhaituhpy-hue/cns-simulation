@@ -632,17 +632,30 @@
   font-size: 14px;
 }
 @container op (width>=680px) {
-  .station .radio,
   .station .vRadio {
     padding: clamp(6px, 2cqw, 24px);
     gap: 16px;
   }
-  .station .radio > .freq,
+  /* Size the home controls to the LCD, not the width of the entire station. */
+  .station .screen {
+    container-type: inline-size;
+    width: 100%;
+  }
+  .station .screen .radio {
+    padding: 1.5cqw 3cqw;
+    gap: 1.6cqw;
+  }
+  .station .screen .area:has(.radio) {
+    min-height: min-content;
+  }
+  .station .radio > .freq {
+    font-size: clamp(21px, 4cqw, 30px);
+  }
   .station .vRadio .freq {
     font-size: clamp(21px, 2.55cqw, 30px);
   }
   .station .radio .tiles button {
-    width: clamp(72px, 8.5cqw, 90px);
+    width: clamp(72px, 12cqw, 90px);
     font-size: 24px;
   }
   .station .vRadio .tileRow button {

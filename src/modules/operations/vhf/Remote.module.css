@@ -1,5 +1,5 @@
 .remote {
-  container-type: inline-size;
+  container: workstation / inline-size;
   width: 100%;
   min-width: 0;
   color-scheme: light;
@@ -1181,9 +1181,6 @@
   .management .desktop[data-mdt="true"] .nodes small {
     grid-area: 1/3/2/4;
   }
-  .management .tools {
-    top: 62px;
-  }
   .management .bar time,
   .management .bar b {
     display: none;
@@ -1227,6 +1224,12 @@
 }
 .management .device .tools {
   scroll-margin-top: 72px;
+}
+/* Only page-scrolling workspaces need to clear the site header. */
+@container workstation (width < 820px) {
+  .management .tools {
+    top: 62px;
+  }
 }
 .management .desktop[data-mdt="true"] .tools {
   top: 62px;

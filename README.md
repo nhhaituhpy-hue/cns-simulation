@@ -53,6 +53,8 @@
 
 ## VHF Jotron TR7750 — TST
 
+- Hiển thị: RCMS giữ thanh công cụ sát mép khung cuộn thiết bị, không che đầu máy và hàng tab. RRC bố trí phím theo bề rộng LCD để dòng kênh và LAN1/LAN2/RTP luôn nằm trên thanh PTT.
+
 - **Kịch bản → Đáp án & chấm điểm**: bật **Giới hạn vị trí thao tác** để chọn mặt máy, sơ đồ hoặc ứng dụng được cấp. Không bật thì giữ cách làm bài cũ. [Cách cấp quyền](docs/simulators/vhf-training.md).
 - **Sơ đồ khối**: lọc tám tuyến, chọn khối để kiểm tra thông số, vị trí và báo động. Mũi tên đứt là đường ngắt; vạch phân cách là hai nhánh độc lập. Tại mặt trước trong chế độ tự do, bật **Theo dõi tín hiệu** để xem đường phát trong lúc giữ PTT. [Đấu nối và căn cứ](docs/simulators/vhf-signal-paths.md).
 - **RRC** và **VCS** là hai vị trí thao tác riêng. Chọn Tx rồi giữ PTT để phát; nhả để dừng. RRC: bánh răng → TRx → chọn kênh → Gọi kênh. VCS: System xem LAN1/LAN2, Settings chỉnh kênh. Bật âm thanh để nghe tín hiệu thử và tiếng hồi. [Tham chiếu và bài thực hành](docs/simulators/vhf-remote.md).
